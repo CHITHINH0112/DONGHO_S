@@ -136,18 +136,18 @@ export default function AdminLoginPage() {
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
             <label className="text-[11px] uppercase tracking-wider text-stone-300 block mb-1.5 font-medium">
-              Email Tài Khoản Nội Bộ
+              Email / Số Điện Thoại / Mã NV
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
-                <FontAwesomeIcon icon={faEnvelope} className="text-xs" />
+                <FontAwesomeIcon icon={faUserTie} className="text-xs" />
               </div>
               <input
-                type="email"
+                type="text"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="ten.nhanvien@watchshop.local"
+                placeholder="ten.nhanvien@watchshop.local, SĐT hoặc Mã NV"
                 className="w-full pl-10 pr-3 py-2.5 bg-[#070e0a] rounded-lg border border-white/[0.1] text-xs text-white placeholder-stone-400 focus:border-[#d4af37] focus:outline-none focus:ring-1 focus:ring-[#d4af37]/30 transition-all font-sans"
               />
             </div>

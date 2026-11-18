@@ -18,6 +18,7 @@ import {
   faCircleCheck,
   faArrowRight,
   faBarcode,
+  faTruckFast,
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
 
@@ -85,12 +86,17 @@ export default function AdminHeader({
   subtitle = 'Trung tâm vận hành & quản trị chuỗi đồng hồ xa xỉ',
 }: AdminHeaderProps) {
   const { admin } = useAdminAuth();
+  const isAdmin = admin?.role === 'admin' || admin?.position === 'manager';
   const isWarehouse = admin?.position === 'warehouse';
+  const isSales = admin?.position === 'sales';
   const [currentTime, setCurrentTime] = useState<string>('');
 
   // Thông báo theo vai trò
   const [alerts, setAlerts] = useState<SerialAlert[]>([]);
   const [pendingChecks, setPendingChecks] = useState<PendingSerialCheck[]>([]);
+  const [shiftDiscrepancy, setShiftDiscrepancy] = useState<any>(null);
+  const [posPendingHandovers, setPosPendingHandovers] = useState<any[]>([]);
+  const [posShowroomChecks, setPosShowroomChecks] = useState<any[]>([]);
   const [isNotifOpen, setIsNotifOpen] = useState<boolean>(false);
   const [loadingNotif, setLoadingNotif] = useState<boolean>(false);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -118,18 +124,32 @@ export default function AdminHeader({
     if (!admin) return;
     try {
       setLoadingNotif(true);
+
       if (isWarehouse) {
-        // Phía Kho: Lấy danh sách serial đang chờ kiểm tra thực tế
-        const res = await apiClient.get('/serials/pending-check');
-        if (res.data?.success) {
-          setPendingChecks(res.data.data || []);
+        // Phía Kho: Lấy danh sách serial đang chờ kiểm tra thực tế & yêu cầu xuất quầy POS
+        const [pendingRes, posRes] = await Promise.all([
+          apiClient.get('/serials/pending-check').catch(() => ({ data: { data: [] } })),
+          apiClient.get('/serials/pos-pending-handovers').catch(() => ({ data: { data: [] } })),
+        ]);
+        if (pendingRes.data?.success) setPendingChecks(pendingRes.data.data || []);
+        if (posRes.data?.success) setPosPendingHandovers(posRes.data.data || []);
+      } else if (isAdmin) {
+        // Phía Admin: Lấy danh sách sự cố kho & kiểm tra ca đang lệch tiền
+        const [alertsRes, currentShiftRes] = await Promise.all([
+          apiClient.get('/serials/alerts').catch(() => ({ data: { data: [] } })),
+          apiClient.get('/shifts/current').catch(() => ({ data: { data: null } })),
+        ]);
+        if (alertsRes.data?.success) setAlerts(alertsRes.data.data || []);
+        const shiftData = currentShiftRes.data?.data?.shift;
+        if (shiftData && shiftData.openingCashStatus === 'discrepancy') {
+          setShiftDiscrepancy(shiftData);
+        } else {
+          setShiftDiscrepancy(null);
         }
-      } else {
-        // Phía Admin: Lấy danh sách sự cố kho (Hàng lỗi / Thiếu hàng do kho báo cáo)
-        const res = await apiClient.get('/serials/alerts');
-        if (res.data?.success) {
-          setAlerts(res.data.data || []);
-        }
+      } else if (isSales) {
+        // Phía Thu ngân / Sales: Lấy danh sách đồng hồ kho đã mang ra quầy đang chờ đối soát
+        const res = await apiClient.get('/serials/pos-showroom-pending-checks').catch(() => ({ data: { data: [] } }));
+        if (res.data?.success) setPosShowroomChecks(res.data.data || []);
       }
     } catch {
       // Bỏ qua lỗi gián đoạn mạng
@@ -145,7 +165,7 @@ export default function AdminHeader({
       const interval = setInterval(fetchNotifications, 30000);
       return () => clearInterval(interval);
     }
-  }, [admin, isWarehouse]);
+  }, [admin, isWarehouse, isAdmin, isSales]);
 
   // Đóng popover thông báo khi click ra ngoài
   useEffect(() => {
@@ -169,37 +189,36 @@ export default function AdminHeader({
     });
   };
 
-  const notifCount = isWarehouse ? pendingChecks.length : alerts.length;
+  const notifCount = isWarehouse
+    ? pendingChecks.length + posPendingHandovers.length
+    : isAdmin
+    ? alerts.length + (shiftDiscrepancy ? 1 : 0)
+    : posShowroomChecks.length;
 
   return (
-    <header className="sticky top-0 z-30 h-20 bg-[#070e0a]/85 backdrop-blur-md border-b border-[#d4af37]/15 px-4 lg:px-8 flex items-center justify-between">
+    <header className="sticky top-0 z-30 min-h-[5rem] h-auto py-3 bg-[#070e0a]/85 backdrop-blur-md border-b border-[#d4af37]/15 px-4 lg:px-8 flex items-center justify-between gap-4">
       {/* Left: Mobile hamburger + Page Title */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3.5 min-w-0 flex-1 mr-2">
         <button
           onClick={onToggleSidebar}
-          className="p-2 rounded-lg text-stone-300 hover:text-white hover:bg-white/[0.05] lg:hidden"
+          className="p-2 rounded-lg text-stone-300 hover:text-white hover:bg-white/[0.05] lg:hidden shrink-0"
           title="Mở menu điều hướng"
         >
           <FontAwesomeIcon icon={faBars} className="text-lg" />
         </button>
 
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-base lg:text-lg font-medium text-stone-100 tracking-wide">
-              {title}
-            </h1>
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] uppercase font-medium tracking-wider bg-[#d4af37]/10 text-[#d4af37] border border-[#d4af37]/25">
-              Live Portal
-            </span>
-          </div>
-          <p className="text-[11px] text-stone-300 hidden sm:block font-light">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-sm lg:text-base font-semibold text-stone-100 tracking-wide truncate" title={title}>
+            {title}
+          </h1>
+          <p className="text-[11px] text-stone-400 hidden sm:block font-light truncate max-w-2xl" title={subtitle}>
             {subtitle}
           </p>
         </div>
       </div>
 
       {/* Right Controls: Search + Quick Action + Time + Notifications */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 shrink-0">
         {/* Global Search Bar */}
         <div className="relative hidden md:block">
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-stone-300">
@@ -284,7 +303,11 @@ export default function AdminHeader({
           {isNotifOpen && (
             <div
               className={`absolute right-0 mt-3 w-80 sm:w-96 bg-[#0c1611] rounded-xl shadow-[0_20px_45px_rgba(0,0,0,0.85)] z-50 overflow-hidden backdrop-blur-xl animate-in fade-in slide-in-from-top-2 duration-200 border ${
-                isWarehouse ? 'border-amber-500/35' : 'border-rose-500/30'
+                isWarehouse
+                  ? 'border-amber-500/35'
+                  : isSales
+                  ? 'border-emerald-500/35'
+                  : 'border-rose-500/30'
               }`}
             >
               {/* Header */}
@@ -292,6 +315,8 @@ export default function AdminHeader({
                 className={`p-3.5 border-b border-white/[0.08] flex items-center justify-between ${
                   isWarehouse
                     ? 'bg-gradient-to-r from-amber-950/40 via-[#0c1611] to-[#070e0a]'
+                    : isSales
+                    ? 'bg-gradient-to-r from-emerald-950/40 via-[#0c1611] to-[#070e0a]'
                     : 'bg-gradient-to-r from-rose-950/40 via-[#0c1611] to-[#070e0a]'
                 }`}
               >
@@ -300,21 +325,35 @@ export default function AdminHeader({
                     className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs border ${
                       isWarehouse
                         ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
+                        : isSales
+                        ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
                         : 'bg-rose-500/20 border-rose-500/40 text-rose-400'
                     }`}
                   >
                     <FontAwesomeIcon
-                      icon={isWarehouse ? faBoxesStacked : faTriangleExclamation}
+                      icon={
+                        isWarehouse
+                          ? faBoxesStacked
+                          : isSales
+                          ? faBarcode
+                          : faTriangleExclamation
+                      }
                     />
                   </div>
                   <div>
                     <h3 className="text-xs font-semibold text-stone-100 tracking-wide uppercase">
-                      {isWarehouse ? 'Nhiệm Vụ Kiểm Định Kho' : 'Cảnh Báo Sự Cố Kho'}
+                      {isWarehouse
+                        ? 'Nhiệm Vụ Kho & Xuất Quầy POS'
+                        : isSales
+                        ? 'Nhiệm Vụ Thu Ngân Quầy POS'
+                        : 'Trung Tâm Cảnh Báo Quản Trị'}
                     </h3>
                     <p className="text-[10px] text-stone-300">
                       {isWarehouse
-                        ? 'Đồng hồ mới nạp chờ đối soát Serial'
-                        : 'Ghi nhận hàng lỗi & sai lệch kiểm kê'}
+                        ? 'Lô hàng chờ kiểm & yêu cầu đem ra quầy'
+                        : isSales
+                        ? 'Đồng hồ kho đã giao ra quầy chờ đối soát'
+                        : 'Cảnh báo lệch quỹ ca & sự cố hàng lỗi'}
                     </p>
                   </div>
                 </div>
@@ -323,12 +362,12 @@ export default function AdminHeader({
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                       isWarehouse
                         ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                        : isSales
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                         : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
                     }`}
                   >
-                    {isWarehouse
-                      ? `${pendingChecks.length} cần kiểm`
-                      : `${alerts.length} sự cố`}
+                    {notifCount} thông báo
                   </span>
                   <button
                     onClick={fetchNotifications}
@@ -339,7 +378,13 @@ export default function AdminHeader({
                       icon={faRotate}
                       className={`text-xs ${
                         loadingNotif
-                          ? `animate-spin ${isWarehouse ? 'text-amber-400' : 'text-rose-400'}`
+                          ? `animate-spin ${
+                              isWarehouse
+                                ? 'text-amber-400'
+                                : isSales
+                                ? 'text-emerald-400'
+                                : 'text-rose-400'
+                            }`
                           : ''
                       }`}
                     />
@@ -349,173 +394,199 @@ export default function AdminHeader({
 
               {/* Danh sách thông báo */}
               <div className="max-h-80 overflow-y-auto divide-y divide-white/[0.05]">
-                {isWarehouse ? (
-                  /* ================= GIAO DIỆN CHUÔNG CỦA NHÂN VIÊN KHO ================= */
-                  pendingChecks.length === 0 ? (
-                    <div className="p-6 text-center">
-                      <div className="w-10 h-10 mx-auto rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-base mb-2">
-                        <FontAwesomeIcon icon={faCircleCheck} />
-                      </div>
-                      <p className="text-xs font-medium text-stone-200">
-                        Kho Hàng Đã Đối Soát 100%
-                      </p>
-                      <p className="text-[11px] text-stone-400 mt-1">
-                        Hiện không có lô hàng nào đang chờ kiểm tra thực tế.
-                      </p>
-                    </div>
-                  ) : (
-                    pendingChecks.map((item) => (
-                      <div
-                        key={item.id}
-                        className="p-3 hover:bg-white/[0.03] transition-colors flex flex-col gap-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                            <FontAwesomeIcon icon={faClock} className="text-[9px]" />
-                            Chờ Kiểm Định Vật Lý
-                          </span>
-                          <span className="font-mono text-[10px] text-stone-400">
-                            {formatDateTime(item.adminApprovedAt)}
-                          </span>
+                {/* 1. GIAO DIỆN CHUÔNG KHO */}
+                {isWarehouse && (
+                  <div>
+                    {/* Yêu cầu xuất hàng ra showroom */}
+                    {posPendingHandovers.length > 0 && (
+                      <div className="p-2.5 bg-amber-950/25 border-b border-amber-500/20">
+                        <div className="text-[10px] uppercase font-bold text-amber-400 mb-1.5 flex items-center gap-1">
+                          <FontAwesomeIcon icon={faTruckFast} />
+                          <span>Yêu Cầu Xuất Hàng Ra Quầy POS ({posPendingHandovers.length}):</span>
                         </div>
-
-                        <div>
-                          <p className="text-xs font-medium text-stone-100 line-clamp-1">
-                            {item.variant?.product?.name || 'Sản phẩm đồng hồ'}
-                          </p>
-                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-stone-300">
-                            <FontAwesomeIcon icon={faBarcode} className="text-stone-400 text-[10px]" />
-                            <span>Mã Serial:</span>
-                            <span className="font-mono font-medium text-amber-200 bg-white/[0.06] px-1.5 py-0.2 rounded border border-white/10">
-                              {item.serialNumber}
-                            </span>
-                            {item.variant?.sku && (
-                              <span className="text-stone-400 font-mono text-[10px]">
-                                ({item.variant.sku})
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="p-2 rounded bg-black/40 border border-white/[0.06] text-[11px] text-stone-300">
-                          <p className="italic text-stone-300">
-                            "{item.note || 'Admin nạp lô hàng mới'}"
-                          </p>
-                          <div className="mt-1 flex items-center justify-between text-[10px] text-stone-400">
-                            <span>
-                              Người nạp:{' '}
-                              <strong className="text-stone-200 font-normal">
-                                {item.importedBy?.name || item.importedBy?.staffCode || 'Admin'}
-                              </strong>
-                            </span>
-                            <span className="text-emerald-400 font-medium">Mở hộp kiểm tra</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  )
-                ) : (
-                  /* ================= GIAO DIỆN CHUÔNG CỦA ADMIN / QUẢN LÝ ================= */
-                  alerts.length === 0 ? (
-                    <div className="p-6 text-center">
-                      <div className="w-10 h-10 mx-auto rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-base mb-2">
-                        <FontAwesomeIcon icon={faCircleCheck} />
-                      </div>
-                      <p className="text-xs font-medium text-stone-200">
-                        Kho Hàng Đang Ổn Định
-                      </p>
-                      <p className="text-[11px] text-stone-300 mt-1">
-                        Không có báo cáo hàng lỗi hoặc thiếu hàng từ nhân viên kho.
-                      </p>
-                    </div>
-                  ) : (
-                    alerts.map((alert) => {
-                      const isDefective = alert.status === 'defective';
-                      return (
-                        <div
-                          key={alert.id}
-                          className="p-3 hover:bg-white/[0.03] transition-colors flex flex-col gap-1.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border ${
-                                isDefective
-                                  ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                              }`}
+                        {posPendingHandovers.map((s) => (
+                          <div key={s.id} className="p-2 mb-1.5 rounded-lg bg-black/50 border border-amber-500/30 text-xs flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-white truncate text-[11px]">{s.variant?.product?.name}</p>
+                              <p className="text-[10px] font-mono text-amber-300">Seri: {s.serialNumber}</p>
+                            </div>
+                            <button
+                              onClick={async () => {
+                                try {
+                                  await apiClient.post('/serials/pos-warehouse-confirm', { serialId: s.id });
+                                  alert(`✓ Đã xác nhận bàn giao số Seri ${s.serialNumber} ra quầy showroom!`);
+                                  fetchNotifications();
+                                } catch (err: any) {
+                                  alert(err.response?.data?.message || 'Lỗi bàn giao');
+                                }
+                              }}
+                              className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-black font-bold text-[10px] rounded shrink-0 transition-all cursor-pointer"
                             >
-                              <FontAwesomeIcon
-                                icon={isDefective ? faTriangleExclamation : faBan}
-                                className="text-[9px]"
-                              />
-                              {isDefective ? 'Hàng Lỗi Kỹ Thuật' : 'Thiếu Khi Nhập Hàng'}
-                            </span>
-                            <span className="font-mono text-[10px] text-stone-300">
-                              {formatDateTime(alert.warehouseConfirmedAt)}
-                            </span>
+                              Đã Đưa Ra
+                            </button>
                           </div>
+                        ))}
+                      </div>
+                    )}
 
-                          {/* Product info & Serial */}
+                    {/* Lô hàng mới nhập chờ kiểm tra */}
+                    {pendingChecks.length === 0 && posPendingHandovers.length === 0 ? (
+                      <div className="p-6 text-center">
+                        <div className="w-10 h-10 mx-auto rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-base mb-2">
+                          <FontAwesomeIcon icon={faCircleCheck} />
+                        </div>
+                        <p className="text-xs font-medium text-stone-200">Kho Hàng Đã Đối Soát 100%</p>
+                        <p className="text-[11px] text-stone-400 mt-1">Hiện không có yêu cầu nào đang chờ xử lý.</p>
+                      </div>
+                    ) : (
+                      pendingChecks.map((item) => (
+                        <div key={item.id} className="p-3 hover:bg-white/[0.03] transition-colors flex flex-col gap-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                              <FontAwesomeIcon icon={faClock} className="text-[9px]" />
+                              Chờ Kiểm Định Vật Lý
+                            </span>
+                            <span className="font-mono text-[10px] text-stone-400">{formatDateTime(item.adminApprovedAt)}</span>
+                          </div>
                           <div>
-                            <p className="text-xs font-medium text-stone-100 line-clamp-1">
-                              {alert.variant?.product?.name || 'Sản phẩm đồng hồ'}
-                            </p>
+                            <p className="text-xs font-medium text-stone-100 line-clamp-1">{item.variant?.product?.name || 'Sản phẩm đồng hồ'}</p>
                             <div className="flex items-center gap-2 mt-0.5 text-[11px] text-stone-300">
+                              <FontAwesomeIcon icon={faBarcode} className="text-stone-400 text-[10px]" />
                               <span>Mã Serial:</span>
-                              <span className="font-mono font-medium text-amber-200 bg-white/[0.06] px-1.5 py-0.2 rounded border border-white/10">
-                                {alert.serialNumber}
-                              </span>
-                              {alert.variant?.sku && (
-                                <span className="text-stone-400 font-mono text-[10px]">
-                                  ({alert.variant.sku})
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Warehouse staff note */}
-                          <div className="p-2 rounded bg-black/40 border border-white/[0.06] text-[11px] text-stone-300">
-                            <p className="italic leading-relaxed text-rose-200/90">
-                              "{alert.note || 'Không có ghi chú thêm từ nhân viên kho'}"
-                            </p>
-                            <div className="mt-1 flex items-center justify-between text-[10px] text-stone-400">
-                              <span>
-                                Nhân viên:{' '}
-                                <strong className="text-stone-300 font-normal">
-                                  {alert.warehouseStaff?.name ||
-                                    alert.warehouseStaff?.staffCode ||
-                                    'Kho'}
-                                </strong>
-                              </span>
-                              {alert.warehouseStaff?.staffCode && (
-                                <span className="font-mono">
-                                  #{alert.warehouseStaff.staffCode}
-                                </span>
-                              )}
+                              <span className="font-mono font-medium text-amber-200 bg-white/[0.06] px-1.5 py-0.2 rounded border border-white/10">{item.serialNumber}</span>
                             </div>
                           </div>
                         </div>
-                      );
-                    })
-                  )
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {/* 2. GIAO DIỆN CHUÔNG THU NGÂN (SALES) */}
+                {isSales && (
+                  <div>
+                    {posShowroomChecks.length === 0 ? (
+                      <div className="p-6 text-center">
+                        <div className="w-10 h-10 mx-auto rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-base mb-2">
+                          <FontAwesomeIcon icon={faCircleCheck} />
+                        </div>
+                        <p className="text-xs font-medium text-stone-200">Quầy Bán Hàng Ổn Định</p>
+                        <p className="text-[11px] text-stone-400 mt-1">Chưa có đồng hồ nào kho vừa mang ra cần đối chiếu.</p>
+                      </div>
+                    ) : (
+                      posShowroomChecks.map((item) => (
+                        <div key={item.id} className="p-3 hover:bg-white/[0.03] transition-colors flex flex-col gap-1.5 bg-emerald-950/20 border-b border-emerald-500/20">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                              <FontAwesomeIcon icon={faCircleCheck} className="text-[9px]" />
+                              Kho Đã Mang Ra Quầy
+                            </span>
+                            <span className="font-mono text-[10px] text-emerald-400 font-bold">Showroom</span>
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium text-stone-100 line-clamp-1">{item.variant?.product?.name}</p>
+                            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-stone-300">
+                              <FontAwesomeIcon icon={faBarcode} className="text-stone-400 text-[10px]" />
+                              <span>Mã Serial:</span>
+                              <span className="font-mono font-bold text-[#d4af37] bg-white/[0.06] px-1.5 py-0.2 rounded border border-white/10">{item.serialNumber}</span>
+                            </div>
+                            <p className="text-[10px] text-stone-400 italic mt-1">Vui lòng đối chiếu mã nắp máy trước khi thanh toán.</p>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {/* 3. GIAO DIỆN CHUÔNG ADMIN / QUẢN LÝ */}
+                {!isWarehouse && !isSales && (
+                  <div>
+                    {/* Cảnh báo khẩn lệch tiền ca thu ngân */}
+                    {shiftDiscrepancy && (
+                      <Link
+                        href="/shifts"
+                        onClick={() => setIsNotifOpen(false)}
+                        className="p-3 bg-red-950/40 hover:bg-red-950/60 border-b border-red-500/40 flex flex-col gap-1 transition-colors block"
+                      >
+                        <div className="flex items-center justify-between text-xs font-bold text-red-300">
+                          <span className="flex items-center gap-1.5">
+                            <FontAwesomeIcon icon={faTriangleExclamation} className="text-red-400" />
+                            CẢNH BÁO CA #{shiftDiscrepancy.id} LỆCH TIỀN
+                          </span>
+                          <span className="px-1.5 py-0.2 rounded bg-red-500/20 text-red-300 border border-red-500/40 text-[10px]">Cần Duyệt</span>
+                        </div>
+                        <p className="text-[11px] text-stone-200 mt-0.5">
+                          Thu ngân <strong>{shiftDiscrepancy.cashier?.name}</strong> báo số tiền đếm két không khớp tiền bàn giao ban đầu.
+                        </p>
+                        <span className="text-[10px] text-red-400 font-semibold underline mt-1">Mở trang Ca Thu Ngân để xử lý & phê duyệt quỹ →</span>
+                      </Link>
+                    )}
+
+                    {/* Cảnh báo sự cố kho (hàng lỗi / thiếu) */}
+                    {alerts.length === 0 && !shiftDiscrepancy ? (
+                      <div className="p-6 text-center">
+                        <div className="w-10 h-10 mx-auto rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-base mb-2">
+                          <FontAwesomeIcon icon={faCircleCheck} />
+                        </div>
+                        <p className="text-xs font-medium text-stone-200">Hệ Thống Đang Vận Hành Ổn Định</p>
+                        <p className="text-[11px] text-stone-300 mt-1">Không có ca lệch tiền hay báo cáo sự cố hàng lỗi.</p>
+                      </div>
+                    ) : (
+                      alerts.map((alert) => {
+                        const isDefective = alert.status === 'defective';
+                        return (
+                          <div key={alert.id} className="p-3 hover:bg-white/[0.03] transition-colors flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                                isDefective ? 'bg-rose-500/15 text-rose-400 border-rose-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                              }`}>
+                                <FontAwesomeIcon icon={isDefective ? faTriangleExclamation : faBan} className="text-[9px]" />
+                                {isDefective ? 'Hàng Lỗi Kỹ Thuật' : 'Thiếu Khi Nhập Hàng'}
+                              </span>
+                              <span className="font-mono text-[10px] text-stone-300">{formatDateTime(alert.warehouseConfirmedAt)}</span>
+                            </div>
+                            <div>
+                              <p className="text-xs font-medium text-stone-100 line-clamp-1">{alert.variant?.product?.name || 'Sản phẩm đồng hồ'}</p>
+                              <div className="flex items-center gap-2 mt-0.5 text-[11px] text-stone-300">
+                                <span>Mã Serial:</span>
+                                <span className="font-mono font-medium text-amber-200 bg-white/[0.06] px-1.5 py-0.2 rounded border border-white/10">{alert.serialNumber}</span>
+                              </div>
+                            </div>
+                            <div className="p-2 rounded bg-black/40 border border-white/[0.06] text-[11px] text-stone-300">
+                              <p className="italic leading-relaxed text-rose-200/90">"{alert.note || 'Không có ghi chú thêm từ nhân viên kho'}"</p>
+                              <div className="mt-1 flex items-center justify-between text-[10px] text-stone-400">
+                                <span>Nhân viên: <strong className="text-stone-300 font-normal">{alert.warehouseStaff?.name || alert.warehouseStaff?.staffCode || 'Kho'}</strong></span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
                 )}
               </div>
 
-              {/* Footer link to Inventory */}
+              {/* Footer link */}
               <div className="p-2.5 bg-[#070e0a] border-t border-white/[0.08] text-center">
                 <Link
-                  href="/inventory"
+                  href={isWarehouse ? '/inventory' : isSales ? '/orders' : shiftDiscrepancy ? '/shifts' : '/inventory'}
                   onClick={() => setIsNotifOpen(false)}
                   className={`inline-flex items-center justify-center gap-1.5 w-full py-1.5 px-3 rounded-lg text-xs font-medium transition-all border ${
                     isWarehouse
                       ? 'text-amber-300 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/30'
+                      : isSales
+                      ? 'text-emerald-300 hover:text-emerald-200 bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30'
                       : 'text-amber-300 hover:text-amber-200 bg-[#d4af37]/10 hover:bg-[#d4af37]/20 border-[#d4af37]/30'
                   }`}
                 >
                   <span>
                     {isWarehouse
-                      ? 'Mở Bảng Kiểm Kho & Xác Nhận Ngay'
-                      : 'Mở Trang Quản Lý Kho & Xử Lý Sự Cố'}
+                      ? 'Mở Bảng Kiểm Kho & Xác Nhận'
+                      : isSales
+                      ? 'Mở Quầy Bán Hàng & Đơn Hàng (POS)'
+                      : shiftDiscrepancy
+                      ? 'Mở Quản Lý Ca Thu Ngân & Xử Lý Quỹ'
+                      : 'Mở Bảng Quản Trị'}
                   </span>
                   <FontAwesomeIcon icon={faArrowRight} className="text-[10px]" />
                 </Link>

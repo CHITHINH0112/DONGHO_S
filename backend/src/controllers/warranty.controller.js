@@ -78,6 +78,23 @@ export const updateClaimStatus = asyncHandler(async (req, res) => {
   });
 });
 
+export const getMyWarranties = asyncHandler(async (req, res) => {
+  const warranties = await warrantyService.getUserWarranties(req.user.id);
+  return successResponse(res, {
+    message: 'Lấy danh sách thẻ bảo hành của bạn thành công',
+    data: warranties,
+  });
+});
+
+export const activateWarranty = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const result = await warrantyService.activateWarranty(id, req.user?.id, req.user?.role);
+  return successResponse(res, {
+    message: result.message,
+    data: result.warranty,
+  });
+});
+
 export default {
   checkWarranty,
   getAllWarranties,
@@ -85,4 +102,6 @@ export default {
   getClaims,
   createClaim,
   updateClaimStatus,
+  getMyWarranties,
+  activateWarranty,
 };

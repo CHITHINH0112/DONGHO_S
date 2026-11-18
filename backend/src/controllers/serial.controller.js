@@ -113,4 +113,102 @@ export const getSerialAlerts = asyncHandler(async (req, res) => {
   });
 });
 
+/**
+ * Lấy danh sách số Serial sẵn có theo biến thể sản phẩm (cho POS chọn máy)
+ */
+export const getAvailableSerialsByVariant = asyncHandler(async (req, res) => {
+  const { variantId } = req.params;
+  const serials = await serialService.getAvailableSerialsByVariant(variantId);
+  return successResponse(res, {
+    message: 'Lấy danh sách Serial khả dụng thành công',
+    data: serials,
+  });
+});
+
+/**
+ * Thu ngân quầy POS gửi yêu cầu Kho đem đồng hồ ra quầy
+ */
+export const requestPosHandover = asyncHandler(async (req, res) => {
+  const { serialId } = req.body;
+  const result = await serialService.requestPosHandover({
+    serialId,
+    cashierId: req.user?.id,
+    cashierName: req.user?.name,
+  });
+  return successResponse(res, {
+    message: `Đã gửi yêu cầu nhân viên kho đem số Seri ${result.serialNumber} ra quầy showroom.`,
+    data: result,
+  });
+});
+
+/**
+ * Nhân viên Kho xác nhận đã lấy hộp đồng hồ và bàn giao ra quầy Showroom
+ */
+export const warehouseConfirmPosHandover = asyncHandler(async (req, res) => {
+  const { serialId } = req.body;
+  const result = await serialService.warehouseConfirmPosHandover({
+    serialId,
+    warehouseStaffId: req.user?.id,
+    warehouseStaffName: req.user?.name,
+  });
+  return successResponse(res, {
+    message: `Kho đã xác nhận bàn giao số Seri ${result.serialNumber} ra quầy showroom!`,
+    data: result,
+  });
+});
+
+/**
+ * Thu ngân đối chiếu số Seri thực tế trên đồng hồ: Xác nhận đúng hoặc Báo sai
+ */
+export const saleConfirmPosSerial = asyncHandler(async (req, res) => {
+  const { serialId, isMatched, rejectReason } = req.body;
+  const result = await serialService.saleConfirmPosSerial({
+    serialId,
+    cashierId: req.user?.id,
+    cashierName: req.user?.name,
+    isMatched,
+    rejectReason,
+  });
+  return successResponse(res, {
+    message: result.message,
+    data: result,
+  });
+});
+
+/**
+ * Lấy danh sách yêu cầu xuất hàng POS đang chờ Kho lấy ra
+ */
+export const getPosPendingHandovers = asyncHandler(async (req, res) => {
+  const data = await serialService.getPosPendingHandovers();
+  return successResponse(res, {
+    message: 'Lấy danh sách yêu cầu xuất hàng POS thành công',
+    data,
+  });
+});
+
+/**
+ * Lấy danh sách đồng hồ Kho đã đưa ra showroom đang chờ Thu ngân đối soát
+ */
+export const getPosShowroomPendingChecks = asyncHandler(async (req, res) => {
+  const data = await serialService.getPosShowroomPendingChecks();
+  return successResponse(res, {
+    message: 'Lấy danh sách đồng hồ chờ thu ngân đối soát thành công',
+    data,
+  });
+});
+
+/**
+ * Lấy chi tiết trạng thái bàn giao của 1 Serial
+ */
+export const getSerialStatus = asyncHandler(async (req, res) => {
+  const { serialId } = req.params;
+  const data = await serialService.getSerialStatusById(serialId);
+  return successResponse(res, {
+    message: 'Lấy trạng thái số Serial thành công',
+    data,
+  });
+});
+
+
+
 

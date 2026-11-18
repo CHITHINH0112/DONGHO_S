@@ -3,10 +3,15 @@ import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import orderService from '../services/order.service.js';
 
 export const createOrder = asyncHandler(async (req, res) => {
-  const userId = req.user?.id || req.body.userId;
+  const isStaffOrAdmin = req.user && (req.user.role === 'admin' || req.user.role === 'staff' || req.user.position);
+  // Nếu nhân viên/admin lập đơn cho khách, ưu tiên lấy userId từ req.body
+  const userId = (isStaffOrAdmin && req.body.userId) ? req.body.userId : (req.user?.id || req.body.userId);
+  const saleStaffId = isStaffOrAdmin ? req.user.id : (req.body.saleStaffId || null);
+
   const order = await orderService.createOrder({
     ...req.body,
     userId,
+    saleStaffId,
   });
 
   return successResponse(res, {

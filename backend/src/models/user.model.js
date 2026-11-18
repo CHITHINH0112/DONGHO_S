@@ -34,6 +34,20 @@ export const User = sequelize.define('User', {
     allowNull: false,
     defaultValue: 'active',
   },
+  tierId: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    defaultValue: 1,
+    field: 'tier_id',
+    comment: 'Hạng thành viên hiện tại',
+  },
+  totalSpending: {
+    type: DataTypes.DECIMAL(15, 2),
+    allowNull: false,
+    defaultValue: 0.00,
+    field: 'total_spending',
+    comment: 'Tổng tiền đã tích lũy từ các đơn thành công',
+  },
   createdAt: {
     type: DataTypes.DATE,
     allowNull: false,
@@ -59,15 +73,10 @@ export const User = sequelize.define('User', {
   },
 });
 
-User.prototype.comparePassword = async function (enteredPassword) {
+// Instance method kiểm tra mật khẩu
+User.prototype.comparePassword = async function (candidatePassword) {
   if (!this.password) return false;
-  return await bcrypt.compare(enteredPassword, this.password);
-};
-
-User.prototype.toJSON = function () {
-  const values = { ...this.get() };
-  delete values.password;
-  return values;
+  return bcrypt.compare(candidatePassword, this.password);
 };
 
 export default User;

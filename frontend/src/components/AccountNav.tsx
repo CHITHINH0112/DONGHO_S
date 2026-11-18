@@ -16,6 +16,7 @@ import {
   faShieldHalved,
   faGem,
   faBuildingColumns,
+  faTicket,
 } from "@fortawesome/free-solid-svg-icons";
 
 export default function AccountNav() {
@@ -54,6 +55,16 @@ export default function AccountNav() {
       label: "Lịch Sử Đơn Mua",
       href: "/account/orders",
       icon: faBoxArchive,
+    },
+    {
+      label: "Bảo Hành Điện Tử",
+      href: "/account/warranties",
+      icon: faShieldHalved,
+    },
+    {
+      label: "Ví Voucher & Săn Mã",
+      href: "/account/vouchers",
+      icon: faTicket,
     },
     {
       label: "Sổ Địa Chỉ Bảo Mật",

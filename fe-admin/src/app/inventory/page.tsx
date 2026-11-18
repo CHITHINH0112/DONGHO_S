@@ -23,6 +23,7 @@ import {
   faUserCheck,
   faBan,
   faCloudArrowUp,
+  faTruckFast,
 } from '@fortawesome/free-solid-svg-icons';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { hasPermission } from '@/utils/permissions';
@@ -84,13 +85,14 @@ export default function InventoryWarehousePage() {
   const isAdmin = admin?.role === 'admin' || admin?.position === 'manager';
   const isWarehouse = admin?.position === 'warehouse';
 
-  // Tab: 'pending' (Chờ kiểm kho) | 'all' (Tất cả serial)
-  const [activeTab, setActiveTab] = useState<'pending' | 'available' | 'all'>('pending');
+  // Tab: 'pending' (Chờ kiểm kho) | 'available' | 'all' | 'pos_handovers'
+  const [activeTab, setActiveTab] = useState<'pending' | 'available' | 'all' | 'pos_handovers'>('pending');
 
   // Dữ liệu
   const [loading, setLoading] = useState<boolean>(true);
   const [pendingSerials, setPendingSerials] = useState<SerialItem[]>([]);
   const [allSerials, setAllSerials] = useState<SerialItem[]>([]);
+  const [posHandovers, setPosHandovers] = useState<any[]>([]);
   const [stats, setStats] = useState({
     pending: 0,
     available: 0,
@@ -141,13 +143,18 @@ export default function InventoryWarehousePage() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [pendingRes, allRes] = await Promise.allSettled([
+      const [pendingRes, allRes, posRes] = await Promise.allSettled([
         apiClient.get('/serials/pending-check'),
         apiClient.get(`/serials?status=${statusFilter}&search=${encodeURIComponent(search)}&page=1&limit=50`),
+        apiClient.get('/serials/pos-pending-handovers'),
       ]);
 
       if (pendingRes.status === 'fulfilled' && pendingRes.value.data?.success) {
         setPendingSerials(pendingRes.value.data.data || []);
+      }
+
+      if (posRes.status === 'fulfilled' && posRes.value.data?.success) {
+        setPosHandovers(posRes.value.data.data || []);
       }
 
       if (allRes.status === 'fulfilled' && allRes.value.data?.success) {
@@ -216,6 +223,17 @@ export default function InventoryWarehousePage() {
       showToast('error', msg);
     } finally {
       setSubmittingAction(false);
+    }
+  };
+
+  // Nhân viên kho xác nhận mang đồng hồ ra quầy Showroom bán lẻ POS
+  const handleConfirmPosHandover = async (serialId: number, serialNumber: string) => {
+    try {
+      await apiClient.post('/serials/pos-warehouse-confirm', { serialId });
+      showToast('success', `Đã xác nhận mang số Seri ${serialNumber} ra quầy showroom!`);
+      await fetchData();
+    } catch (err: any) {
+      showToast('error', err.response?.data?.message || 'Lỗi bàn giao quầy POS');
     }
   };
 
@@ -556,7 +574,24 @@ export default function InventoryWarehousePage() {
                 }`}
             >
               <FontAwesomeIcon icon={faBoxesStacked} />
-              <span>3. Toàn Bộ Serial & Lịch Sử</span>
+              <span>3. Toàn Bộ Serial</span>
+            </button>
+
+            {/* Tab 4: Yêu cầu xuất hàng quầy POS */}
+            <button
+              onClick={() => setActiveTab('pos_handovers')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'pos_handovers'
+                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm shadow-amber-950/30'
+                : 'bg-white/[0.03] text-stone-400 hover:text-white border border-white/[0.06]'
+                }`}
+            >
+              <FontAwesomeIcon icon={faTruckFast} />
+              <span>4. Xuất Bán Quầy POS</span>
+              {posHandovers.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-black text-[10px] font-mono font-bold animate-pulse">
+                  {posHandovers.length}
+                </span>
+              )}
             </button>
           </div>
 
@@ -993,6 +1028,94 @@ export default function InventoryWarehousePage() {
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {/* TAB 4: DANH SÁCH YÊU CẦU XUẤT BÁN QUẦY POS */}
+        {activeTab === 'pos_handovers' && (
+          <div className="space-y-4 animate-fadeIn">
+            <div className="luxury-card rounded-xl p-3.5 border border-amber-500/30 bg-amber-950/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center">
+                  <FontAwesomeIcon icon={faTruckFast} />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                    Yêu Cầu Xuất Hàng Ra Quầy Bán Lẻ POS ({posHandovers.length})
+                  </h4>
+                  <p className="text-[11px] text-stone-400">
+                    Thu ngân quầy Showroom đã yêu cầu lấy đồng hồ theo số Seri chỉ định từ kho Vault
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={fetchData}
+                className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-xs text-stone-300 flex items-center gap-1.5 cursor-pointer"
+              >
+                <FontAwesomeIcon icon={faRotateRight} className={loading ? 'fa-spin' : ''} />
+                Làm Mới Yêu Cầu
+              </button>
+            </div>
+
+            {posHandovers.length === 0 ? (
+              <div className="luxury-card rounded-xl p-12 text-center text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-white/[0.1]">
+                <FontAwesomeIcon icon={faCheck} className="text-3xl text-emerald-400" />
+                <p className="text-sm font-semibold text-white">Hiện Chưa Có Yêu Cầu Xuất Hàng POS Nào Đang Chờ!</p>
+                <p className="text-xs text-stone-400">
+                  Khi thu ngân quầy tạo đơn và bấm &quot;Yêu Cầu Kho Đem Hàng Ra&quot;, danh sách sẽ xuất hiện tại đây ngay lập tức.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {posHandovers.map((item) => (
+                  <div
+                    key={item.id}
+                    className="luxury-card rounded-xl p-4 border border-amber-500/30 bg-[#09100c] space-y-3 shadow-md"
+                  >
+                    <div className="flex items-start justify-between gap-2 border-b border-white/[0.06] pb-2.5">
+                      <div>
+                        <h5 className="font-semibold text-white text-xs line-clamp-1">
+                          {item.variant?.product?.name || 'Đồng hồ cao cấp'}
+                        </h5>
+                        <p className="text-[10px] text-stone-400">
+                          SKU: <span className="font-mono text-stone-300">{item.variant?.sku}</span>
+                        </p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold shrink-0 animate-pulse">
+                        Chờ Mang Ra
+                      </span>
+                    </div>
+
+                    <div className="p-2.5 rounded-lg bg-black/50 border border-white/[0.06] text-xs space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-stone-400 text-[11px]">Mã Seri Đáy Máy:</span>
+                        <span className="font-mono font-bold text-amber-300 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-500/30 text-[11px] tracking-wider">
+                          {item.serialNumber}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-stone-400">Vị trí lưu kho:</span>
+                        <span className="text-stone-200">{item.location || 'Kho chính - Tủ Vault'}</span>
+                      </div>
+                      {item.note && (
+                        <p className="text-[10px] text-stone-400 italic pt-1 border-t border-white/[0.04]">
+                          {item.note}
+                        </p>
+                      )}
+                    </div>
+
+                    <button
+                      onClick={() => handleConfirmPosHandover(item.id, item.serialNumber)}
+                      className="w-full py-2 bg-amber-500 hover:bg-amber-600 text-black font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-md"
+                    >
+                      <FontAwesomeIcon icon={faTruckFast} />
+                      Xác Nhận Đã Mang Ra Quầy Showroom
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

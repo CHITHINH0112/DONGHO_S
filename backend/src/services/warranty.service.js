@@ -140,6 +140,79 @@ export const updateClaimStatus = async (id, { status, returnedDate, note }) => {
   return claim;
 };
 
+/**
+ * Lấy danh sách thẻ bảo hành của riêng tài khoản khách hàng
+ */
+export const getUserWarranties = async (userId) => {
+  return await Warranty.findAll({
+    where: { userId },
+    order: [['id', 'DESC']],
+    include: [
+      {
+        model: SerialNumber,
+        as: 'serialNumber',
+        include: [
+          {
+            model: ProductVariant,
+            as: 'variant',
+            include: [
+              {
+                model: Product,
+                as: 'product',
+                attributes: ['id', 'name', 'slug', 'imageUrl', 'warrantyMonths', 'chatLieuKinh', 'khaNangChongNuoc'],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+};
+
+/**
+ * Khách hàng bấm Active kích hoạt thẻ bảo hành điện tử
+ */
+export const activateWarranty = async (warrantyId, userId, userRole) => {
+  const warranty = await Warranty.findByPk(warrantyId, {
+    include: [
+      {
+        model: SerialNumber,
+        as: 'serialNumber',
+        include: [
+          {
+            model: ProductVariant,
+            as: 'variant',
+            include: [{ model: Product, as: 'product' }],
+          },
+        ],
+      },
+    ],
+  });
+
+  if (!warranty) {
+    const error = new Error('Không tìm thấy thẻ bảo hành');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  // Nếu là khách hàng, phải sở hữu thẻ này
+  if (userRole === 'customer' && Number(warranty.userId) !== Number(userId)) {
+    const error = new Error('Bạn không có quyền kích hoạt thẻ bảo hành này');
+    error.statusCode = 403;
+    throw error;
+  }
+
+  if (warranty.status === 'active') {
+    return { warranty, alreadyActive: true, message: 'Thẻ bảo hành này đã được kích hoạt trước đó.' };
+  }
+
+  warranty.status = 'active';
+  warranty.activatedAt = new Date();
+  await warranty.save();
+
+  return { warranty, alreadyActive: false, message: 'Kích hoạt thẻ bảo hành điện tử thành công! Chế độ bảo hành chính hãng đã có hiệu lực.' };
+};
+
 export default {
   checkWarranty,
   getAllWarranties,
@@ -147,4 +220,6 @@ export default {
   createWarrantyClaim,
   getWarrantyClaims,
   updateClaimStatus,
+  getUserWarranties,
+  activateWarranty,
 };

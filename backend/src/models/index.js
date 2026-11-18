@@ -18,7 +18,7 @@ import ProductVariant from './productVariant.model.js';
 import ProductVariantImage from './productVariantImage.model.js';
 import SerialNumber from './serialNumber.model.js';
 
-// 3. Nhóm Giỏ hàng & Đơn hàng
+// 3. Nhóm Giỏ hàng, Đơn hàng & Thanh toán
 import Cart from './cart.model.js';
 import CartItem from './cartItem.model.js';
 import Order from './order.model.js';
@@ -26,6 +26,7 @@ import OrderItem from './orderItem.model.js';
 import OrderItemSerial from './orderItemSerial.model.js';
 import OrderReturn from './orderReturn.model.js';
 import Shipment from './shipment.model.js';
+import PaymentTransaction from './paymentTransaction.model.js';
 
 // 4. Nhóm Bảo hành & Dịch vụ
 import WatchService from './watchService.model.js';
@@ -33,7 +34,13 @@ import RepairTicket from './repairTicket.model.js';
 import Warranty from './warranty.model.js';
 import WarrantyClaim from './warrantyClaim.model.js';
 
-// 5. CMS
+// 5. Nhóm CRM, Khuyến Mãi & Hạng Thành Viên
+import MemberTier from './memberTier.model.js';
+import Voucher from './voucher.model.js';
+import UserVoucher from './userVoucher.model.js';
+import OrderVoucher from './orderVoucher.model.js';
+
+// 6. CMS
 import Banner from './banner.model.js';
 
 // ==========================================
@@ -57,7 +64,10 @@ ProductVariant.hasMany(CartItem, { foreignKey: 'variant_id', as: 'cartItems' });
 // --- Cashier Shifts ---
 CashierShift.belongsTo(Admin, { as: 'cashier', foreignKey: 'cashier_id' });
 CashierShift.belongsTo(Admin, { as: 'opener', foreignKey: 'opened_by_admin_id' });
+CashierShift.belongsTo(Admin, { as: 'openingConfirmer', foreignKey: 'opening_confirmed_by_id' });
 CashierShift.belongsTo(CashierShift, { as: 'previousShift', foreignKey: 'previous_shift_id' });
+CashierShift.hasMany(Order, { foreignKey: 'shift_id', as: 'orders' });
+CashierShift.hasMany(PaymentTransaction, { foreignKey: 'shift_id', as: 'transactions' });
 
 // --- Categories (Self-referencing parent-child) ---
 Category.hasMany(Category, { as: 'children', foreignKey: 'parent_id', onDelete: 'SET NULL' });
@@ -91,10 +101,27 @@ SerialNumber.belongsTo(Admin, { as: 'warehouseStaff', foreignKey: 'warehouse_con
 Admin.hasMany(SerialNumber, { as: 'importedSerials', foreignKey: 'imported_by_admin_id' });
 Admin.hasMany(SerialNumber, { as: 'confirmedSerials', foreignKey: 'warehouse_confirmed_by' });
 
-
 // --- User & Addresses ---
 User.hasMany(UserAddress, { foreignKey: 'user_id', as: 'addresses', onDelete: 'CASCADE' });
 UserAddress.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+// --- Member Tiers & Users ---
+User.belongsTo(MemberTier, { foreignKey: 'tier_id', as: 'tier' });
+MemberTier.hasMany(User, { foreignKey: 'tier_id', as: 'users' });
+
+// --- Member Tiers & Vouchers ---
+Voucher.belongsTo(MemberTier, { foreignKey: 'required_tier_id', as: 'requiredTier' });
+MemberTier.hasMany(Voucher, { foreignKey: 'required_tier_id', as: 'vouchers' });
+
+// --- Users & Vouchers (via user_vouchers) ---
+User.hasMany(UserVoucher, { foreignKey: 'user_id', as: 'userVouchers' });
+UserVoucher.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+Voucher.hasMany(UserVoucher, { foreignKey: 'voucher_id', as: 'userVouchers' });
+UserVoucher.belongsTo(Voucher, { foreignKey: 'voucher_id', as: 'voucher' });
+
+User.belongsToMany(Voucher, { through: UserVoucher, foreignKey: 'user_id', otherKey: 'voucher_id', as: 'savedVouchers' });
+Voucher.belongsToMany(User, { through: UserVoucher, foreignKey: 'voucher_id', otherKey: 'user_id', as: 'savedUsers' });
 
 // --- Orders ---
 User.hasMany(Order, { foreignKey: 'user_id', as: 'orders', onDelete: 'SET NULL' });
@@ -103,6 +130,12 @@ Order.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 Order.belongsTo(UserAddress, { foreignKey: 'user_address_id', as: 'address', onDelete: 'SET NULL' });
 Order.belongsTo(Admin, { as: 'saleStaff', foreignKey: 'sale_staff_id', onDelete: 'SET NULL' });
 Order.belongsTo(CashierShift, { as: 'shift', foreignKey: 'shift_id', onDelete: 'SET NULL' });
+
+// --- Orders & Payment Transactions (Thanh toán hỗn hợp / Split Payment) ---
+Order.hasMany(PaymentTransaction, { foreignKey: 'order_id', as: 'paymentTransactions' });
+PaymentTransaction.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
+PaymentTransaction.belongsTo(CashierShift, { foreignKey: 'shift_id', as: 'shift' });
+PaymentTransaction.belongsTo(Admin, { foreignKey: 'processed_by_admin_id', as: 'processor' });
 
 // --- Order & Order Items ---
 Order.hasMany(OrderItem, { foreignKey: 'order_id', as: 'items', onDelete: 'CASCADE' });
@@ -114,6 +147,22 @@ ProductVariant.hasMany(OrderItem, { foreignKey: 'variant_id', as: 'orderItems' }
 // --- Order Items & Serials (Many-to-Many qua order_item_serials) ---
 OrderItem.belongsToMany(SerialNumber, { through: OrderItemSerial, foreignKey: 'order_item_id', otherKey: 'serial_number_id', as: 'serials' });
 SerialNumber.belongsToMany(OrderItem, { through: OrderItemSerial, foreignKey: 'serial_number_id', otherKey: 'order_item_id', as: 'orderItems' });
+OrderItemSerial.belongsTo(OrderItem, { foreignKey: 'order_item_id', as: 'orderItem' });
+OrderItem.hasMany(OrderItemSerial, { foreignKey: 'order_item_id', as: 'itemSerials' });
+OrderItemSerial.belongsTo(SerialNumber, { foreignKey: 'serial_number_id', as: 'serialNumber' });
+SerialNumber.hasMany(OrderItemSerial, { foreignKey: 'serial_number_id', as: 'orderSerials' });
+OrderItemSerial.belongsTo(Admin, { foreignKey: 'warehouse_staff_id', as: 'warehouseStaff' });
+OrderItemSerial.belongsTo(Admin, { foreignKey: 'sale_confirmed_by_admin_id', as: 'saleStaff' });
+
+// --- Orders & Vouchers (via order_vouchers) ---
+Order.hasMany(OrderVoucher, { foreignKey: 'order_id', as: 'orderVouchers' });
+OrderVoucher.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
+
+Voucher.hasMany(OrderVoucher, { foreignKey: 'voucher_id', as: 'orderVouchers' });
+OrderVoucher.belongsTo(Voucher, { foreignKey: 'voucher_id', as: 'voucher' });
+
+Order.belongsToMany(Voucher, { through: OrderVoucher, foreignKey: 'order_id', otherKey: 'voucher_id', as: 'vouchers' });
+Voucher.belongsToMany(Order, { through: OrderVoucher, foreignKey: 'voucher_id', otherKey: 'order_id', as: 'orders' });
 
 // --- Order Returns ---
 Order.hasMany(OrderReturn, { foreignKey: 'order_id', as: 'returns' });
@@ -170,10 +219,15 @@ export {
   OrderItemSerial,
   OrderReturn,
   Shipment,
+  PaymentTransaction,
   WatchService,
   RepairTicket,
   Warranty,
   WarrantyClaim,
+  MemberTier,
+  Voucher,
+  UserVoucher,
+  OrderVoucher,
   Banner,
 };
 
@@ -200,9 +254,14 @@ export default {
   OrderItemSerial,
   OrderReturn,
   Shipment,
+  PaymentTransaction,
   WatchService,
   RepairTicket,
   Warranty,
   WarrantyClaim,
+  MemberTier,
+  Voucher,
+  UserVoucher,
+  OrderVoucher,
   Banner,
 };

@@ -18,6 +18,9 @@ import uploadRouter from './upload.route.js';
 import featureRouter from './feature.route.js';
 import serialRouter from './serial.route.js';
 import userRouter from './user.route.js';
+import voucherRouter from './voucher.route.js';
+import tierRouter from './tier.route.js';
+import shiftRouter from './shift.route.js';
 
 const router = express.Router();
 
@@ -56,6 +59,9 @@ router.get('/health', async (req, res) => {
       'warranties',
       'services',
       'admin',
+      'vouchers',
+      'member-tiers',
+      'shifts',
     ],
   });
 });
@@ -73,10 +79,14 @@ router.use('/user-addresses', userAddressRouter);
 router.use('/warranties', warrantyRouter);
 router.use('/services', watchServiceRouter);
 router.use('/admin', adminRouter);
+router.use('/staff', adminRouter);
 router.use('/upload', uploadRouter);
 router.use('/features', featureRouter);
 router.use('/serials', serialRouter);
 router.use('/users', userRouter);
 router.use('/user', userRouter);
+router.use('/vouchers', voucherRouter);
+router.use('/member-tiers', tierRouter);
+router.use('/shifts', shiftRouter);
 
 export default router;

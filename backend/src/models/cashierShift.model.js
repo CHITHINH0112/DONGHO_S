@@ -11,6 +11,7 @@ export const CashierShift = sequelize.define('CashierShift', {
     type: DataTypes.INTEGER,
     allowNull: false,
     field: 'cashier_id',
+    comment: 'ID nhân viên thu ngân phụ trách ca',
   },
   openedAt: {
     type: DataTypes.DATE,
@@ -23,10 +24,24 @@ export const CashierShift = sequelize.define('CashierShift', {
     allowNull: true,
     field: 'closed_at',
   },
+  tienGiaoDauCa: {
+    type: DataTypes.DECIMAL(15, 2),
+    allowNull: true,
+    defaultValue: 0.00,
+    field: 'tien_giao_dau_ca',
+    comment: 'Số tiền quỹ giao đầu ca do Admin hoặc ca trước bàn giao',
+  },
   tienPhaiCoKhiChotCa: {
     type: DataTypes.DECIMAL(15, 2),
     allowNull: true,
     field: 'Tien_Phai_Co_Khi_Chot_Ca',
+    comment: 'Số tiền hệ thống tính toán phải có trong két lúc chốt ca',
+  },
+  tienMatDemDuocKhiChotCa: {
+    type: DataTypes.DECIMAL(15, 2),
+    allowNull: true,
+    field: 'Tien_Mat_Dem_Duoc_Khi_Chot_Ca',
+    comment: 'Tiền mặt thực tế nhân viên đếm được khi chốt ca',
   },
   status: {
     type: DataTypes.ENUM('open', 'closed'),
@@ -37,13 +52,25 @@ export const CashierShift = sequelize.define('CashierShift', {
     type: DataTypes.INTEGER,
     allowNull: true,
     field: 'opened_by_admin_id',
-    comment: 'ID Admin giao tiền quỹ đầu ca',
+    comment: 'ID Admin giao tiền quỹ đầu ca (đối với ca đầu tiên)',
   },
   openingCashStatus: {
     type: DataTypes.ENUM('pending', 'confirmed', 'discrepancy'),
     defaultValue: 'pending',
     field: 'opening_cash_status',
     comment: 'Trạng thái xác nhận tiền đầu ca: pending=chờ nhận, confirmed=khớp, discrepancy=sai lệch',
+  },
+  openingConfirmedById: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    field: 'opening_confirmed_by_id',
+    comment: 'ID nhân viên thực tế bấm xác nhận đếm tiền nhận ca',
+  },
+  openingConfirmedAt: {
+    type: DataTypes.DATE,
+    allowNull: true,
+    field: 'opening_confirmed_at',
+    comment: 'Thời điểm bấm xác nhận đếm tiền nhận ca',
   },
   tienMatDemDuocKhiNhanCa: {
     type: DataTypes.DECIMAL(15, 2),

@@ -20,6 +20,7 @@ import {
   faWrench,
   faTag,
   faLayerGroup,
+  faTicket,
 } from '@fortawesome/free-solid-svg-icons';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { canAccessRoute, getPositionBadgeInfo } from '@/utils/permissions';
@@ -79,6 +80,20 @@ export default function AdminSidebar({ isOpen = false, onClose }: AdminSidebarPr
       icon: faShieldHalved,
       badge: 'Dịch vụ',
       badgeColor: 'gold',
+    },
+    {
+      name: 'Voucher & Hạng Khách',
+      href: '/vouchers',
+      icon: faTicket,
+      badge: 'CRM & POS',
+      badgeColor: 'emerald',
+    },
+    {
+      name: 'Quản Lý Ca Thu Ngân',
+      href: '/shifts',
+      icon: faCashRegister,
+      badge: 'Két tiền',
+      badgeColor: 'emerald',
     },
     /* =========================================================================
      * CÁC PHÂN HỆ TẠM ẨN CHO DEADLINE (CHƯA CẦN THIẾT):

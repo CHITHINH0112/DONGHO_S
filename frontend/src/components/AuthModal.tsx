@@ -94,7 +94,7 @@ export default function AuthModal() {
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {
-      setErrorMessage("Vui lòng nhập đầy đủ email và mật khẩu.");
+      setErrorMessage("Vui lòng nhập email hoặc số điện thoại và mật khẩu.");
       return;
     }
 
@@ -256,7 +256,7 @@ export default function AuthModal() {
               <div className="w-full border-t border-white/[0.08]" />
             </div>
             <span className="relative px-3 bg-[#09130e] text-[10px] font-mono tracking-wider text-white/40 uppercase">
-              Hoặc dùng email bảo mật
+              Hoặc dùng tài khoản VIP (Email / SĐT)
             </span>
           </div>
 
@@ -264,21 +264,21 @@ export default function AuthModal() {
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-[11px] font-mono uppercase tracking-wider text-white/70 flex items-center justify-between">
-                  <span>Email Quý Khách</span>
+                  <span>Email hoặc Số Điện Thoại</span>
                   <span className="text-[#d4af37] text-[10px]">Bảo mật SSL 256-bit</span>
                 </label>
                 <div className="relative">
                   <input
-                    type="email"
+                    type="text"
                     required
-                    placeholder="quykhanh@domain.com"
+                    placeholder="quykhanh@domain.com hoặc 0901234567"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     disabled={isLoading}
                     className="w-full pl-10 pr-4 py-3 rounded-xl bg-white/[0.04] border border-white/[0.1] text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#d4af37] transition-all font-mono disabled:opacity-50"
                   />
                   <FontAwesomeIcon
-                    icon={faEnvelope}
+                    icon={faUser}
                     className="w-3.5 h-3.5 text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2"
                   />
                 </div>

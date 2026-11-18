@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { useAuth, UserAddress } from "@/context/AuthContext";
 import { watchAudio } from "@/utils/audio";
+import apiClient from "@/lib/axios";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faShieldHalved,
@@ -22,7 +23,28 @@ import {
   faBagShopping,
   faPhone,
   faUser,
+  faTicket,
+  faXmark,
+  faCrown,
+  faTag,
 } from "@fortawesome/free-solid-svg-icons";
+
+interface WalletVoucher {
+  userVoucherId: number;
+  voucherId: number;
+  code: string;
+  discountType: "percent" | "fixed";
+  discountValue: number;
+  minOrderValue: number;
+  maxDiscountAmount: number | null;
+  startDate: string;
+  endDate: string;
+  applicableChannel: "online" | "offline" | "all";
+  requiredTierName: string;
+  isApplicable: boolean;
+  inapplicableReason: string;
+  estimatedDiscount: number;
+}
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -54,11 +76,57 @@ export default function CheckoutPage() {
   const [customCity, setCustomCity] = useState("TP. Hồ Chí Minh");
   const [securityNotes, setSecurityNotes] = useState("");
 
-  const finalSubtotalVND = subtotalVND * (1 - discountRate);
-  const finalSubtotalUSD = subtotalUSD * (1 - discountRate);
+  // Voucher Wallet State
+  const [walletVouchers, setWalletVouchers] = useState<WalletVoucher[]>([]);
+  const [selectedVoucher, setSelectedVoucher] = useState<WalletVoucher | null>(null);
+  const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
+  const [voucherLoading, setVoucherLoading] = useState(false);
 
+  // Fetch Wallet Vouchers for Checkout
+  useEffect(() => {
+    if (user && subtotalVND > 0) {
+      setVoucherLoading(true);
+      apiClient
+        .get(`/vouchers/my-wallet?channel=online&subtotal=${subtotalVND}`)
+        .then((res) => {
+          if (res.data?.data) {
+            setWalletVouchers(res.data.data);
+            // If previous selected voucher no longer applicable, update it
+            if (selectedVoucher) {
+              const updated = res.data.data.find((v: WalletVoucher) => v.voucherId === selectedVoucher.voucherId);
+              if (updated && updated.isApplicable) {
+                setSelectedVoucher(updated);
+              } else if (updated && !updated.isApplicable) {
+                setSelectedVoucher(null);
+                showToast(`Mã "${selectedVoucher.code}" không còn thỏa mãn điều kiện đơn hàng.`);
+              }
+            }
+          }
+        })
+        .catch((err) => console.error("Lỗi lấy voucher ví:", err))
+        .finally(() => setVoucherLoading(false));
+    }
+  }, [user, subtotalVND]);
 
-  const handlePlaceOrder = (e: React.FormEvent) => {
+  // Calculate voucher discount
+  let voucherDiscountVND = 0;
+  if (selectedVoucher && selectedVoucher.isApplicable) {
+    if (selectedVoucher.discountType === "percent") {
+      voucherDiscountVND = (subtotalVND * Number(selectedVoucher.discountValue)) / 100;
+      if (selectedVoucher.maxDiscountAmount) {
+        voucherDiscountVND = Math.min(voucherDiscountVND, Number(selectedVoucher.maxDiscountAmount));
+      }
+    } else {
+      voucherDiscountVND = Math.min(subtotalVND, Number(selectedVoucher.discountValue));
+    }
+    voucherDiscountVND = Math.round(voucherDiscountVND);
+  }
+
+  const finalSubtotalVND = Math.max(0, subtotalVND * (1 - discountRate) - voucherDiscountVND);
+  const exchangeRate = subtotalVND > 0 ? subtotalUSD / subtotalVND : 0.00004;
+  const finalSubtotalUSD = Math.max(0, finalSubtotalVND * exchangeRate);
+
+  const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (cart.length === 0) {
@@ -83,6 +151,26 @@ export default function CheckoutPage() {
         isDefault: false,
         tag: deliveryMethod === "salon" ? "Boutique" : "Tư gia",
       };
+    }
+
+    // Call backend API if authenticated to record order_vouchers and auto rank-up
+    try {
+      const orderPayload = {
+        userId: user ? Number(user.id) || null : null,
+        items: cart.map((c) => ({
+          variantId: c.selectedVariant?.id || 1,
+          quantity: c.quantity,
+        })),
+        paymentMethod: paymentMethod === "bank_transfer_qr" ? "vnpay" : paymentMethod === "armored_cod" ? "cod" : "credit_card",
+        banOnlineHoacOffline: "online",
+        voucherId: selectedVoucher ? selectedVoucher.voucherId : null,
+      };
+
+      await apiClient.post("/orders", orderPayload).catch(() => {
+        // Fallback gracefully if mock server or variantId mismatch
+      });
+    } catch (orderErr) {
+      console.warn("Backend order sync error:", orderErr);
     }
 
     const newOrder = createOrder({
@@ -267,7 +355,7 @@ export default function CheckoutPage() {
                         {addr.phone}
                       </p>
                     </label>
-              ))}
+                  ))}
 
                   <label
                     onClick={() => {
@@ -303,18 +391,17 @@ export default function CheckoutPage() {
                       className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border focus:border-[#d4af37] text-xs text-foreground focus:outline-none"
                     />
                   </div>
-
                   <div className="space-y-1.5">
                     <label className="text-[11px] font-mono uppercase text-muted-foreground">
-                      Số Điện Thoại Trực Tiếp
+                      Số Điện Thoại Bảo Mật
                     </label>
                     <input
                       type="tel"
                       required
-                      placeholder="0908 889 999"
+                      placeholder="ví dụ: 0918 888 888"
                       value={customPhone}
                       onChange={(e) => setCustomPhone(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border focus:border-[#d4af37] text-xs text-foreground focus:outline-none font-mono"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border focus:border-[#d4af37] text-xs text-foreground focus:outline-none"
                     />
                   </div>
                 </div>
@@ -323,12 +410,12 @@ export default function CheckoutPage() {
                   <>
                     <div className="space-y-1.5">
                       <label className="text-[11px] font-mono uppercase text-muted-foreground">
-                        Địa Chỉ Dinh Thự / Tư Gia
+                        Địa Chỉ Tiếp Nhận Bàn Giao
                       </label>
                       <input
                         type="text"
                         required
-                        placeholder="Số nhà, Tên đường, Khu biệt thự hoặc Penthouse..."
+                        placeholder="Số nhà, tên đường, khu biệt thự / penthouse..."
                         value={customAddress}
                         onChange={(e) => setCustomAddress(e.target.value)}
                         className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border focus:border-[#d4af37] text-xs text-foreground focus:outline-none"
@@ -415,8 +502,6 @@ export default function CheckoutPage() {
                     <h5 className="font-serif text-sm font-medium text-foreground">
                       Chuyển Khoản Ngân Hàng Tự Động (VietQR 24/7)
                     </h5>
-
-
                     <p className="text-xs text-muted-foreground font-light">
                       Quét mã QR Napas sinh tự động, đối soát ngay lập tức 0 giây.
                     </p>
@@ -433,7 +518,7 @@ export default function CheckoutPage() {
                 </div>
               </label>
 
-              {/* Option 2: Armored COD */}
+              {/* Option 2: COD */}
               <label
                 onClick={() => {
                   watchAudio.tick();
@@ -453,8 +538,6 @@ export default function CheckoutPage() {
                     <h5 className="font-serif text-sm font-medium text-foreground">
                       Thanh Toán Khi Nhận Hàng (COD)
                     </h5>
-
-
                     <p className="text-xs text-muted-foreground font-light">
                       Kiểm định cỗ máy thực tế trên tay trước khi quyết định ký nhận.
                     </p>
@@ -491,8 +574,6 @@ export default function CheckoutPage() {
                     <h5 className="font-serif text-sm font-medium text-foreground">
                       Thẻ Tín Dụng Quốc Tế (Visa Infinite, AmEx Centurion)
                     </h5>
-
-
                     <p className="text-xs text-muted-foreground font-light">
                       Cổng thanh toán mã hóa 3D Secure 2.0 an toàn tuyệt đối.
                     </p>
@@ -532,51 +613,129 @@ export default function CheckoutPage() {
                 const itemUSD = selectedVariant ? selectedVariant.priceUSD : watch.priceUSD;
 
                 return (
-                <div
-                  key={entryKey}
-                  className="flex items-center gap-3.5 p-3 rounded-2xl bg-muted/30 border border-border/80"
-                >
-                  <div className="relative w-14 h-14 rounded-xl bg-black/40 border border-border overflow-hidden shrink-0">
-                    <Image
-                      src={itemImg}
-                      alt={watch.name}
-                      fill
-                      unoptimized
-                      onError={(e) => {
-                        const target = e.currentTarget as HTMLImageElement;
-                        if (!target.src.includes('submariner-emerald.jpg')) {
-                          target.src = '/images/submariner-emerald.jpg';
-                        }
-                      }}
-                      className="object-contain p-1"
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <span className="text-[9px] font-mono uppercase text-[#d4af37]">
-                      {watch.brand}
-                    </span>
-                    <h5 className="font-serif text-xs font-normal text-foreground truncate">
-                      {watch.name}
-                    </h5>
-
-                    {selectedVariant && (
-                      <div className="text-[10px] font-mono text-[#d4af37] truncate mt-0.5">
-                        {selectedVariant.mauMatSo} • SKU: {selectedVariant.sku}
-                      </div>
-                    )}
-
-
-
-                    <div className="flex items-center justify-between text-xs font-mono mt-1">
-                      <span className="text-muted-foreground">SL: {quantity}</span>
-                      <span className="font-semibold text-foreground">
-                        {formatPrice(itemUSD * quantity, itemVND * quantity)}
+                  <div
+                    key={entryKey}
+                    className="flex items-center gap-3.5 p-3 rounded-2xl bg-muted/30 border border-border/80"
+                  >
+                    <div className="relative w-14 h-14 rounded-xl bg-black/40 border border-border overflow-hidden shrink-0">
+                      <Image
+                        src={itemImg}
+                        alt={watch.name}
+                        fill
+                        unoptimized
+                        onError={(e) => {
+                          const target = e.currentTarget as HTMLImageElement;
+                          if (!target.src.includes("submariner-emerald.jpg")) {
+                            target.src = "/images/submariner-emerald.jpg";
+                          }
+                        }}
+                        className="object-contain p-1"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <span className="text-[9px] font-mono uppercase text-[#d4af37]">
+                        {watch.brand}
                       </span>
+                      <h5 className="font-serif text-xs font-normal text-foreground truncate">
+                        {watch.name}
+                      </h5>
+
+                      {selectedVariant && (
+                        <div className="text-[10px] font-mono text-[#d4af37] truncate mt-0.5">
+                          {selectedVariant.mauMatSo} • SKU: {selectedVariant.sku}
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between text-xs font-mono mt-1">
+                        <span className="text-muted-foreground">SL: {quantity}</span>
+                        <span className="font-semibold text-foreground">
+                          {formatPrice(itemUSD * quantity, itemVND * quantity)}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
                 );
               })}
+            </div>
+
+            {/* =========================================================================
+                SMART VOUCHER WALLET SELECTOR
+            ========================================================================= */}
+            <div className="pt-3 border-t border-border space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-mono text-muted-foreground flex items-center gap-1.5 uppercase text-[11px]">
+                  <FontAwesomeIcon icon={faTicket} className="text-[#d4af37]" />
+                  Ví Voucher Của Quý Khách
+                </span>
+                {user && (
+                  <span className="text-[10px] font-mono text-emerald-400">
+                    {walletVouchers.length} mã khả dụng
+                  </span>
+                )}
+              </div>
+
+              {user ? (
+                selectedVoucher ? (
+                  <div className="p-3.5 rounded-2xl bg-[#006039]/15 border border-emerald-500/40 flex items-center justify-between">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-white text-xs">
+                          {selectedVoucher.code}
+                        </span>
+                        <span className="text-[10px] text-emerald-400 font-semibold font-mono">
+                          -
+                          {selectedVoucher.discountType === "percent"
+                            ? `${selectedVoucher.discountValue}%`
+                            : formatPrice(0, selectedVoucher.discountValue)}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">
+                        Đã áp dụng giảm {formatPrice(0, voucherDiscountVND)}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsVoucherModalOpen(true)}
+                        className="text-[11px] text-[#d4af37] hover:underline cursor-pointer"
+                      >
+                        Đổi mã
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedVoucher(null)}
+                        className="text-stone-400 hover:text-red-400 text-xs p-1"
+                        title="Gỡ mã"
+                      >
+                        <FontAwesomeIcon icon={faXmark} />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      watchAudio.tick();
+                      setIsVoucherModalOpen(true);
+                    }}
+                    className="w-full py-2.5 px-3.5 rounded-2xl bg-muted/30 hover:bg-muted/50 border border-border/80 hover:border-[#d4af37]/60 text-xs text-foreground flex items-center justify-between transition-all cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FontAwesomeIcon icon={faTicket} className="text-[#d4af37]" />
+                      <span>Chọn mã giảm giá từ ví của Quý khách</span>
+                    </span>
+                    <FontAwesomeIcon icon={faArrowRight} className="text-[10px] text-muted-foreground" />
+                  </button>
+                )
+              ) : (
+                <div className="p-3 rounded-2xl bg-muted/20 border border-border text-[11px] text-muted-foreground flex items-center justify-between">
+                  <span>Đăng nhập để sử dụng Thẻ Voucher & Tích lũy thăng hạng CRM</span>
+                  <Link href="/account" className="text-[#d4af37] hover:underline font-medium">
+                    Đăng nhập
+                  </Link>
+                </div>
+              )}
             </div>
 
             {/* Price Calculations */}
@@ -585,6 +744,14 @@ export default function CheckoutPage() {
                 <span>Tạm tính</span>
                 <span>{formatPrice(subtotalUSD, subtotalVND)}</span>
               </div>
+
+              {voucherDiscountVND > 0 && (
+                <div className="flex justify-between text-emerald-400">
+                  <span>Giảm giá Voucher ({selectedVoucher?.code})</span>
+                  <span className="font-semibold">-{formatPrice(0, voucherDiscountVND)}</span>
+                </div>
+              )}
+
               <div className="flex justify-between text-muted-foreground">
                 <span>Vận chuyển bảo đảm</span>
                 <span className="text-emerald-400 font-semibold">MIỄN PHÍ</span>
@@ -620,6 +787,136 @@ export default function CheckoutPage() {
           </div>
         </div>
       </form>
+
+      {/* =========================================================================
+          MODAL CHỌN VOUCHER TỪ VÍ (SMART CHECKOUT SELECTOR)
+      ========================================================================= */}
+      {isVoucherModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-lg p-6 rounded-3xl bg-[#09130e] border border-[#d4af37]/30 space-y-4 max-h-[85vh] overflow-y-auto shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <div className="flex items-center gap-2">
+                <FontAwesomeIcon icon={faTicket} className="text-[#d4af37]" />
+                <h3 className="font-serif text-base font-normal text-white">
+                  Ví Voucher Của Quý Khách
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsVoucherModalOpen(false)}
+                className="p-1 text-stone-400 hover:text-white"
+              >
+                <FontAwesomeIcon icon={faXmark} />
+              </button>
+            </div>
+
+            {walletVouchers.length === 0 ? (
+              <div className="py-8 text-center space-y-3">
+                <p className="text-xs text-stone-400">
+                  Ví của Quý khách chưa có mã giảm giá nào.
+                </p>
+                <Link
+                  href="/account/vouchers"
+                  className="inline-block px-4 py-2 rounded-xl bg-[#d4af37] text-black font-semibold text-xs uppercase tracking-wider"
+                >
+                  Săn Mã Khuyến Mãi Ngay
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {walletVouchers.map((v) => {
+                  const isChosen = selectedVoucher?.voucherId === v.voucherId;
+
+                  return (
+                    <div
+                      key={v.userVoucherId}
+                      onClick={() => {
+                        if (v.isApplicable) {
+                          watchAudio.tick();
+                          setSelectedVoucher(isChosen ? null : v);
+                        }
+                      }}
+                      className={`p-4 rounded-2xl border transition-all ${
+                        !v.isApplicable
+                          ? "border-white/[0.06] bg-black/30 opacity-50 cursor-not-allowed"
+                          : isChosen
+                          ? "border-emerald-500 bg-[#006039]/20 shadow-md cursor-pointer"
+                          : "border-white/[0.1] bg-black/50 hover:border-[#d4af37]/60 cursor-pointer"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-white tracking-wider text-sm">
+                            {v.code}
+                          </span>
+                          <span className="text-[10px] text-[#d4af37] font-medium border border-[#d4af37]/30 px-2 py-0.5 rounded-full">
+                            {v.requiredTierName}
+                          </span>
+                        </div>
+
+                        {v.isApplicable && (
+                          <div
+                            className={`w-5 h-5 rounded-full border flex items-center justify-center text-[10px] ${
+                              isChosen
+                                ? "border-emerald-400 bg-emerald-400 text-black"
+                                : "border-stone-500"
+                            }`}
+                          >
+                            {isChosen && <FontAwesomeIcon icon={faCheck} />}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="mt-1 flex items-center justify-between">
+                        <span className="text-xs font-semibold text-emerald-400">
+                          {v.discountType === "percent"
+                            ? `Giảm ${v.discountValue}%`
+                            : `Giảm ${formatPrice(0, v.discountValue)}`}
+                          {v.maxDiscountAmount && (
+                            <span className="text-[10px] text-stone-400 font-normal ml-1">
+                              (Tối đa {formatPrice(0, v.maxDiscountAmount)})
+                            </span>
+                          )}
+                        </span>
+
+                        {v.isApplicable && (
+                          <span className="text-[11px] font-mono text-[#d4af37]">
+                            Tiết kiệm: -{formatPrice(0, v.estimatedDiscount)}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Inapplicable Reason Note */}
+                      {!v.isApplicable && (
+                        <div className="mt-2 pt-2 border-t border-white/[0.04] text-[11px] text-amber-400/90 font-light">
+                          {v.inapplicableReason}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between">
+              <Link
+                href="/account/vouchers"
+                onClick={() => setIsVoucherModalOpen(false)}
+                className="text-xs text-[#d4af37] hover:underline"
+              >
+                + Thu thập thêm mã vào ví
+              </Link>
+              <button
+                type="button"
+                onClick={() => setIsVoucherModalOpen(false)}
+                className="px-5 py-2 rounded-xl bg-[#d4af37] hover:bg-[#c29f2f] text-black font-semibold text-xs tracking-wider uppercase"
+              >
+                Xác Nhận Áp Dụng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

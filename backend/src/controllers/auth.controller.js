@@ -14,8 +14,9 @@ export const register = asyncHandler(async (req, res) => {
 });
 
 export const login = asyncHandler(async (req, res) => {
-  const { email, password } = req.body;
-  const result = await authService.login({ email, password });
+  const { email, phone, account, username, identifier, password } = req.body;
+  const loginIdentifier = (email || phone || account || username || identifier || '').trim();
+  const result = await authService.login({ identifier: loginIdentifier, email: loginIdentifier, password });
 
   return successResponse(res, {
     message: 'Đăng nhập thành công',

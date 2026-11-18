@@ -501,11 +501,10 @@ export default function WarrantiesPage() {
         {/* Toast */}
         {toast && (
           <div
-            className={`fixed top-6 right-6 z-50 px-4 py-3 rounded-xl border text-xs font-medium shadow-2xl flex items-center gap-2.5 animate-in slide-in-from-top duration-300 ${
-              toast.type === 'success'
-                ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/40'
-                : 'bg-rose-950/90 text-rose-300 border-rose-500/40'
-            }`}
+            className={`fixed top-6 right-6 z-50 px-4 py-3 rounded-xl border text-xs font-medium shadow-2xl flex items-center gap-2.5 animate-in slide-in-from-top duration-300 ${toast.type === 'success'
+              ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/40'
+              : 'bg-rose-950/90 text-rose-300 border-rose-500/40'
+              }`}
           >
             <FontAwesomeIcon icon={toast.type === 'success' ? faCircleCheck : faCircleXmark} />
             <span>{toast.message}</span>
@@ -554,11 +553,10 @@ export default function WarrantiesPage() {
                 setActiveTab('claims');
                 setStatusFilter('all');
               }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-                activeTab === 'claims'
-                  ? 'bg-gradient-to-r from-[#d4af37] to-[#b38f28] text-black shadow-md'
-                  : 'bg-white/[0.04] text-stone-400 hover:text-white border border-white/[0.08]'
-              }`}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'claims'
+                ? 'bg-gradient-to-r from-[#d4af37] to-[#b38f28] text-black shadow-md'
+                : 'bg-white/[0.04] text-stone-400 hover:text-white border border-white/[0.08]'
+                }`}
             >
               <FontAwesomeIcon icon={faShieldHalved} />
               <span>Phiếu Bảo Hành</span>
@@ -572,11 +570,10 @@ export default function WarrantiesPage() {
                 setActiveTab('repairs');
                 setStatusFilter('all');
               }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-                activeTab === 'repairs'
-                  ? 'bg-gradient-to-r from-[#00844e] to-[#006039] text-white shadow-md border border-emerald-400/30'
-                  : 'bg-white/[0.04] text-stone-400 hover:text-white border border-white/[0.08]'
-              }`}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'repairs'
+                ? 'bg-gradient-to-r from-[#00844e] to-[#006039] text-white shadow-md border border-emerald-400/30'
+                : 'bg-white/[0.04] text-stone-400 hover:text-white border border-white/[0.08]'
+                }`}
             >
               <FontAwesomeIcon icon={faWrench} />
               <span>Phiếu Sửa Chữa</span>
@@ -590,11 +587,10 @@ export default function WarrantiesPage() {
                 setActiveTab('services');
                 setStatusFilter('all');
               }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-                activeTab === 'services'
-                  ? 'bg-gradient-to-r from-purple-600 to-purple-800 text-white shadow-md border border-purple-400/30'
-                  : 'bg-white/[0.04] text-stone-400 hover:text-white border border-white/[0.08]'
-              }`}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'services'
+                ? 'bg-gradient-to-r from-purple-600 to-purple-800 text-white shadow-md border border-purple-400/30'
+                : 'bg-white/[0.04] text-stone-400 hover:text-white border border-white/[0.08]'
+                }`}
             >
               <FontAwesomeIcon icon={faSliders} />
               <span>Bảng Giá & Hạng Mục Dịch Vụ</span>
@@ -655,8 +651,8 @@ export default function WarrantiesPage() {
                 activeTab === 'claims'
                   ? 'Tìm theo số Serial, tên khách hàng, lỗi báo hoặc hạng mục bảo hành...'
                   : activeTab === 'repairs'
-                  ? 'Tìm theo mã sửa chữa, số serial máy, tên khách, tên dịch vụ...'
-                  : 'Tìm theo tên dịch vụ, loại kỹ thuật...'
+                    ? 'Tìm theo mã sửa chữa, số serial máy, tên khách, tên dịch vụ...'
+                    : 'Tìm theo tên dịch vụ, loại kỹ thuật...'
               }
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -709,7 +705,7 @@ export default function WarrantiesPage() {
               className="px-3 py-2 bg-[#050907] rounded-xl border border-white/[0.08] text-xs font-mono text-stone-300 focus:outline-none focus:border-[#d4af37]/60 cursor-pointer"
             >
               <option value="all">Tất Cả Hạng Mục</option>
-              <option value="eligible">Chỉ dịch vụ BH Miễn Phí (is_warranty_eligible = 1)</option>
+              <option value="eligible">Chỉ dịch vụ BH Miễn Phí</option>
               <option value="chargeable">Chỉ dịch vụ Luôn Tính Phí</option>
             </select>
           )}
@@ -876,11 +872,10 @@ export default function WarrantiesPage() {
                           </div>
                           <div className="flex items-center gap-1.5">
                             <span
-                              className={`text-[9px] px-2 py-0.5 rounded-full font-mono font-medium border ${
-                                isPaid
-                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                                  : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                              }`}
+                              className={`text-[9px] px-2 py-0.5 rounded-full font-mono font-medium border ${isPaid
+                                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                                }`}
                             >
                               {isPaid ? 'ĐÃ THANH TOÁN' : 'CHƯA THANH TOÁN'}
                             </span>
@@ -983,9 +978,9 @@ export default function WarrantiesPage() {
               <FontAwesomeIcon icon={faSliders} className="text-purple-400 text-base mt-0.5" />
               <div className="space-y-1">
                 <span className="font-semibold text-purple-300">Phân Định Hạng Mục Dịch Vụ & Bảo Hành Miễn Phí</span>
-                <p className="text-stone-400 font-light leading-relaxed">
+                {/* <p className="text-stone-400 font-light leading-relaxed">
                   Các dịch vụ được đánh dấu <strong>Áp dụng bảo hành miễn phí (<code>is_warranty_eligible = 1</code>)</strong> sẽ được hệ thống áp dụng miễn phí 0đ khi khách hàng mang đồng hồ còn hạn bảo hành đến xử lý.
-                </p>
+                </p> */}
               </div>
             </div>
 
@@ -1000,11 +995,10 @@ export default function WarrantiesPage() {
                       <span className="text-[10px] font-mono uppercase tracking-wider text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/30">
                         {item.serviceType}
                       </span>
-                      <span className={`text-[10px] px-2 py-0.5 rounded font-mono font-medium border ${
-                        item.isActive
-                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                          : 'bg-stone-500/15 text-stone-400 border-stone-500/35'
-                      }`}>
+                      <span className={`text-[10px] px-2 py-0.5 rounded font-mono font-medium border ${item.isActive
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                        : 'bg-stone-500/15 text-stone-400 border-stone-500/35'
+                        }`}>
                         {item.isActive ? 'Kinh Doanh' : 'Tạm Dừng'}
                       </span>
                     </div>
@@ -1494,7 +1488,7 @@ export default function WarrantiesPage() {
                   <input
                     type="text"
                     required
-                    placeholder="VD: Thay pin chuẩn Thụy Sĩ, Đánh bóng vỏ cỗ máy..."
+                    placeholder="VD: Thay pin chuẩn, Đánh bóng vỏ cỗ máy..."
                     value={serviceForm.name}
                     onChange={(e) => setServiceForm({ ...serviceForm, name: e.target.value })}
                     className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-purple-500/60"
@@ -1560,7 +1554,7 @@ export default function WarrantiesPage() {
                       className="rounded border-emerald-500 text-emerald-600 focus:ring-0 cursor-pointer"
                     />
                     <label htmlFor="isWarrantyEligible" className="text-emerald-300 font-semibold text-xs cursor-pointer">
-                      Áp dụng bảo hành miễn phí (is_warranty_eligible = 1)
+                      Áp dụng bảo hành miễn phí
                     </label>
                   </div>
                   <p className="text-[10px] text-stone-400 pl-5 font-light leading-relaxed">

@@ -39,12 +39,22 @@ interface UserAddress {
   isDefault?: boolean;
 }
 
+interface MemberTierInfo {
+  id?: number;
+  name?: string;
+  minSpending?: number | string;
+  discountPercent?: number | string;
+}
+
 interface CustomerUser {
   id: number;
   name: string;
   email: string;
   phone?: string | null;
   status: 'active' | 'inactive' | 'banned' | string;
+  tierId?: number | null;
+  totalSpending?: number | string;
+  tier?: MemberTierInfo | null;
   createdAt: string;
   addresses?: UserAddress[];
 }
@@ -72,6 +82,7 @@ export default function AccountManagementPage() {
   // Bộ lọc tìm kiếm
   const [search, setSearch] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [tierFilter, setTierFilter] = useState<string>('all');
 
   // Modal tạo nhân viên mới
   const [showCreateStaffModal, setShowCreateStaffModal] = useState<boolean>(false);
@@ -301,6 +312,52 @@ export default function AccountManagementPage() {
     }
   };
 
+  // Định dạng tiền tệ VND
+  const formatVND = (amount: number | string | undefined | null) => {
+    return Number(amount || 0).toLocaleString('vi-VN') + ' ₫';
+  };
+
+  // Định dạng huy hiệu hạng thành viên & màu sắc luxury
+  const getTierBadge = (tier?: MemberTierInfo | null) => {
+    const tierName = (tier?.name || 'Thành Viên Mới').toLowerCase();
+    const discount = tier?.discountPercent ? Number(tier.discountPercent) : 0;
+
+    if (tierName.includes('vip') || tierName.includes('diamond') || tierName.includes('kim cương')) {
+      return {
+        name: tier?.name || 'VIP Diamond',
+        badge: 'bg-[#d4af37]/20 text-[#d4af37] border-[#d4af37]/40 shadow-[0_0_12px_rgba(212,175,55,0.25)]',
+        icon: faCrown,
+        iconColor: 'text-[#d4af37]',
+        discountText: discount > 0 ? `Ưu đãi -${discount}%` : null,
+      };
+    }
+    if (tierName.includes('vàng') || tierName.includes('gold')) {
+      return {
+        name: tier?.name || 'Hạng Vàng',
+        badge: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+        icon: faCrown,
+        iconColor: 'text-amber-400',
+        discountText: discount > 0 ? `Ưu đãi -${discount}%` : null,
+      };
+    }
+    if (tierName.includes('bạc') || tierName.includes('silver')) {
+      return {
+        name: tier?.name || 'Hạng Bạc',
+        badge: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+        icon: faCrown,
+        iconColor: 'text-sky-400',
+        discountText: discount > 0 ? `Ưu đãi -${discount}%` : null,
+      };
+    }
+    return {
+      name: tier?.name || 'Thành Viên Mới',
+      badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+      icon: faUsers,
+      iconColor: 'text-emerald-400',
+      discountText: discount > 0 ? `Ưu đãi -${discount}%` : 'Tiêu chuẩn',
+    };
+  };
+
   // Lọc dữ liệu khách hàng
   const filteredCustomers = customers.filter((c) => {
     const matchSearch =
@@ -308,7 +365,32 @@ export default function AccountManagementPage() {
       c.email.toLowerCase().includes(search.toLowerCase()) ||
       (c.phone && c.phone.includes(search));
     const matchStatus = statusFilter === 'all' || c.status === statusFilter;
-    return matchSearch && matchStatus;
+
+    let matchTier = true;
+    if (tierFilter !== 'all') {
+      const tierName = (c.tier?.name || 'mới').toLowerCase();
+      if (tierFilter === 'vip') {
+        matchTier =
+          tierName.includes('vip') ||
+          tierName.includes('diamond') ||
+          tierName.includes('kim cương');
+      } else if (tierFilter === 'gold') {
+        matchTier = tierName.includes('vàng') || tierName.includes('gold');
+      } else if (tierFilter === 'silver') {
+        matchTier = tierName.includes('bạc') || tierName.includes('silver');
+      } else if (tierFilter === 'standard') {
+        matchTier =
+          !tierName.includes('vip') &&
+          !tierName.includes('diamond') &&
+          !tierName.includes('kim cương') &&
+          !tierName.includes('vàng') &&
+          !tierName.includes('gold') &&
+          !tierName.includes('bạc') &&
+          !tierName.includes('silver');
+      }
+    }
+
+    return matchSearch && matchStatus && matchTier;
   });
 
   // Lọc dữ liệu nhân viên
@@ -363,15 +445,26 @@ export default function AccountManagementPage() {
 
           <div className="luxury-card rounded-xl p-4 border border-white/[0.08] bg-[#08100c]">
             <div className="flex items-center justify-between text-stone-400 text-xs">
-              <span>Khách Hoạt Động</span>
+              <span>Khách VIP & Thân Thiết</span>
               <div className="w-8 h-8 rounded-lg bg-[#d4af37]/10 text-[#d4af37] flex items-center justify-center">
-                <FontAwesomeIcon icon={faCircleCheck} />
+                <FontAwesomeIcon icon={faCrown} />
               </div>
             </div>
             <p className="text-2xl font-bold font-mono text-white mt-2">
-              {customers.filter((c) => c.status === 'active').length}
+              {
+                customers.filter((c) => {
+                  const t = (c.tier?.name || '').toLowerCase();
+                  return (
+                    t.includes('vip') ||
+                    t.includes('diamond') ||
+                    t.includes('kim cương') ||
+                    t.includes('vàng') ||
+                    t.includes('gold')
+                  );
+                }).length
+              }
             </p>
-            <span className="text-[10px] text-[#d4af37] mt-1 block">Tài khoản hợp lệ</span>
+            <span className="text-[10px] text-[#d4af37] mt-1 block">Hạng Vàng & VIP CRM</span>
           </div>
 
           <div className="luxury-card rounded-xl p-4 border border-white/[0.08] bg-[#08100c]">
@@ -460,6 +553,32 @@ export default function AccountManagementPage() {
               />
             </div>
 
+            {/* Bộ lọc Hạng Thành Viên khi ở tab Khách Hàng */}
+            {activeTab === 'customers' && (
+              <select
+                value={tierFilter}
+                onChange={(e) => setTierFilter(e.target.value)}
+                className="px-3 py-2 bg-[#0c1611] rounded-lg border border-white/[0.08] text-xs text-stone-200 focus:outline-none focus:border-[#d4af37]/50 cursor-pointer"
+              >
+                <option value="all">Tất cả hạng thành viên</option>
+                <option value="vip">Hạng VIP / Kim Cương</option>
+                <option value="gold">Hạng Vàng</option>
+                <option value="silver">Hạng Bạc</option>
+                <option value="standard">Thành Viên Mới / Tiêu Chuẩn</option>
+              </select>
+            )}
+
+            {/* Bộ lọc trạng thái */}
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 bg-[#0c1611] rounded-lg border border-white/[0.08] text-xs text-stone-200 focus:outline-none focus:border-[#d4af37]/50 cursor-pointer"
+            >
+              <option value="all">Tất cả trạng thái</option>
+              <option value="active">Đang hoạt động</option>
+              <option value="banned">{activeTab === 'customers' ? 'Bị khóa' : 'Tạm ngưng'}</option>
+            </select>
+
             <button
               onClick={fetchData}
               title="Làm mới dữ liệu"
@@ -489,6 +608,7 @@ export default function AccountManagementPage() {
                   <tr className="border-b border-white/[0.08] bg-[#0c1611]/80 text-[11px] uppercase tracking-wider text-stone-400 font-medium">
                     <th className="py-3 px-4">Khách Hàng</th>
                     <th className="py-3 px-4">Thông Tin Liên Hệ</th>
+                    <th className="py-3 px-4">Hạng Thành Viên & Chi Tiêu</th>
                     <th className="py-3 px-4">Sổ Địa Chỉ</th>
                     <th className="py-3 px-4">Trạng Thái</th>
                     <th className="py-3 px-4 text-right">Thao Tác</th>
@@ -497,20 +617,23 @@ export default function AccountManagementPage() {
                 <tbody className="divide-y divide-white/[0.04]">
                   {loading && customers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-12 text-center text-stone-400">
+                      <td colSpan={6} className="py-12 text-center text-stone-400">
                         <FontAwesomeIcon icon={faSpinner} className="animate-spin text-lg text-[#d4af37]" />
                         <p className="mt-2 text-xs">Đang tải danh sách khách hàng...</p>
                       </td>
                     </tr>
                   ) : filteredCustomers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-12 text-center text-stone-400">
+                      <td colSpan={6} className="py-12 text-center text-stone-400">
                         <p className="text-xs">Không tìm thấy khách hàng nào phù hợp.</p>
                       </td>
                     </tr>
                   ) : (
                     filteredCustomers.map((user) => {
                       const isBanned = user.status === 'banned';
+                      const tierBadge = getTierBadge(user.tier);
+                      const TierIcon = tierBadge.icon;
+
                       return (
                         <tr key={user.id} className="hover:bg-white/[0.02] transition-colors">
                           <td className="py-3.5 px-4">
@@ -538,6 +661,27 @@ export default function AccountManagementPage() {
                               <div className="flex items-center gap-2 text-stone-400 text-[11px]">
                                 <FontAwesomeIcon icon={faPhone} className="text-stone-500 text-[10px]" />
                                 <span>{user.phone}</span>
+                              </div>
+                            )}
+                          </td>
+
+                          {/* Hạng Thành Viên & Chi Tiêu */}
+                          <td className="py-3.5 px-4 space-y-1">
+                            <div>
+                              <span
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${tierBadge.badge}`}
+                              >
+                                <FontAwesomeIcon icon={TierIcon} className={`text-[9px] ${tierBadge.iconColor}`} />
+                                <span>{tierBadge.name}</span>
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-stone-400 font-mono">
+                              <span className="text-stone-500 font-sans text-[10px]">Tích lũy: </span>
+                              <span className="text-[#d4af37] font-medium">{formatVND(user.totalSpending)}</span>
+                            </div>
+                            {tierBadge.discountText && (
+                              <div className="text-[10px] text-emerald-400 font-light">
+                                {tierBadge.discountText}
                               </div>
                             )}
                           </td>

@@ -393,8 +393,111 @@ export const reportSerialDiscrepancy = async (serialId, status, note, warehouseS
 };
 
 /**
- * Lấy danh sách các cảnh báo sự cố kho mới nhất (hàng lỗi / thiếu) cho Admin
+ * Lấy danh sách số Serial sẵn có theo biến thể sản phẩm (Dành cho POS chọn máy)
  */
+export const getAvailableSerialsByVariant = async (variantId) => {
+  return await SerialNumber.findAll({
+    where: {
+      variantId,
+      status: { [Op.in]: ['available', 'reserved'] },
+    },
+    order: [['location', 'DESC'], ['id', 'ASC']],
+  });
+};
+
+/**
+ * Thu ngân quầy POS gửi yêu cầu Kho đem đồng hồ ra quầy
+ */
+export const requestPosHandover = async ({ serialId, cashierId, cashierName }) => {
+  const serial = await SerialNumber.findByPk(serialId);
+  if (!serial) throw new Error('Không tìm thấy số Serial.');
+  if (serial.status !== 'available' && serial.status !== 'reserved') {
+    throw new Error(`Serial ${serial.serialNumber} không ở trạng thái sẵn sàng (đang: ${serial.status})`);
+  }
+
+  serial.status = 'reserved';
+  serial.note = `[YÊU CẦU QUẦY POS lúc ${new Date().toLocaleTimeString('vi-VN')}]: Thu ngân ${cashierName || '#' + cashierId} yêu cầu lấy ra quầy`;
+  await serial.save();
+  return serial;
+};
+
+/**
+ * Nhân viên Kho xác nhận đã lấy hộp đồng hồ và bàn giao ra quầy Showroom
+ */
+export const warehouseConfirmPosHandover = async ({ serialId, warehouseStaffId, warehouseStaffName }) => {
+  const serial = await SerialNumber.findByPk(serialId);
+  if (!serial) throw new Error('Không tìm thấy số Serial.');
+
+  serial.location = 'showroom';
+  serial.warehouseConfirmedById = warehouseStaffId;
+  serial.warehouseConfirmedAt = new Date();
+  serial.note = `[KHO ĐÃ GIAO RA QUẦY lúc ${new Date().toLocaleTimeString('vi-VN')}]: Nhân viên kho ${warehouseStaffName || '#' + warehouseStaffId} đã đưa máy ra quầy showroom`;
+  await serial.save();
+  return serial;
+};
+
+/**
+ * Thu ngân đối chiếu số Seri thực tế trên đồng hồ: Xác nhận đúng hoặc Báo sai
+ */
+export const saleConfirmPosSerial = async ({ serialId, cashierId, isMatched, rejectReason, cashierName }) => {
+  const serial = await SerialNumber.findByPk(serialId);
+  if (!serial) throw new Error('Không tìm thấy số Serial.');
+
+  if (!isMatched) {
+    // Thu ngân báo sai -> Trả đồng hồ về kho để kho kiểm tra lại
+    serial.location = 'warehouse';
+    serial.status = 'available';
+    serial.note = `[THU NGÂN BÁO SAI SERI lúc ${new Date().toLocaleTimeString('vi-VN')}]: Thu ngân ${cashierName || '#' + cashierId} báo sai mã máy. Lý do: "${rejectReason || 'Không đúng mã'}"`;
+    await serial.save();
+    return { serial, verified: false, message: 'Đã báo sai Seri và hoàn trạng thái máy về kho kiểm tra lại.' };
+  } else {
+    // Thu ngân xác nhận đúng 100%
+    serial.note = `[THU NGÂN ĐÃ KIỂM ĐÚNG lúc ${new Date().toLocaleTimeString('vi-VN')}]: Thu ngân ${cashierName || '#' + cashierId} đã đối chiếu khớp 100% với nắp lưng máy`;
+    await serial.save();
+    return { serial, verified: true, message: 'Thu ngân đã xác nhận đúng số Serial thành công!' };
+  }
+};
+
+/**
+ * Lấy danh sách yêu cầu xuất hàng quầy POS đang chờ Kho lấy ra
+ */
+export const getPosPendingHandovers = async () => {
+  return await SerialNumber.findAll({
+    where: {
+      status: 'reserved',
+      location: 'warehouse',
+    },
+    include: [
+      {
+        model: ProductVariant,
+        as: 'variant',
+        include: [{ model: Product, as: 'product', attributes: ['id', 'name', 'slug', 'imageUrl'] }],
+      },
+    ],
+    order: [['id', 'DESC']],
+  });
+};
+
+/**
+ * Lấy danh sách đồng hồ Kho đã đưa ra showroom đang chờ Thu ngân đối soát
+ */
+export const getPosShowroomPendingChecks = async () => {
+  return await SerialNumber.findAll({
+    where: {
+      status: 'reserved',
+      location: 'showroom',
+    },
+    include: [
+      {
+        model: ProductVariant,
+        as: 'variant',
+        include: [{ model: Product, as: 'product', attributes: ['id', 'name', 'slug', 'imageUrl'] }],
+      },
+    ],
+    order: [['id', 'DESC']],
+  });
+};
+
 export const getSerialDiscrepancyAlerts = async () => {
   const alerts = await SerialNumber.findAll({
     where: {
@@ -423,6 +526,25 @@ export const getSerialDiscrepancyAlerts = async () => {
   });
 
   return alerts;
+};
+
+export const getSerialStatusById = async (serialId) => {
+  const serial = await SerialNumber.findByPk(serialId, {
+    include: [
+      {
+        model: ProductVariant,
+        as: 'variant',
+        include: [{ model: Product, as: 'product', attributes: ['id', 'name', 'slug', 'imageUrl'] }],
+      },
+      {
+        model: Admin,
+        as: 'warehouseStaff',
+        attributes: ['id', 'name', 'staffCode'],
+      },
+    ],
+  });
+  if (!serial) throw new Error('Không tìm thấy thông tin số Serial');
+  return serial;
 };
 
 

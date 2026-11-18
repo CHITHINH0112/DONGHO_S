@@ -8,6 +8,13 @@ import {
   confirmWarehouseSerials,
   reportSerialDiscrepancy,
   getSerialAlerts,
+  getAvailableSerialsByVariant,
+  requestPosHandover,
+  warehouseConfirmPosHandover,
+  saleConfirmPosSerial,
+  getPosPendingHandovers,
+  getPosShowroomPendingChecks,
+  getSerialStatus,
 } from '../controllers/serial.controller.js';
 import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 
@@ -91,6 +98,63 @@ router.get(
   verifyToken,
   authorizeRoles('admin', 'staff'),
   getSerialAlerts
+);
+
+// Lấy danh sách Serial sẵn có theo biến thể (cho POS chọn)
+router.get(
+  '/available-by-variant/:variantId',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  getAvailableSerialsByVariant
+);
+
+// Thu ngân gửi yêu cầu kho đem Seri ra quầy POS
+router.post(
+  '/pos-request-handover',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  requestPosHandover
+);
+
+// Kho xác nhận đã lấy hộp đồng hồ đưa ra quầy POS
+router.post(
+  '/pos-warehouse-confirm',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  authorizePositions('manager', 'warehouse'),
+  warehouseConfirmPosHandover
+);
+
+// Thu ngân đối soát Seri vật lý: Xác nhận đúng hoặc Báo sai
+router.post(
+  '/pos-sale-confirm',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  saleConfirmPosSerial
+);
+
+// Lấy danh sách yêu cầu xuất kho quầy POS đang chờ kho đem ra
+router.get(
+  '/pos-pending-handovers',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  getPosPendingHandovers
+);
+
+// Lấy danh sách đồng hồ kho đã mang ra quầy đang chờ thu ngân đối soát
+router.get(
+  '/pos-showroom-pending-checks',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  getPosShowroomPendingChecks
+);
+
+// Lấy chi tiết trạng thái bàn giao của 1 Serial
+router.get(
+  '/status/:serialId',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  getSerialStatus
 );
 
 export default router;

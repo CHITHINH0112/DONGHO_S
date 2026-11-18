@@ -11,16 +11,31 @@ import {
   Shipment,
   OrderReturn,
   SerialNumber,
+  Voucher,
+  UserVoucher,
+  OrderVoucher,
+  MemberTier,
+  PaymentTransaction,
+  CashierShift,
+  OrderItemSerial,
+  Warranty,
 } from '../models/index.js';
+import { checkAndRankUpUser, refundOrderVouchers } from './crm.service.js';
 
 export const createOrder = async ({
   userId,
   userAddressId,
-  items, // array of { variantId, quantity }
+  items, // array of { variantId, quantity, price }
+  totalAmount = null, // for quick POS sale or simulation
+  tongTienBanDau: tongTienBanDauParam = null,
   paymentMethod = 'cod',
+  payments = null, // array of { method, amount, referenceCode, note }
   banOnlineHoacOffline = 'online',
   saleStaffId = null,
   shiftId = null,
+  voucherId = null,
+  orderStatus = 'pending',
+  paymentStatus = null,
 }) => {
   const transaction = await sequelize.transaction();
 
@@ -29,24 +44,167 @@ export const createOrder = async ({
     const validatedItems = [];
 
     // Kiểm tra và tính giá từng sản phẩm
-    for (const item of items) {
-      const variant = await ProductVariant.findByPk(item.variantId, { transaction });
-      if (!variant || variant.status !== 'active') {
-        throw new Error(`Biến thể sản phẩm #${item.variantId} không hợp lệ hoặc ngừng bán`);
+    if (items && Array.isArray(items) && items.length > 0) {
+      for (const item of items) {
+        const variant = await ProductVariant.findByPk(item.variantId, { transaction });
+        if (!variant || variant.status !== 'active') {
+          throw new Error(`Biến thể sản phẩm #${item.variantId} không hợp lệ hoặc ngừng bán`);
+        }
+
+        const itemPrice = Number(item.price || variant.price);
+        const quantity = Number(item.quantity) || 1;
+        tongTienBanDau += itemPrice * quantity;
+
+        validatedItems.push({
+          variantId: variant.id,
+          giaSanPhamTaiLucDo: itemPrice,
+          quantity,
+          serialIds: item.serialIds || (item.serialId ? [item.serialId] : []),
+        });
       }
-
-      const itemPrice = Number(variant.price);
-      const quantity = Number(item.quantity) || 1;
-      tongTienBanDau += itemPrice * quantity;
-
-      validatedItems.push({
-        variantId: variant.id,
-        giaSanPhamTaiLucDo: itemPrice,
-        quantity,
+    } else if (totalAmount || tongTienBanDauParam) {
+      // Đơn hàng nhanh tại quầy POS
+      const defaultVariant = await ProductVariant.findOne({
+        where: { status: 'active' },
+        transaction,
       });
+      if (!defaultVariant) {
+        throw new Error('Chưa có sản phẩm nào hoạt động trong hệ thống');
+      }
+      tongTienBanDau = Number(totalAmount || tongTienBanDauParam || 0);
+      validatedItems.push({
+        variantId: defaultVariant.id,
+        giaSanPhamTaiLucDo: tongTienBanDau,
+        quantity: 1,
+      });
+    } else {
+      throw new Error('Đơn hàng phải có ít nhất một sản phẩm hoặc tổng tiền hợp lệ');
     }
 
+    let discountAmount = 0;
+    let appliedVoucher = null;
+
+    // Xử lý áp dụng Voucher nếu có
+    if (voucherId) {
+      appliedVoucher = await Voucher.findByPk(voucherId, {
+        lock: transaction.LOCK.UPDATE,
+        transaction,
+      });
+
+      if (!appliedVoucher) {
+        throw new Error('Mã giảm giá không tồn tại');
+      }
+
+      if (appliedVoucher.status !== 'active') {
+        throw new Error('Mã giảm giá đang tạm khóa hoặc không hoạt động');
+      }
+
+      const now = new Date();
+      if (new Date(appliedVoucher.startDate) > now || new Date(appliedVoucher.endDate) < now) {
+        throw new Error('Mã giảm giá đã hết hạn sử dụng');
+      }
+
+      if (appliedVoucher.applicableChannel !== 'all' && appliedVoucher.applicableChannel !== banOnlineHoacOffline) {
+        throw new Error(`Mã giảm giá chỉ áp dụng cho kênh ${appliedVoucher.applicableChannel}`);
+      }
+
+      if (tongTienBanDau < Number(appliedVoucher.minOrderValue)) {
+        throw new Error(`Đơn hàng tối thiểu ${Number(appliedVoucher.minOrderValue).toLocaleString('vi-VN')}₫ mới được dùng mã này`);
+      }
+
+      if (appliedVoucher.usageLimit > 0 && appliedVoucher.usedCount >= appliedVoucher.usageLimit) {
+        throw new Error('Mã giảm giá đã hết lượt sử dụng chung');
+      }
+
+      // Nghiệp vụ: Chống gian lận - Mỗi khách hàng chỉ được sử dụng một mã Voucher đúng 1 lần
+      if (userId) {
+        // 1. Kiểm tra xem khách hàng này đã từng dùng voucher này trong đơn hàng nào trước đó chưa (loại trừ các đơn đã huỷ 'cancelled')
+        const existingOrderUsage = await OrderVoucher.findOne({
+          where: { voucherId: appliedVoucher.id },
+          include: [
+            {
+              model: Order,
+              as: 'order',
+              where: {
+                userId,
+                orderStatus: { [Op.ne]: 'cancelled' },
+              },
+            },
+          ],
+          transaction,
+        });
+
+        if (existingOrderUsage) {
+          throw new Error(
+            `Khách hàng này đã sử dụng mã giảm giá "${appliedVoucher.code}" trong đơn hàng #${existingOrderUsage.orderId}. Mỗi khách hàng chỉ được áp dụng mã này 1 lần duy nhất.`
+          );
+        }
+
+        // 2. Đối với khách hàng Online: Kiểm tra ví voucher (user_vouchers) nếu trạng thái đã là used
+        const userVoucher = await UserVoucher.findOne({
+          where: {
+            userId,
+            voucherId: appliedVoucher.id,
+          },
+          transaction,
+        });
+
+        if (userVoucher && userVoucher.status === 'used') {
+          throw new Error(
+            `Mã giảm giá "${appliedVoucher.code}" trong ví của bạn đã được sử dụng trước đó.`
+          );
+        }
+      }
+
+      // Kiểm tra hạng nếu có userId
+      if (userId && appliedVoucher.requiredTierId) {
+        const user = await User.findByPk(userId, {
+          include: [{ model: MemberTier, as: 'tier' }],
+          transaction,
+        });
+        const userTierSpending = user && user.tier ? Number(user.tier.minSpending) : 0;
+        const requiredTier = await MemberTier.findByPk(appliedVoucher.requiredTierId, { transaction });
+        const reqSpending = requiredTier ? Number(requiredTier.minSpending) : 0;
+
+        if (userTierSpending < reqSpending) {
+          throw new Error(`Mã giảm giá này chỉ dành riêng cho thành viên đạt hạng ${requiredTier?.name || ''}`);
+        }
+      }
+
+      // Tính số tiền chiết khấu
+      if (appliedVoucher.discountType === 'percent') {
+        discountAmount = (tongTienBanDau * Number(appliedVoucher.discountValue)) / 100;
+        if (appliedVoucher.maxDiscountAmount && Number(appliedVoucher.maxDiscountAmount) > 0) {
+          discountAmount = Math.min(discountAmount, Number(appliedVoucher.maxDiscountAmount));
+        }
+      } else {
+        discountAmount = Math.min(tongTienBanDau, Number(appliedVoucher.discountValue));
+      }
+      discountAmount = Math.round(discountAmount);
+    }
+
+    const tongTienDonHang = Math.max(0, tongTienBanDau - discountAmount);
     const orderCode = `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+    // Tự động tìm ca đang mở nếu đơn tại quầy chưa truyền shiftId
+    let resolvedShiftId = shiftId;
+    if (!resolvedShiftId && banOnlineHoacOffline === 'offline') {
+      const currentOpenShift = await CashierShift.findOne({
+        where: { status: 'open' },
+        transaction,
+      });
+      if (currentOpenShift) {
+        resolvedShiftId = currentOpenShift.id;
+      }
+    }
+
+    // Xác định hình thức thanh toán (Hỗ trợ split / mixed payment)
+    let finalPaymentMethod = paymentMethod;
+    if (payments && Array.isArray(payments) && payments.length > 0) {
+      finalPaymentMethod = payments.length > 1 ? 'mixed' : payments[0].method;
+    }
+
+    const resolvedPaymentStatus = paymentStatus || (finalPaymentMethod === 'cash' || finalPaymentMethod === 'mixed' ? 'paid' : 'unpaid');
 
     const order = await Order.create(
       {
@@ -55,19 +213,19 @@ export const createOrder = async ({
         userId,
         userAddressId,
         saleStaffId,
-        shiftId,
+        shiftId: resolvedShiftId,
         tongTienBanDau,
-        tongTienDonHang: tongTienBanDau, // Mặc định chưa trừ voucher/giảm giá
-        paymentMethod,
-        paymentStatus: paymentMethod === 'cash' ? 'paid' : 'unpaid',
-        orderStatus: 'pending',
+        tongTienDonHang,
+        paymentMethod: finalPaymentMethod,
+        paymentStatus: resolvedPaymentStatus,
+        orderStatus,
       },
       { transaction }
     );
 
-    // Tạo các chi tiết đơn hàng
+    // Tạo các chi tiết đơn hàng & gán Serial / Tạo thẻ bảo hành điện tử
     for (const item of validatedItems) {
-      await OrderItem.create(
+      const createdItem = await OrderItem.create(
         {
           orderId: order.id,
           variantId: item.variantId,
@@ -76,6 +234,139 @@ export const createOrder = async ({
         },
         { transaction }
       );
+
+      // Nếu có danh sách Serial được chọn tại quầy POS:
+      if (item.serialIds && Array.isArray(item.serialIds) && item.serialIds.length > 0) {
+        for (const sId of item.serialIds) {
+          const serial = await SerialNumber.findByPk(sId, {
+            include: [
+              {
+                model: ProductVariant,
+                as: 'variant',
+                include: [{ model: Product, as: 'product' }],
+              },
+            ],
+            transaction,
+          });
+
+          if (serial) {
+            await OrderItemSerial.create(
+              {
+                orderItemId: createdItem.id,
+                serialNumberId: serial.id,
+                serialNumberSnapshot: serial.serialNumber,
+                warehouseStaffId: serial.warehouseConfirmedById || null,
+                handoverToSaleAt: serial.warehouseConfirmedAt || new Date(),
+                saleConfirmedReceived: true,
+                saleConfirmedByAdminId: saleStaffId,
+                saleConfirmedAt: new Date(),
+                itemStatus: 'normal',
+              },
+              { transaction }
+            );
+
+            serial.status = 'sold';
+            serial.location = 'showroom';
+            serial.note = `[ĐÃ BÁN TẠI QUẦY] Đơn hàng #${order.orderCode} - Thu ngân #${saleStaffId || 'POS'}`;
+            await serial.save({ transaction });
+
+            // Tự động tạo Thẻ Bảo Hành Điện Tử cho tài khoản khách hàng (Trạng thái pending_activation)
+            if (userId) {
+              const prod = serial.variant?.product;
+              const warrantyMonths = prod?.warrantyMonths || 12;
+              const startDate = new Date();
+              const endDate = new Date(startDate.getTime() + warrantyMonths * 30 * 24 * 60 * 60 * 1000);
+              const cardCode = `WRT-${serial.serialNumber}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+              await Warranty.create(
+                {
+                  serialNumberId: serial.id,
+                  userId,
+                  orderId: order.id,
+                  cardCode,
+                  startDate,
+                  ngayHetBaoHanh: endDate,
+                  status: 'pending_activation', // Chờ khách hàng vào kiểm tra đúng Seri và bấm Active!
+                },
+                { transaction }
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // Nếu có mã giảm giá được áp dụng: ghi order_vouchers, tăng used_count, cập nhật user_vouchers
+    if (appliedVoucher && discountAmount > 0) {
+      await OrderVoucher.create(
+        {
+          orderId: order.id,
+          voucherId: appliedVoucher.id,
+          discountAmount,
+        },
+        { transaction }
+      );
+
+      appliedVoucher.usedCount = (appliedVoucher.usedCount || 0) + 1;
+      await appliedVoucher.save({ transaction });
+
+      if (userId) {
+        const userVoucher = await UserVoucher.findOne({
+          where: {
+            userId,
+            voucherId: appliedVoucher.id,
+            status: 'saved',
+          },
+          transaction,
+        });
+
+        if (userVoucher) {
+          userVoucher.status = 'used';
+          userVoucher.usedAt = new Date();
+          await userVoucher.save({ transaction });
+        }
+      }
+    }
+
+    // Ghi nhận dòng tiền thanh toán (Hỗ trợ Thanh toán hỗn hợp: 10tr Tiền mặt + 2tr Chuyển khoản)
+    if (resolvedPaymentStatus === 'paid') {
+      if (payments && Array.isArray(payments) && payments.length > 0) {
+        for (const p of payments) {
+          await PaymentTransaction.create(
+            {
+              orderId: order.id,
+              shiftId: resolvedShiftId,
+              processedByAdminId: saleStaffId,
+              transactionType: 'in',
+              paymentMethod: p.method,
+              amount: Number(p.amount),
+              referenceCode: p.referenceCode || null,
+              note: p.note || `Thanh toán ${p.method} cho đơn hàng ${order.orderCode}`,
+            },
+            { transaction }
+          );
+        }
+      } else {
+        // Mặc định tạo 1 bản ghi payment_transaction theo finalPaymentMethod
+        const methodForRecord = finalPaymentMethod === 'mixed' ? 'cash' : finalPaymentMethod;
+        await PaymentTransaction.create(
+          {
+            orderId: order.id,
+            shiftId: resolvedShiftId,
+            processedByAdminId: saleStaffId,
+            transactionType: 'in',
+            paymentMethod: methodForRecord,
+            amount: tongTienDonHang,
+            note: `Thanh toán trọn gói cho đơn hàng ${order.orderCode}`,
+          },
+          { transaction }
+        );
+      }
+    }
+
+    // Nếu đơn hàng ngay lúc tạo đã là 'completed' (như đơn POS tại quầy thanh toán xong)
+    if (order.orderStatus === 'completed' && order.userId) {
+      await checkAndRankUpUser(order.userId, order.tongTienDonHang, transaction);
     }
 
     await transaction.commit();
@@ -95,6 +386,7 @@ export const getOrders = async (query = {}, reqUser = null) => {
     paymentStatus,
     banOnlineHoacOffline,
     search,
+    shiftId,
   } = query;
 
   const where = {};
@@ -116,6 +408,10 @@ export const getOrders = async (query = {}, reqUser = null) => {
     where.banOnlineHoacOffline = banOnlineHoacOffline;
   }
 
+  if (shiftId) {
+    where.shiftId = shiftId;
+  }
+
   if (search) {
     where.orderCode = { [Op.like]: `%${search}%` };
   }
@@ -131,7 +427,8 @@ export const getOrders = async (query = {}, reqUser = null) => {
       {
         model: User,
         as: 'user',
-        attributes: ['id', 'name', 'email', 'phone'],
+        attributes: ['id', 'name', 'email', 'phone', 'tierId', 'totalSpending'],
+        include: [{ model: MemberTier, as: 'tier' }],
       },
       {
         model: UserAddress,
@@ -153,6 +450,21 @@ export const getOrders = async (query = {}, reqUser = null) => {
             ],
           },
         ],
+      },
+      {
+        model: OrderVoucher,
+        as: 'orderVouchers',
+        include: [
+          {
+            model: Voucher,
+            as: 'voucher',
+            attributes: ['id', 'code', 'discountType', 'discountValue', 'applicableChannel'],
+          },
+        ],
+      },
+      {
+        model: PaymentTransaction,
+        as: 'paymentTransactions',
       },
       {
         model: Shipment,
@@ -184,7 +496,8 @@ export const getOrderById = async (orderId, reqUser = null) => {
       {
         model: User,
         as: 'user',
-        attributes: ['id', 'name', 'email', 'phone'],
+        attributes: ['id', 'name', 'email', 'phone', 'tierId', 'totalSpending'],
+        include: [{ model: MemberTier, as: 'tier' }],
       },
       {
         model: UserAddress,
@@ -218,6 +531,21 @@ export const getOrderById = async (orderId, reqUser = null) => {
         ],
       },
       {
+        model: OrderVoucher,
+        as: 'orderVouchers',
+        include: [
+          {
+            model: Voucher,
+            as: 'voucher',
+            attributes: ['id', 'code', 'discountType', 'discountValue', 'applicableChannel'],
+          },
+        ],
+      },
+      {
+        model: PaymentTransaction,
+        as: 'paymentTransactions',
+      },
+      {
         model: Shipment,
         as: 'shipment',
       },
@@ -235,11 +563,32 @@ export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus })
   const order = await Order.findByPk(orderId);
   if (!order) return null;
 
+  const previousStatus = order.orderStatus;
+
   if (orderStatus) order.orderStatus = orderStatus;
   if (paymentStatus) order.paymentStatus = paymentStatus;
 
   await order.save();
-  return order;
+
+  // Luồng 5: Kích hoạt thăng hạng khi trạng thái chuyển sang 'completed'
+  if (orderStatus === 'completed' && previousStatus !== 'completed' && order.userId) {
+    try {
+      await checkAndRankUpUser(order.userId, order.tongTienDonHang);
+    } catch (crmErr) {
+      console.error('[CRM Rank-up Error]', crmErr);
+    }
+  }
+
+  // Luồng 4: Kích hoạt hoàn mã khi trạng thái chuyển sang 'cancelled'
+  if (orderStatus === 'cancelled' && previousStatus !== 'cancelled') {
+    try {
+      await refundOrderVouchers(order.id);
+    } catch (refundErr) {
+      console.error('[Voucher Refund Error]', refundErr);
+    }
+  }
+
+  return await getOrderById(order.id);
 };
 
 export const createOrderReturn = async ({

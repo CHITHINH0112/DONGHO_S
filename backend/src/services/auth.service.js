@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { Op } from 'sequelize';
 import { User, Admin } from '../models/index.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'super_luxury_watch_secret_key_2026';
@@ -111,20 +112,34 @@ export const register = async ({ name, fullName, email, password, phone }) => {
 
 /**
  * Đăng nhập tài khoản qua CSDL MySQL (Khách hàng hoặc Quản trị viên)
+ * Hỗ trợ đăng nhập bằng Email, Số điện thoại hoặc Mã nhân viên
  */
-export const login = async ({ email, password }) => {
-  const trimmedEmail = (email || '').trim().toLowerCase();
+export const login = async ({ email, identifier, password }) => {
+  const rawInput = (identifier || email || '').trim();
   const trimmedPassword = (password || '').trim();
 
-  if (!trimmedEmail || !trimmedPassword) {
-    const error = new Error('Vui lòng nhập đầy đủ email và mật khẩu');
+  if (!rawInput || !trimmedPassword) {
+    const error = new Error('Vui lòng nhập email hoặc số điện thoại và mật khẩu');
     error.statusCode = 400;
     throw error;
   }
 
   try {
-    // 1. Kiểm tra tài khoản Admin / Staff trước
-    const admin = await Admin.findOne({ where: { email: trimmedEmail } });
+    // 1. Kiểm tra tài khoản Admin / Staff trước (email, phone hoặc staffCode)
+    const adminConditions = [
+      { email: rawInput.toLowerCase() },
+      { phone: rawInput },
+    ];
+    if (rawInput) {
+      adminConditions.push({ staffCode: rawInput.toUpperCase() }, { staffCode: rawInput });
+    }
+
+    const admin = await Admin.findOne({
+      where: {
+        [Op.or]: adminConditions,
+      },
+    });
+
     if (admin) {
       const isMatch = await admin.comparePassword(trimmedPassword);
       if (!isMatch) {
@@ -149,8 +164,16 @@ export const login = async ({ email, password }) => {
       };
     }
 
-    // 2. Kiểm tra tài khoản User (Khách hàng)
-    const user = await User.findOne({ where: { email: trimmedEmail } });
+    // 2. Kiểm tra tài khoản User (Khách hàng) theo email hoặc số điện thoại
+    const user = await User.findOne({
+      where: {
+        [Op.or]: [
+          { email: rawInput.toLowerCase() },
+          { phone: rawInput },
+        ],
+      },
+    });
+
     if (!user) {
       const error = new Error('Tài khoản hoặc mật khẩu không chính xác');
       error.statusCode = 401;
