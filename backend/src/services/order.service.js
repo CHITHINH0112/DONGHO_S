@@ -21,10 +21,17 @@ import {
   Warranty,
 } from '../models/index.js';
 import { checkAndRankUpUser, refundOrderVouchers } from './crm.service.js';
+import vnpayService from './vnpay.service.js';
+import ghnService from './ghn.service.js';
+import emailService from './email.service.js';
+import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
 
 export const createOrder = async ({
   userId,
   userAddressId,
+  receiverName: bodyReceiverName,
+  receiverPhone: bodyReceiverPhone,
+  shippingAddress: bodyShippingAddress,
   items, // array of { variantId, quantity, price }
   totalAmount = null, // for quick POS sale or simulation
   tongTienBanDau: tongTienBanDauParam = null,
@@ -36,7 +43,25 @@ export const createOrder = async ({
   voucherId = null,
   orderStatus = 'pending',
   paymentStatus = null,
+  shippingFee = 0,
+  ipAddr = '127.0.0.1',
 }) => {
+  // Xác thực số điện thoại nếu là đơn hàng trực tuyến
+  let checkPhone = bodyReceiverPhone;
+  if (!checkPhone && userAddressId) {
+    const uAddr = await UserAddress.findByPk(userAddressId);
+    checkPhone = uAddr?.phone;
+  }
+  if (banOnlineHoacOffline === 'online' && checkPhone) {
+    if (!isValidVietnamPhone(checkPhone)) {
+      const error = new Error(
+        'Số điện thoại nhận hàng không hợp lệ. Quý khách vui lòng cung cấp số điện thoại thật của Việt Nam (10 chữ số).'
+      );
+      error.statusCode = 400;
+      throw error;
+    }
+  }
+
   const transaction = await sequelize.transaction();
 
   try {
@@ -183,7 +208,8 @@ export const createOrder = async ({
       discountAmount = Math.round(discountAmount);
     }
 
-    const tongTienDonHang = Math.max(0, tongTienBanDau - discountAmount);
+    const finalShippingFee = Number(shippingFee) || 0;
+    const tongTienDonHang = Math.max(0, tongTienBanDau - discountAmount + finalShippingFee);
     const orderCode = `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
     // Tự động tìm ca đang mở nếu đơn tại quầy chưa truyền shiftId
@@ -371,7 +397,38 @@ export const createOrder = async ({
 
     await transaction.commit();
 
-    return await getOrderById(order.id);
+    const savedOrder = await getOrderById(order.id);
+
+    // 1. Tạo link thanh toán VNPay nếu khách chọn phương thức vnpay
+    let paymentUrl = null;
+    if (finalPaymentMethod === 'vnpay' && resolvedPaymentStatus !== 'paid') {
+      try {
+        paymentUrl = vnpayService.createPaymentUrl({
+          orderId: order.id,
+          amount: order.tongTienDonHang,
+          orderInfo: `Thanh toan don hang ${order.orderCode} tai ChronoLuxe`,
+          ipAddr,
+        });
+      } catch (err) {
+        console.warn('[VNPay Service Warning]:', err.message);
+      }
+    }
+
+    // 2. Gửi email xác nhận đơn hàng không đồng bộ (an toàn tuyệt đối)
+    try {
+      if (savedOrder && savedOrder.user?.email) {
+        emailService.sendOrderConfirmationEmail(savedOrder).catch((err) => {
+          console.warn('[Email Warning]:', err.message);
+        });
+      }
+    } catch (err) {
+      console.warn('[Email Warning]:', err.message);
+    }
+
+    return {
+      order: savedOrder,
+      paymentUrl,
+    };
   } catch (error) {
     await transaction.rollback();
     throw error;
@@ -627,6 +684,72 @@ export const createOrUpdateShipment = async (orderId, shipmentData) => {
   return shipment;
 };
 
+export const retryOrderPayment = async (orderId, { paymentMethod, ipAddr = '127.0.0.1' }, reqUser = null) => {
+  const order = await getOrderById(orderId, reqUser);
+  if (!order) {
+    const error = new Error(`Không tìm thấy đơn hàng ID '${orderId}'`);
+    error.statusCode = 404;
+    throw error;
+  }
+  if (order.paymentStatus === 'paid') {
+    const error = new Error('Đơn hàng đã được thanh toán thành công, không thể thanh toán lại');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const chosenMethod = paymentMethod || order.paymentMethod;
+  if (chosenMethod !== order.paymentMethod) {
+    order.paymentMethod = chosenMethod;
+    await order.save();
+  }
+
+  let paymentUrl = null;
+  if (chosenMethod === 'vnpay') {
+    paymentUrl = vnpayService.createPaymentUrl({
+      orderId: order.id,
+      amount: order.tongTienDonHang,
+      orderInfo: `Thanh toan lai don hang luxury ${order.orderCode}`,
+      ipAddr,
+    });
+  }
+
+  return {
+    order,
+    paymentMethod: chosenMethod,
+    paymentUrl,
+  };
+};
+
+export const cancelOrder = async (orderId, { reason = '' } = {}, reqUser = null) => {
+  const where = { id: orderId };
+  if (reqUser && reqUser.role === 'customer') {
+    where.userId = reqUser.id;
+  }
+
+  const order = await Order.findOne({ where });
+  if (!order) {
+    const error = new Error('Không tìm thấy đơn hàng hoặc Quý khách không có quyền hủy đơn này');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  if (order.orderStatus !== 'pending') {
+    const error = new Error(
+      `Không thể hủy đơn hàng này vì đơn đã được chuyển sang trạng thái '${order.orderStatus}'. Vui lòng liên hệ Hotline Concierge để được hỗ trợ.`
+    );
+    error.statusCode = 400;
+    throw error;
+  }
+
+  order.orderStatus = 'cancelled';
+  await order.save();
+
+  // Cập nhật shipment status sang cancelled nếu có
+  await Shipment.update({ status: 'cancelled' }, { where: { orderId: order.id } });
+
+  return order;
+};
+
 export default {
   createOrder,
   getOrders,
@@ -634,4 +757,6 @@ export default {
   updateOrderStatus,
   createOrderReturn,
   createOrUpdateShipment,
+  retryOrderPayment,
+  cancelOrder,
 };

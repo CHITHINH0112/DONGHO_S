@@ -24,7 +24,8 @@ export type PermissionKey =
   | 'STAFF_MANAGE'
   | 'AUDIT_LOGS_VIEW'
   | 'SETTINGS_MANAGE'
-  | 'VOUCHERS_MANAGE';
+  | 'VOUCHERS_MANAGE'
+  | 'SHIPMENTS_MANAGE';
 
 // Matrix mapping permissions to positions
 const POSITION_PERMISSIONS: Record<string, PermissionKey[]> = {
@@ -52,6 +53,7 @@ const POSITION_PERMISSIONS: Record<string, PermissionKey[]> = {
     'AUDIT_LOGS_VIEW',
     'SETTINGS_MANAGE',
     'VOUCHERS_MANAGE',
+    'SHIPMENTS_MANAGE',
   ],
 
   // Sales: Tư vấn bán hàng kiêm Thu ngân trực két
@@ -76,6 +78,7 @@ const POSITION_PERMISSIONS: Record<string, PermissionKey[]> = {
     'INVENTORY_VIEW', // Vào trang Kiểm Kho & Serial
     'INVENTORY_CONFIRM', // Xác nhận serial & báo sai lệch
     'ORDERS_VIEW', // Xem đơn để điều phối đóng gói & xuất kho
+    'SHIPMENTS_MANAGE', // Quản lý đóng gói & giao vận GHN
   ],
 
   // Technician: Kỹ thuật viên đồng hồ, phòng lab bảo hành
@@ -98,6 +101,7 @@ const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
   '/categories': 'CATEGORIES_MANAGE',
   '/features': 'FEATURES_MANAGE',
   '/orders': 'ORDERS_VIEW',
+  '/shipments': 'SHIPMENTS_MANAGE',
   '/shifts': 'SHIFTS_VIEW',
   '/warranties': 'WARRANTIES_VIEW',
   '/approvals': 'APPROVALS_VIEW',

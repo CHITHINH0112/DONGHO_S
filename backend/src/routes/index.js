@@ -21,6 +21,8 @@ import userRouter from './user.route.js';
 import voucherRouter from './voucher.route.js';
 import tierRouter from './tier.route.js';
 import shiftRouter from './shift.route.js';
+import paymentRouter from './payment.route.js';
+import shipmentRouter from './shipment.route.js';
 
 const router = express.Router();
 
@@ -88,5 +90,7 @@ router.use('/user', userRouter);
 router.use('/vouchers', voucherRouter);
 router.use('/member-tiers', tierRouter);
 router.use('/shifts', shiftRouter);
+router.use('/payment', paymentRouter);
+router.use('/shipments', shipmentRouter);
 
 export default router;

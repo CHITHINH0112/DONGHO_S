@@ -21,6 +21,7 @@ import {
   faTag,
   faLayerGroup,
   faTicket,
+  faTruckFast,
 } from '@fortawesome/free-solid-svg-icons';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { canAccessRoute, getPositionBadgeInfo } from '@/utils/permissions';
@@ -66,6 +67,20 @@ export default function AdminSidebar({ isOpen = false, onClose }: AdminSidebarPr
       href: '/features',
       icon: faSliders,
       badge: null,
+    },
+    {
+      name: 'Quản Lý Đơn Hàng',
+      href: '/orders',
+      icon: faReceipt,
+      badge: 'Sổ cái VIP',
+      badgeColor: 'gold',
+    },
+    {
+      name: 'Vận Đơn & GHN Express',
+      href: '/shipments',
+      icon: faTruckFast,
+      badge: 'GHN API',
+      badgeColor: 'emerald',
     },
     {
       name: 'Quản Lý Tài Khoản',
