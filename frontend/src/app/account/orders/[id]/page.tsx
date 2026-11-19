@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -99,7 +99,7 @@ export interface OrderDetailType {
   items: OrderItemType[];
 }
 
-export default function OrderDetailPage() {
+function OrderDetailContent() {
   const params = useParams();
   const router = useRouter();
   const orderId = params?.id as string;
@@ -832,6 +832,23 @@ export default function OrderDetailPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function OrderDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-background flex items-center justify-center text-[#d4af37] font-mono text-xs">
+          <div className="flex items-center gap-3">
+            <FontAwesomeIcon icon={faSpinner} className="animate-spin text-lg" />
+            <span>Đang tải chi tiết đơn hàng Haute Horlogerie...</span>
+          </div>
+        </div>
+      }
+    >
+      <OrderDetailContent />
+    </Suspense>
   );
 }
 
