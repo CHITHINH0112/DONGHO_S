@@ -64,10 +64,14 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { orderStatus, paymentStatus } = req.body;
 
-  const updatedOrder = await orderService.updateOrderStatus(id, {
-    orderStatus,
-    paymentStatus,
-  });
+  const updatedOrder = await orderService.updateOrderStatus(
+    id,
+    {
+      orderStatus,
+      paymentStatus,
+    },
+    req.user
+  );
 
   if (!updatedOrder) {
     return errorResponse(res, {

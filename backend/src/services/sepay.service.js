@@ -187,9 +187,7 @@ class SepayService {
       // Nếu đơn chưa thanh toán, cập nhật trạng thái đã thanh toán đủ
       if (matchedOrder.paymentStatus !== 'paid') {
         matchedOrder.paymentStatus = 'paid';
-        if (matchedOrder.orderStatus === 'pending') {
-          matchedOrder.orderStatus = 'confirmed';
-        }
+        // Lưu ý: Giữ nguyên orderStatus (pending) để Admin kiểm duyệt thông tin & tồn kho trước khi tự tay bấm "Duyệt Đơn"
         await matchedOrder.save();
 
         // Ghi log giao dịch vào bảng PaymentTransaction

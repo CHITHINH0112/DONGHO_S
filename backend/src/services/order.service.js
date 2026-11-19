@@ -563,18 +563,21 @@ export const getOrders = async (query = {}, reqUser = null) => {
 
 export const getOrderById = async (orderId, reqUser = null) => {
   const where = { id: orderId };
-  const isStaffOrAdmin = reqUser && (
-    reqUser.userType === 'admin' ||
-    reqUser.role === 'admin' ||
-    reqUser.role === 'staff' ||
-    Boolean(reqUser.position)
-  );
 
-  if (!isStaffOrAdmin) {
-    if (!reqUser || !reqUser.id) {
-      return null;
+  // Nếu có truyền thông tin người dùng (kiểm tra quyền truy cập)
+  if (reqUser) {
+    const isStaffOrAdmin = (
+      reqUser.userType === 'admin' ||
+      reqUser.role === 'admin' ||
+      reqUser.role === 'staff' ||
+      Boolean(reqUser.position)
+    );
+
+    // Khách hàng thông thường chỉ được xem đơn hàng của chính tài khoản mình
+    if (!isStaffOrAdmin) {
+      if (!reqUser.id) return null;
+      where.userId = reqUser.id;
     }
-    where.userId = reqUser.id;
   }
 
   const order = await Order.findOne({
@@ -646,7 +649,7 @@ export const getOrderById = async (orderId, reqUser = null) => {
   return order;
 };
 
-export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus }) => {
+export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus }, reqUser = null) => {
   const order = await Order.findByPk(orderId);
   if (!order) return null;
 
@@ -675,7 +678,7 @@ export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus })
     }
   }
 
-  return await getOrderById(order.id);
+  return await getOrderById(order.id, reqUser);
 };
 
 export const createOrderReturn = async ({

@@ -100,7 +100,7 @@ export const verifyReturnUrl = async (vnp_Params) => {
       // KIỂM TRA ĐỐI SOÁT SỐ TIỀN VNPAY
       if (paidAmountVND >= expectedAmount) {
         order.paymentStatus = 'paid';
-        order.orderStatus = 'confirmed';
+        // Lưu ý: Giữ nguyên orderStatus (pending) để Admin kiểm duyệt thông tin & tồn kho trước khi tự tay bấm "Duyệt Đơn"
         await order.save();
       } else {
         order.paymentStatus = 'partially_paid';
