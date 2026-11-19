@@ -27,6 +27,7 @@ import emailService from './email.service.js';
 import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
 
 export const createOrder = async ({
+  orderCode = null,
   userId,
   userAddressId,
   receiverName: bodyReceiverName,
@@ -210,7 +211,7 @@ export const createOrder = async ({
 
     const finalShippingFee = Number(shippingFee) || 0;
     const tongTienDonHang = Math.max(0, tongTienBanDau - discountAmount + finalShippingFee);
-    const orderCode = data.orderCode || `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const finalOrderCode = orderCode || `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
     // Tự động tìm ca đang mở nếu đơn tại quầy chưa truyền shiftId
     let resolvedShiftId = shiftId;
@@ -234,7 +235,7 @@ export const createOrder = async ({
 
     const order = await Order.create(
       {
-        orderCode,
+        orderCode: finalOrderCode,
         banOnlineHoacOffline,
         userId,
         userAddressId,

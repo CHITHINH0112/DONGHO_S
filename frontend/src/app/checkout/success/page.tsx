@@ -61,7 +61,7 @@ function CheckoutSuccessContent() {
     const pollInterval = setInterval(async () => {
       try {
         const res = await apiClient.get(`/payment/sepay-status/${encodeURIComponent(currentOrder.id)}`);
-        if (isMounted && res.data?.data?.isPaid) {
+        if (isMounted && res.data?.data?.isPaid && !res.data?.data?.isUnderpaid) {
           setIsPaid(true);
           setUnderpaidInfo(null);
           setPaidReceipt(res.data.data.receipt);
@@ -71,7 +71,8 @@ function CheckoutSuccessContent() {
           watchAudio.chime();
           showToast("Ting ting! SePay xác nhận đã nhận chuyển khoản thành công.");
           clearInterval(pollInterval);
-        } else if (isMounted && res.data?.data?.isUnderpaid) {
+        } else if (isMounted && (res.data?.data?.isUnderpaid || res.data?.data?.status === 'partially_paid')) {
+          setIsPaid(false);
           const rec = res.data.data.receipt;
           if (rec) {
             setUnderpaidInfo({
@@ -112,6 +113,7 @@ function CheckoutSuccessContent() {
         description: `Thanh toan don hang ${currentOrder.id}`,
         transferType: "in",
         transferAmount: transferAmount,
+        expectedAmount: currentOrder.totalVND,
         referenceCode: `SEPAY_MBVCB.${Date.now()}`,
       };
 
@@ -133,6 +135,7 @@ function CheckoutSuccessContent() {
         showToast("⚡ [DEV TEST] SePay: Đã xác nhận thanh toán ĐỦ 100%!");
       } else {
         const remaining = Math.max(0, currentOrder.totalVND - transferAmount);
+        setIsPaid(false);
         setUnderpaidInfo({
           paidAmount: transferAmount,
           expectedAmount: currentOrder.totalVND,

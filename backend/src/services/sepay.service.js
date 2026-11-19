@@ -108,34 +108,38 @@ class SepayService {
       });
     }
 
-    const finalOrderCode = matchedOrder ? matchedOrder.orderCode : (extractedCode || payload.orderCode || 'ORD-UNKNOWN');
+    const finalOrderCode = matchedOrder ? matchedOrder.orderCode : (extractedCode || payload.orderCode || payload.content || 'ORD-UNKNOWN');
     const transferNum = Number(transferAmount) || 0;
-    const expectedAmount = matchedOrder ? Number(matchedOrder.tongTienDonHang) : transferNum;
+    const expectedAmount = matchedOrder 
+      ? Number(matchedOrder.tongTienDonHang) 
+      : Number(payload.expectedAmount || payload.totalAmount || 0);
 
     // KIỂM TRA ĐỐI SOÁT SỐ TIỀN THANH TOÁN (Anti-Fraud / Underpaid Check)
-    const isUnderpaid = matchedOrder ? transferNum < expectedAmount : false;
+    const isUnderpaid = expectedAmount > 0 ? transferNum < expectedAmount : false;
     const isFullPayment = !isUnderpaid;
     const remainingAmount = isUnderpaid ? (expectedAmount - transferNum) : 0;
-    const isOverpaid = matchedOrder && transferNum > expectedAmount;
+    const isOverpaid = expectedAmount > 0 && transferNum > expectedAmount;
     const overpaidAmount = isOverpaid ? (transferNum - expectedAmount) : 0;
 
-    if (matchedOrder && isUnderpaid) {
+    if (isUnderpaid) {
       // Khách chuyển thiếu tiền: Cập nhật partially_paid, KHÔNG duyệt đơn completed/paid
-      matchedOrder.paymentStatus = 'partially_paid';
-      await matchedOrder.save();
+      if (matchedOrder) {
+        matchedOrder.paymentStatus = 'partially_paid';
+        await matchedOrder.save();
 
-      // Ghi log vào PaymentTransaction để quản lý tài chính ghi nhận số tiền đã vào
-      try {
-        await PaymentTransaction.create({
-          orderId: matchedOrder.id,
-          transactionType: 'in',
-          paymentMethod: 'bank_transfer',
-          amount: transferNum,
-          referenceCode: referenceCode || `SEPAY_${sepayTransactionId || Date.now()}`,
-          note: `[THANH TOÁN THIẾU] Nhận ${transferNum.toLocaleString('vi-VN')}₫ trên tổng ${expectedAmount.toLocaleString('vi-VN')}₫ (Còn thiếu ${remainingAmount.toLocaleString('vi-VN')}₫) - GD #${referenceCode || sepayTransactionId}`,
-        });
-      } catch (logErr) {
-        console.warn('[SePay Warning] Không thể ghi log PaymentTransaction:', logErr.message);
+        // Ghi log vào PaymentTransaction để quản lý tài chính ghi nhận số tiền đã vào
+        try {
+          await PaymentTransaction.create({
+            orderId: matchedOrder.id,
+            transactionType: 'in',
+            paymentMethod: 'bank_transfer',
+            amount: transferNum,
+            referenceCode: referenceCode || `SEPAY_${sepayTransactionId || Date.now()}`,
+            note: `[THANH TOÁN THIẾU] Nhận ${transferNum.toLocaleString('vi-VN')}₫ trên tổng ${expectedAmount.toLocaleString('vi-VN')}₫ (Còn thiếu ${remainingAmount.toLocaleString('vi-VN')}₫) - GD #${referenceCode || sepayTransactionId}`,
+          });
+        } catch (logErr) {
+          console.warn('[SePay Warning] Không thể ghi log PaymentTransaction:', logErr.message);
+        }
       }
 
       const underpaidReceipt = {
