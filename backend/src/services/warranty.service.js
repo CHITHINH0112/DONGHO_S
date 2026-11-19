@@ -12,9 +12,9 @@ import {
 } from '../models/index.js';
 
 export const checkWarranty = async (rawIdentifier) => {
-  if (!rawIdentifier || typeof rawIdentifier !== 'string') return null;
+  if (!rawIdentifier || typeof rawIdentifier !== 'string') return [];
   const identifier = rawIdentifier.trim();
-  if (!identifier) return null;
+  if (!identifier) return [];
 
   const defaultIncludes = [
     {
@@ -43,7 +43,7 @@ export const checkWarranty = async (rawIdentifier) => {
   ];
 
   // 1. Tìm chính xác hoặc gần đúng theo mã thẻ bảo hành (cardCode)
-  let warranty = await Warranty.findOne({
+  let warranties = await Warranty.findAll({
     where: {
       [Op.or]: [
         { cardCode: identifier },
@@ -54,10 +54,10 @@ export const checkWarranty = async (rawIdentifier) => {
     include: defaultIncludes,
   });
 
-  if (warranty) return warranty;
+  if (warranties && warranties.length > 0) return warranties;
 
   // 2. Tìm theo số Serial máy (SerialNumber) - Tìm chính xác hoặc chứa chuỗi (Fuzzy / Partial match)
-  const matchedSerial = await SerialNumber.findOne({
+  const matchedSerials = await SerialNumber.findAll({
     where: {
       [Op.or]: [
         { serialNumber: identifier },
@@ -67,19 +67,20 @@ export const checkWarranty = async (rawIdentifier) => {
     order: [['id', 'DESC']],
   });
 
-  if (matchedSerial) {
-    warranty = await Warranty.findOne({
-      where: { serialNumberId: matchedSerial.id },
+  if (matchedSerials && matchedSerials.length > 0) {
+    const serialIds = matchedSerials.map((s) => s.id);
+    warranties = await Warranty.findAll({
+      where: { serialNumberId: { [Op.in]: serialIds } },
       order: [['id', 'DESC']],
       include: defaultIncludes,
     });
-    if (warranty) return warranty;
+    if (warranties && warranties.length > 0) return warranties;
   }
 
   // 3. Tìm theo Mã Đơn Hàng (orderCode - VD: ORD-2026-4998)
   try {
     const { Order } = await import('../models/index.js');
-    const matchedOrder = await Order.findOne({
+    const matchedOrders = await Order.findAll({
       where: {
         [Op.or]: [
           { orderCode: identifier },
@@ -89,13 +90,14 @@ export const checkWarranty = async (rawIdentifier) => {
       order: [['id', 'DESC']],
     });
 
-    if (matchedOrder) {
-      warranty = await Warranty.findOne({
-        where: { orderId: matchedOrder.id },
+    if (matchedOrders && matchedOrders.length > 0) {
+      const orderIds = matchedOrders.map((o) => o.id);
+      warranties = await Warranty.findAll({
+        where: { orderId: { [Op.in]: orderIds } },
         order: [['id', 'DESC']],
         include: defaultIncludes,
       });
-      if (warranty) return warranty;
+      if (warranties && warranties.length > 0) return warranties;
     }
   } catch (err) {
     console.warn('[CheckWarranty Order Lookup Warning]:', err.message);
@@ -104,28 +106,30 @@ export const checkWarranty = async (rawIdentifier) => {
   // 4. Tìm theo Số Điện Thoại khách hàng nếu là chuỗi số (VD: 0964694715)
   if (/^[0-9]{9,11}$/.test(identifier)) {
     try {
-      let matchedUser = await User.findOne({ where: { phone: identifier } });
-      if (!matchedUser) {
-        const { UserAddress } = await import('../models/index.js');
-        const addr = await UserAddress.findOne({ where: { phone: identifier } });
-        if (addr?.userId) {
-          matchedUser = await User.findByPk(addr.userId);
-        }
-      }
-      if (matchedUser) {
-        warranty = await Warranty.findOne({
-          where: { userId: matchedUser.id },
+      const userIds = new Set();
+      const matchedUsers = await User.findAll({ where: { phone: identifier } });
+      matchedUsers.forEach((u) => userIds.add(u.id));
+
+      const { UserAddress } = await import('../models/index.js');
+      const addrs = await UserAddress.findAll({ where: { phone: identifier } });
+      addrs.forEach((a) => {
+        if (a.userId) userIds.add(a.userId);
+      });
+
+      if (userIds.size > 0) {
+        warranties = await Warranty.findAll({
+          where: { userId: { [Op.in]: Array.from(userIds) } },
           order: [['id', 'DESC']],
           include: defaultIncludes,
         });
-        if (warranty) return warranty;
+        if (warranties && warranties.length > 0) return warranties;
       }
     } catch (err) {
       console.warn('[CheckWarranty Phone Lookup Warning]:', err.message);
     }
   }
 
-  return null;
+  return [];
 };
 
 export const getAllWarranties = async (query = {}) => {
