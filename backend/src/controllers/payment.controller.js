@@ -1,6 +1,7 @@
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import vnpayService from '../services/vnpay.service.js';
+import sepayService from '../services/sepay.service.js';
 
 export const createVNPayUrl = asyncHandler(async (req, res) => {
   const { orderId, amount, bankCode, orderInfo } = req.body;
@@ -52,9 +53,48 @@ export const vnpayIpn = asyncHandler(async (req, res) => {
   }
 });
 
+/**
+ * Endpoint tiếp nhận Webhook từ SePay (Napas 24/7 VietQR)
+ * Hỗ trợ xác thực API Key và giả lập Simulator cho Dev
+ */
+export const handleSepayWebhook = asyncHandler(async (req, res) => {
+  const authHeader = req.headers['authorization'];
+  
+  // Xác thực API Key nếu có cấu hình (bỏ qua nếu là request giả lập dev test)
+  if (!req.body.isSimulated && !sepayService.verifyApiKey(authHeader)) {
+    return errorResponse(res, {
+      statusCode: 401,
+      message: 'Chữ ký hoặc API Key SePay không hợp lệ',
+    });
+  }
+
+  const result = await sepayService.processWebhook(req.body);
+
+  return successResponse(res, {
+    statusCode: result.success ? 200 : 400,
+    message: result.message,
+    data: result.data || null,
+  });
+});
+
+/**
+ * Endpoint kiểm tra trạng thái thanh toán theo mã đơn hàng (Phục vụ Real-time Polling trên Frontend)
+ */
+export const checkOrderPaymentStatus = asyncHandler(async (req, res) => {
+  const { orderCode } = req.params;
+  const result = await sepayService.checkPaymentStatus(orderCode);
+
+  return successResponse(res, {
+    message: 'Tra cứu trạng thái thanh toán đơn hàng thành công',
+    data: result,
+  });
+});
+
 export default {
   createVNPayUrl,
   vnpayReturn,
   vnpayIpn,
+  handleSepayWebhook,
+  checkOrderPaymentStatus,
 };
 

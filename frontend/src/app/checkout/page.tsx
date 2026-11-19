@@ -300,8 +300,8 @@ export default function CheckoutPage() {
       const fullAddr = customAddress.trim() && effectiveWard
         ? `${customAddress.trim()}, ${effectiveWard}, ${effectiveDistrict}, ${selectedProvince}`
         : customAddress.trim()
-        ? `${customAddress.trim()}, ${selectedProvince}`
-        : (deliveryMethod === "salon" ? "Boutique BRU_WATCH - Số 119 Cao Xuân Dục Phường Phú Định" : "Địa chỉ của Quý khách");
+          ? `${customAddress.trim()}, ${selectedProvince}`
+          : (deliveryMethod === "salon" ? "Boutique BRU_WATCH - Số 119 Cao Xuân Dục Phường Phú Định" : "Địa chỉ của Quý khách");
 
       finalAddress = {
         id: `ADDR-${Date.now()}`,
@@ -314,9 +314,18 @@ export default function CheckoutPage() {
       };
     }
 
-    // Call backend API if authenticated to record order_vouchers and auto rank-up
+    const newOrder = createOrder({
+      items: cart.map((c) => ({ watch: c.watch, quantity: c.quantity, variant: c.selectedVariant })),
+      totalVND: finalSubtotalVND,
+      totalUSD: finalSubtotalUSD,
+      paymentMethod,
+      shippingAddress: finalAddress,
+    });
+
+    // Call backend API to record order with matching orderCode
     try {
       const orderPayload = {
+        orderCode: newOrder.id,
         userId: user ? Number(user.id) || null : null,
         items: cart.map((c) => ({
           variantId: c.selectedVariant?.id || 1,
@@ -325,6 +334,7 @@ export default function CheckoutPage() {
         paymentMethod: paymentMethod === "bank_transfer_qr" ? "bank_transfer" : paymentMethod === "armored_cod" ? "cod" : "credit_card",
         banOnlineHoacOffline: "online",
         voucherId: selectedVoucher ? selectedVoucher.voucherId : null,
+        shippingFee: 0,
       };
 
       await apiClient.post("/orders", orderPayload).catch(() => {
@@ -333,14 +343,6 @@ export default function CheckoutPage() {
     } catch (orderErr) {
       console.warn("Backend order sync error:", orderErr);
     }
-
-    const newOrder = createOrder({
-      items: cart.map((c) => ({ watch: c.watch, quantity: c.quantity, variant: c.selectedVariant })),
-      totalVND: finalSubtotalVND,
-      totalUSD: finalSubtotalUSD,
-      paymentMethod,
-      shippingAddress: finalAddress,
-    });
 
     clearCart();
     router.push(`/checkout/success?orderId=${encodeURIComponent(newOrder.id)}`);
@@ -954,7 +956,7 @@ export default function CheckoutPage() {
                 <span className="text-emerald-400 font-semibold">MIỄN PHÍ</span>
               </div>
               <div className="flex justify-between text-muted-foreground">
-                <span>Bảo hiểm rủi ro cỗ máy Thụy Sĩ</span>
+                <span>Bảo hiểm rủi ro</span>
                 <span className="text-emerald-400 font-semibold">100% Giá trị</span>
               </div>
 
@@ -969,7 +971,7 @@ export default function CheckoutPage() {
             {/* Security Guarantee Note */}
             <div className="p-3 rounded-2xl bg-muted/40 border border-border flex items-center gap-2.5 text-[11px] font-mono text-muted-foreground">
               <FontAwesomeIcon icon={faShieldHalved} className="w-4 h-4 text-[#d4af37] shrink-0" />
-              <span>Cam kết 100% đồng hồ chính hãng xuất xưởng từ Geneva kèm thẻ bảo hành quốc tế 5 năm.</span>
+              <span>Cam kết 100% đồng hồ chính hãng chính hãng kèm thẻ bảo hành</span>
             </div>
 
             {/* Submit Button */}

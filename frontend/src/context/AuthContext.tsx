@@ -75,6 +75,7 @@ interface AuthContextType {
     paymentMethod: "bank_transfer" | "bank_transfer_qr" | "armored_cod" | "credit_card";
     shippingAddress: UserAddress;
   }) => UserOrder;
+  markOrderAsPaid?: (orderId: string) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -631,6 +632,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return newOrder;
   };
 
+  const markOrderAsPaid = (orderId: string) => {
+    setOrders((prev) => {
+      const updated = prev.map((o) =>
+        o.id === orderId ? { ...o, paymentStatus: "paid" as const, status: "confirmed" as const } : o
+      );
+      try {
+        localStorage.setItem("mdm_user_orders", JSON.stringify(updated));
+      } catch { }
+      return updated;
+    });
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -655,6 +668,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setDefaultAddress,
         fetchUserAddresses,
         createOrder,
+        markOrderAsPaid,
       }}
     >
       {children}

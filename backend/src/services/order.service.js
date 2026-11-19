@@ -210,7 +210,7 @@ export const createOrder = async ({
 
     const finalShippingFee = Number(shippingFee) || 0;
     const tongTienDonHang = Math.max(0, tongTienBanDau - discountAmount + finalShippingFee);
-    const orderCode = `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const orderCode = data.orderCode || `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
     // Tự động tìm ca đang mở nếu đơn tại quầy chưa truyền shiftId
     let resolvedShiftId = shiftId;
