@@ -10,6 +10,11 @@ import { watchAudio } from "@/utils/audio";
 import apiClient from "@/lib/axios";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
+  getAllProvinces,
+  getDistricts,
+  getWards,
+} from "@/data/vietnamAdministrativeData";
+import {
   faShieldHalved,
   faTruck,
   faBuildingColumns,
@@ -77,8 +82,132 @@ export default function CheckoutPage() {
   const [customReceiverName, setCustomReceiverName] = useState(user ? user.name : "");
   const [customPhone, setCustomPhone] = useState(user ? user.phone : "");
   const [customAddress, setCustomAddress] = useState("");
-  const [customCity, setCustomCity] = useState("TP. Hồ Chí Minh");
   const [securityNotes, setSecurityNotes] = useState("");
+
+  // GHN Administrative Cascade States (Tỉnh/TP -> Quận/Huyện -> Phường/Xã)
+  const [ghnProvinces, setGhnProvinces] = useState<{ id: number; name: string }[]>([]);
+  const [ghnDistricts, setGhnDistricts] = useState<{ id: number; name: string }[]>([]);
+  const [ghnWards, setGhnWards] = useState<{ code: string; name: string }[]>([]);
+
+  const [selectedProvince, setSelectedProvince] = useState<string>("TP. Hồ Chí Minh");
+  const [selectedDistrict, setSelectedDistrict] = useState<string>("Quận 1");
+  const [selectedWard, setSelectedWard] = useState<string>("Phường Bến Nghé");
+
+  // 1. Tải danh sách Tỉnh/TP từ GHN API (với fallback danh mục offline)
+  useEffect(() => {
+    let isMounted = true;
+    apiClient
+      .get("/shipments/ghn/provinces")
+      .then((res) => {
+        if (isMounted && res.data?.success && Array.isArray(res.data?.data) && res.data.data.length > 0) {
+          setGhnProvinces(res.data.data.map((p: any) => ({ id: p.ProvinceID, name: p.ProvinceName })));
+        }
+      })
+      .catch((err) => {
+        console.warn("GHN Province API fallback to local:", err);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // 2. Tải danh sách Quận/Huyện từ GHN API khi thay đổi Tỉnh/TP
+  useEffect(() => {
+    let isMounted = true;
+    const matchedP = ghnProvinces.find(
+      (p) => p.name.toLowerCase() === selectedProvince.toLowerCase()
+    );
+    if (matchedP) {
+      apiClient
+        .get(`/shipments/ghn/districts?province_id=${matchedP.id}`)
+        .then((res) => {
+          if (isMounted && res.data?.success && Array.isArray(res.data?.data) && res.data.data.length > 0) {
+            const dMapped = res.data.data.map((d: any) => ({ id: d.DistrictID, name: d.DistrictName }));
+            setGhnDistricts(dMapped);
+            if (dMapped.length > 0 && !dMapped.some((d: any) => d.name === selectedDistrict)) {
+              setSelectedDistrict(dMapped[0].name);
+            }
+          }
+        })
+        .catch((err) => {
+          console.warn("GHN District API fallback:", err);
+          if (isMounted) setGhnDistricts([]);
+        });
+    } else {
+      setGhnDistricts([]);
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedProvince, ghnProvinces]);
+
+  // 3. Tải danh sách Phường/Xã từ GHN API khi thay đổi Quận/Huyện
+  useEffect(() => {
+    let isMounted = true;
+    const matchedD = ghnDistricts.find(
+      (d) => d.name.toLowerCase() === selectedDistrict.toLowerCase()
+    );
+    if (matchedD) {
+      apiClient
+        .get(`/shipments/ghn/wards?district_id=${matchedD.id}`)
+        .then((res) => {
+          if (isMounted && res.data?.success && Array.isArray(res.data?.data) && res.data.data.length > 0) {
+            const wMapped = res.data.data.map((w: any) => ({ code: String(w.WardCode), name: w.WardName }));
+            setGhnWards(wMapped);
+            if (wMapped.length > 0 && !wMapped.some((w: any) => w.name === selectedWard)) {
+              setSelectedWard(wMapped[0].name);
+            }
+          }
+        })
+        .catch((err) => {
+          console.warn("GHN Ward API fallback:", err);
+          if (isMounted) setGhnWards([]);
+        });
+    } else {
+      setGhnWards([]);
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedDistrict, ghnDistricts]);
+
+  const provinces = React.useMemo(() => {
+    if (ghnProvinces.length > 0) return ghnProvinces.map((p) => p.name);
+    return getAllProvinces();
+  }, [ghnProvinces]);
+
+  const districts = React.useMemo(() => {
+    if (ghnDistricts.length > 0) return ghnDistricts.map((d) => d.name);
+    return selectedProvince ? getDistricts(selectedProvince) : [];
+  }, [ghnDistricts, selectedProvince]);
+
+  const effectiveDistrict = selectedDistrict || (districts.length > 0 ? districts[0] : "");
+
+  const wards = React.useMemo(() => {
+    if (ghnWards.length > 0) return ghnWards.map((w) => w.name);
+    return selectedProvince && effectiveDistrict ? getWards(selectedProvince, effectiveDistrict) : [];
+  }, [ghnWards, selectedProvince, effectiveDistrict]);
+
+  const effectiveWard = selectedWard || (wards.length > 0 ? wards[0] : "");
+
+  const handleProvinceChange = (newP: string) => {
+    setSelectedProvince(newP);
+    const dists = getDistricts(newP);
+    const firstD = dists.length > 0 ? dists[0] : "";
+    setSelectedDistrict(firstD);
+    if (firstD) {
+      const wList = getWards(newP, firstD);
+      setSelectedWard(wList.length > 0 ? wList[0] : "");
+    } else {
+      setSelectedWard("");
+    }
+  };
+
+  const handleDistrictChange = (newD: string) => {
+    setSelectedDistrict(newD);
+    const wList = getWards(selectedProvince, newD);
+    setSelectedWard(wList.length > 0 ? wList[0] : "");
+  };
 
   // Voucher Wallet State
   const [walletVouchers, setWalletVouchers] = useState<WalletVoucher[]>([]);
@@ -168,12 +297,18 @@ export default function CheckoutPage() {
     if (matchedAddr && selectedAddressId !== "custom") {
       finalAddress = matchedAddr;
     } else {
+      const fullAddr = customAddress.trim() && effectiveWard
+        ? `${customAddress.trim()}, ${effectiveWard}, ${effectiveDistrict}, ${selectedProvince}`
+        : customAddress.trim()
+        ? `${customAddress.trim()}, ${selectedProvince}`
+        : (deliveryMethod === "salon" ? "Boutique BRU_WATCH - Số 119 Cao Xuân Dục Phường Phú Định" : "Địa chỉ của Quý khách");
+
       finalAddress = {
         id: `ADDR-${Date.now()}`,
         receiverName: customReceiverName || user?.name || "Quý khách",
         phone: customPhone || user?.phone || "0900 000 000",
-        address: customAddress || (deliveryMethod === "salon" ? "Boutique BRU_WATCH - Đồng Khởi" : "Địa chỉ của Quý khách"),
-        city: customCity,
+        address: deliveryMethod === "salon" ? "Boutique BRU_WATCH - Số 119 Cao Xuân Dục Phường Phú Định" : fullAddr,
+        city: selectedProvince,
         isDefault: false,
         tag: deliveryMethod === "salon" ? "Boutique" : "Tư gia",
       };
@@ -273,11 +408,10 @@ export default function CheckoutPage() {
                   watchAudio.tick();
                   setDeliveryMethod("armored");
                 }}
-                className={`p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${
-                  deliveryMethod === "armored"
-                    ? "bg-[#006039]/10 border-emerald-500/60 shadow-md shadow-emerald-950/20"
-                    : "bg-muted/20 border-border hover:border-border/80"
-                }`}
+                className={`p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${deliveryMethod === "armored"
+                  ? "bg-[#006039]/10 border-emerald-500/60 shadow-md shadow-emerald-950/20"
+                  : "bg-muted/20 border-border hover:border-border/80"
+                  }`}
               >
                 <div>
                   <div className="flex items-center justify-between">
@@ -303,11 +437,10 @@ export default function CheckoutPage() {
                   watchAudio.tick();
                   setDeliveryMethod("salon");
                 }}
-                className={`p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${
-                  deliveryMethod === "salon"
-                    ? "bg-[#d4af37]/10 border-[#d4af37]/60 shadow-md shadow-[#d4af37]/10"
-                    : "bg-muted/20 border-border hover:border-border/80"
-                }`}
+                className={`p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${deliveryMethod === "salon"
+                  ? "bg-[#d4af37]/10 border-[#d4af37]/60 shadow-md shadow-[#d4af37]/10"
+                  : "bg-muted/20 border-border hover:border-border/80"
+                  }`}
               >
                 <div>
                   <div className="flex items-center justify-between">
@@ -319,7 +452,7 @@ export default function CheckoutPage() {
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-2 font-light leading-relaxed">
-                    Trải nghiệm phòng thử kín riêng tư tại Boutique Tràng Tiền (HN) hoặc Đồng Khởi (TP.HCM) với rượu vang Grand Cru.
+                    Trải nghiệm phòng thử kín riêng tư tại Boutique.
                   </p>
                 </div>
                 <div className="mt-4 flex items-center gap-1.5 text-[11px] font-mono text-[#d4af37]">
@@ -360,11 +493,10 @@ export default function CheckoutPage() {
                         watchAudio.tick();
                         setSelectedAddressId(addr.id);
                       }}
-                      className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
-                        selectedAddressId === addr.id
-                          ? "border-[#d4af37] bg-[#d4af37]/10"
-                          : "border-border bg-muted/20 hover:border-border/80"
-                      }`}
+                      className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${selectedAddressId === addr.id
+                        ? "border-[#d4af37] bg-[#d4af37]/10"
+                        : "border-border bg-muted/20 hover:border-border/80"
+                        }`}
                     >
                       <div className="flex items-center justify-between">
                         <span className="font-serif text-xs font-semibold text-foreground">
@@ -375,7 +507,7 @@ export default function CheckoutPage() {
                         </span>
                       </div>
                       <p className="text-[11px] text-muted-foreground truncate mt-1">
-                        {addr.address}, {addr.city}
+                        {addr.address && addr.city && addr.address.includes(addr.city) ? addr.address : `${addr.address}${addr.city ? `, ${addr.city}` : ""}`}
                       </p>
                       <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
                         {addr.phone}
@@ -388,11 +520,10 @@ export default function CheckoutPage() {
                       watchAudio.tick();
                       setSelectedAddressId("custom");
                     }}
-                    className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-center text-xs font-mono uppercase tracking-wider ${
-                      selectedAddressId === "custom"
-                        ? "border-[#d4af37] bg-[#d4af37]/10 text-[#d4af37]"
-                        : "border-dashed border-border bg-muted/10 text-muted-foreground hover:text-foreground"
-                    }`}
+                    className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-center text-xs font-mono uppercase tracking-wider ${selectedAddressId === "custom"
+                      ? "border-[#d4af37] bg-[#d4af37]/10 text-[#d4af37]"
+                      : "border-dashed border-border bg-muted/10 text-muted-foreground hover:text-foreground"
+                      }`}
                   >
                     + Nhập địa chỉ mới
                   </label>
@@ -448,28 +579,71 @@ export default function CheckoutPage() {
                       />
                     </div>
 
-                    <div className="space-y-1.5">
-                      <label className="text-[11px] font-mono uppercase text-muted-foreground">
-                        Tỉnh / Thành Phố
-                      </label>
-                      <select
-                        value={customCity}
-                        onChange={(e) => setCustomCity(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border focus:border-[#d4af37] text-xs text-foreground focus:outline-none"
-                      >
-                        <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
-                        <option value="Hà Nội">Hà Nội</option>
-                        <option value="Đà Nẵng">Đà Nẵng</option>
-                        <option value="Hải Phòng">Hải Phòng</option>
-                        <option value="Cần Thơ">Cần Thơ</option>
-                      </select>
+                    {/* GHN 3-Level Administrative Cascade: Tỉnh/TP - Quận/Huyện - Phường/Xã */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {/* Tỉnh / Thành Phố */}
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-mono uppercase text-muted-foreground flex items-center justify-between">
+                          <span>Tỉnh / TP</span>
+                          {ghnProvinces.length > 0 && (
+                            <span className="text-[9px] text-emerald-400 font-sans normal-case tracking-normal">GHN Active</span>
+                          )}
+                        </label>
+                        <select
+                          value={selectedProvince}
+                          onChange={(e) => handleProvinceChange(e.target.value)}
+                          className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37] [&>option]:bg-[#09130e] [&>option]:text-white"
+                        >
+                          {provinces.map((p) => (
+                            <option key={p} value={p} className="bg-[#09130e] text-white">
+                              {p}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Quận / Huyện */}
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-mono uppercase text-muted-foreground">
+                          Quận / Huyện
+                        </label>
+                        <select
+                          value={effectiveDistrict}
+                          onChange={(e) => handleDistrictChange(e.target.value)}
+                          className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37] [&>option]:bg-[#09130e] [&>option]:text-white"
+                        >
+                          {districts.map((d) => (
+                            <option key={d} value={d} className="bg-[#09130e] text-white">
+                              {d}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Phường / Xã */}
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-mono uppercase text-muted-foreground">
+                          Phường / Xã
+                        </label>
+                        <select
+                          value={effectiveWard}
+                          onChange={(e) => setSelectedWard(e.target.value)}
+                          className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37] [&>option]:bg-[#09130e] [&>option]:text-white"
+                        >
+                          {wards.map((w) => (
+                            <option key={w} value={w} className="bg-[#09130e] text-white">
+                              {w}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
                   </>
                 ) : (
                   <div className="p-4 rounded-2xl bg-muted/40 border border-border text-xs text-foreground space-y-1">
                     <span className="font-semibold text-[#d4af37]">Địa Điểm Tiếp Đón Tại Boutique:</span>
                     <p className="text-muted-foreground leading-relaxed">
-                      BRU_WATCH Flagship Boutique - Số 15 Tràng Tiền, Hoàn Kiếm, Hà Nội hoặc 68 Đồng Khởi, Quận 1, TP. Hồ Chí Minh. Đội ngũ Concierge sẽ liên hệ đặt lịch trước với Quý khách.
+                      BRU_WATCH Flagship Boutique - Số 119 Cao Xuân Dục Phường Phú Định.
                     </p>
                   </div>
                 )}
@@ -514,11 +688,10 @@ export default function CheckoutPage() {
                   watchAudio.tick();
                   setPaymentMethod("bank_transfer_qr");
                 }}
-                className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
-                  paymentMethod === "bank_transfer_qr"
-                    ? "bg-[#006039]/15 border-emerald-500/60 shadow-md"
-                    : "bg-muted/20 border-border hover:border-border/80"
-                }`}
+                className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${paymentMethod === "bank_transfer_qr"
+                  ? "bg-[#006039]/15 border-emerald-500/60 shadow-md"
+                  : "bg-muted/20 border-border hover:border-border/80"
+                  }`}
               >
                 <div className="flex items-center gap-3.5">
                   <div className="w-10 h-10 rounded-xl bg-black/40 border border-border flex items-center justify-center text-[#d4af37]">
@@ -534,11 +707,10 @@ export default function CheckoutPage() {
                   </div>
                 </div>
                 <div
-                  className={`w-5 h-5 rounded-full border flex items-center justify-center ${
-                    paymentMethod === "bank_transfer_qr"
-                      ? "border-emerald-400 bg-emerald-400 text-black text-[10px]"
-                      : "border-border"
-                  }`}
+                  className={`w-5 h-5 rounded-full border flex items-center justify-center ${paymentMethod === "bank_transfer_qr"
+                    ? "border-emerald-400 bg-emerald-400 text-black text-[10px]"
+                    : "border-border"
+                    }`}
                 >
                   {paymentMethod === "bank_transfer_qr" && <FontAwesomeIcon icon={faCheck} />}
                 </div>
@@ -550,11 +722,10 @@ export default function CheckoutPage() {
                   watchAudio.tick();
                   setPaymentMethod("armored_cod");
                 }}
-                className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
-                  paymentMethod === "armored_cod"
-                    ? "bg-[#d4af37]/15 border-[#d4af37]/60 shadow-md"
-                    : "bg-muted/20 border-border hover:border-border/80"
-                }`}
+                className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${paymentMethod === "armored_cod"
+                  ? "bg-[#d4af37]/15 border-[#d4af37]/60 shadow-md"
+                  : "bg-muted/20 border-border hover:border-border/80"
+                  }`}
               >
                 <div className="flex items-center gap-3.5">
                   <div className="w-10 h-10 rounded-xl bg-black/40 border border-border flex items-center justify-center text-[#d4af37]">
@@ -570,11 +741,10 @@ export default function CheckoutPage() {
                   </div>
                 </div>
                 <div
-                  className={`w-5 h-5 rounded-full border flex items-center justify-center ${
-                    paymentMethod === "armored_cod"
-                      ? "border-[#d4af37] bg-[#d4af37] text-black text-[10px]"
-                      : "border-border"
-                  }`}
+                  className={`w-5 h-5 rounded-full border flex items-center justify-center ${paymentMethod === "armored_cod"
+                    ? "border-[#d4af37] bg-[#d4af37] text-black text-[10px]"
+                    : "border-border"
+                    }`}
                 >
                   {paymentMethod === "armored_cod" && <FontAwesomeIcon icon={faCheck} />}
                 </div>
@@ -586,11 +756,10 @@ export default function CheckoutPage() {
                   watchAudio.tick();
                   setPaymentMethod("credit_card");
                 }}
-                className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
-                  paymentMethod === "credit_card"
-                    ? "bg-purple-950/20 border-purple-500/60 shadow-md"
-                    : "bg-muted/20 border-border hover:border-border/80"
-                }`}
+                className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${paymentMethod === "credit_card"
+                  ? "bg-purple-950/20 border-purple-500/60 shadow-md"
+                  : "bg-muted/20 border-border hover:border-border/80"
+                  }`}
               >
                 <div className="flex items-center gap-3.5">
                   <div className="w-10 h-10 rounded-xl bg-black/40 border border-border flex items-center justify-center text-purple-400">
@@ -606,11 +775,10 @@ export default function CheckoutPage() {
                   </div>
                 </div>
                 <div
-                  className={`w-5 h-5 rounded-full border flex items-center justify-center ${
-                    paymentMethod === "credit_card"
-                      ? "border-purple-400 bg-purple-400 text-black text-[10px]"
-                      : "border-border"
-                  }`}
+                  className={`w-5 h-5 rounded-full border flex items-center justify-center ${paymentMethod === "credit_card"
+                    ? "border-purple-400 bg-purple-400 text-black text-[10px]"
+                    : "border-border"
+                    }`}
                 >
                   {paymentMethod === "credit_card" && <FontAwesomeIcon icon={faCheck} />}
                 </div>
@@ -871,13 +1039,12 @@ export default function CheckoutPage() {
                           }
                         }
                       }}
-                      className={`p-4 rounded-2xl border transition-all ${
-                        !v.isApplicable
-                          ? "border-white/[0.06] bg-black/30 opacity-50 cursor-not-allowed"
-                          : isChosen
+                      className={`p-4 rounded-2xl border transition-all ${!v.isApplicable
+                        ? "border-white/[0.06] bg-black/30 opacity-50 cursor-not-allowed"
+                        : isChosen
                           ? "border-emerald-500 bg-[#006039]/20 shadow-md cursor-pointer"
                           : "border-white/[0.1] bg-black/50 hover:border-[#d4af37]/60 cursor-pointer"
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
@@ -891,11 +1058,10 @@ export default function CheckoutPage() {
 
                         {v.isApplicable && (
                           <div
-                            className={`w-5 h-5 rounded-full border flex items-center justify-center text-[10px] ${
-                              isChosen
-                                ? "border-emerald-400 bg-emerald-400 text-black"
-                                : "border-stone-500"
-                            }`}
+                            className={`w-5 h-5 rounded-full border flex items-center justify-center text-[10px] ${isChosen
+                              ? "border-emerald-400 bg-emerald-400 text-black"
+                              : "border-stone-500"
+                              }`}
                           >
                             {isChosen && <FontAwesomeIcon icon={faCheck} />}
                           </div>

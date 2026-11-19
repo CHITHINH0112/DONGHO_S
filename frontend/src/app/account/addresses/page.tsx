@@ -4,6 +4,7 @@ import React, { useState, useMemo } from "react";
 import AccountNav from "@/components/AccountNav";
 import { useAuth, UserAddress } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import apiClient from "@/lib/axios";
 import { watchAudio } from "@/utils/audio";
 import {
   isValidVietnamPhone,
@@ -53,76 +54,80 @@ export default function AccountAddressesPage() {
 
   // 1. Tải danh sách Tỉnh/TP từ GHN API
   React.useEffect(() => {
-    const fetchProvinces = async () => {
-      try {
-        const { apiClient } = await import("@/lib/axios");
-        const res = await apiClient.get("/shipments/ghn/provinces");
-        if (res.data?.success && Array.isArray(res.data?.data) && res.data.data.length > 0) {
+    let isMounted = true;
+    apiClient
+      .get("/shipments/ghn/provinces")
+      .then((res) => {
+        if (isMounted && res.data?.success && Array.isArray(res.data?.data) && res.data.data.length > 0) {
           setGhnProvinces(res.data.data.map((p: any) => ({ id: p.ProvinceID, name: p.ProvinceName })));
         }
-      } catch (err) {
+      })
+      .catch((err) => {
         console.warn("GHN Province API fallback to local:", err);
-      }
+      });
+    return () => {
+      isMounted = false;
     };
-    fetchProvinces();
   }, []);
 
   // 2. Tải danh sách Quận/Huyện từ GHN API khi thay đổi Tỉnh/TP
   React.useEffect(() => {
-    const fetchDistricts = async () => {
-      const matchedP = ghnProvinces.find(
-        (p) => p.name.toLowerCase() === selectedProvince.toLowerCase()
-      );
-      if (matchedP) {
-        try {
-          const { apiClient } = await import("@/lib/axios");
-          const res = await apiClient.get(`/shipments/ghn/districts?province_id=${matchedP.id}`);
-          if (res.data?.success && Array.isArray(res.data?.data) && res.data.data.length > 0) {
+    let isMounted = true;
+    const matchedP = ghnProvinces.find(
+      (p) => p.name.toLowerCase() === selectedProvince.toLowerCase()
+    );
+    if (matchedP) {
+      apiClient
+        .get(`/shipments/ghn/districts?province_id=${matchedP.id}`)
+        .then((res) => {
+          if (isMounted && res.data?.success && Array.isArray(res.data?.data) && res.data.data.length > 0) {
             const dMapped = res.data.data.map((d: any) => ({ id: d.DistrictID, name: d.DistrictName }));
             setGhnDistricts(dMapped);
             if (dMapped.length > 0 && !dMapped.some((d: any) => d.name === selectedDistrict)) {
               setSelectedDistrict(dMapped[0].name);
             }
-            return;
           }
-        } catch (err) {
+        })
+        .catch((err) => {
           console.warn("GHN District API fallback:", err);
-        }
-      }
+          if (isMounted) setGhnDistricts([]);
+        });
+    } else {
       setGhnDistricts([]);
-    };
-    if (ghnProvinces.length > 0) {
-      fetchDistricts();
     }
+    return () => {
+      isMounted = false;
+    };
   }, [selectedProvince, ghnProvinces]);
 
   // 3. Tải danh sách Phường/Xã từ GHN API khi thay đổi Quận/Huyện
   React.useEffect(() => {
-    const fetchWards = async () => {
-      const matchedD = ghnDistricts.find(
-        (d) => d.name.toLowerCase() === selectedDistrict.toLowerCase()
-      );
-      if (matchedD) {
-        try {
-          const { apiClient } = await import("@/lib/axios");
-          const res = await apiClient.get(`/shipments/ghn/wards?district_id=${matchedD.id}`);
-          if (res.data?.success && Array.isArray(res.data?.data) && res.data.data.length > 0) {
+    let isMounted = true;
+    const matchedD = ghnDistricts.find(
+      (d) => d.name.toLowerCase() === selectedDistrict.toLowerCase()
+    );
+    if (matchedD) {
+      apiClient
+        .get(`/shipments/ghn/wards?district_id=${matchedD.id}`)
+        .then((res) => {
+          if (isMounted && res.data?.success && Array.isArray(res.data?.data) && res.data.data.length > 0) {
             const wMapped = res.data.data.map((w: any) => ({ code: String(w.WardCode), name: w.WardName }));
             setGhnWards(wMapped);
             if (wMapped.length > 0 && !wMapped.some((w: any) => w.name === selectedWard)) {
               setSelectedWard(wMapped[0].name);
             }
-            return;
           }
-        } catch (err) {
+        })
+        .catch((err) => {
           console.warn("GHN Ward API fallback:", err);
-        }
-      }
+          if (isMounted) setGhnWards([]);
+        });
+    } else {
       setGhnWards([]);
-    };
-    if (ghnDistricts.length > 0) {
-      fetchWards();
     }
+    return () => {
+      isMounted = false;
+    };
   }, [selectedDistrict, ghnDistricts]);
 
   const provinces = useMemo(() => {
@@ -483,9 +488,14 @@ export default function AccountAddressesPage() {
 
               {/* Dữ liệu Hành Chính Việt Nam: Tỉnh/Thành -> Quận/Huyện -> Phường/Xã */}
               <div className="space-y-3 pt-1 border-t border-white/[0.08]">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#d4af37] block font-semibold">
-                  Địa Danh Hành Chính Bàn Giao (Chuẩn GHTK)
-                </span>
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#d4af37] block font-semibold">
+                    Địa Danh Hành Chính Bàn Giao (Chuẩn GHN Express)
+                  </span>
+                  {ghnProvinces.length > 0 && (
+                    <span className="text-[9px] text-emerald-400 font-sans tracking-normal">GHN Active</span>
+                  )}
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {/* Tỉnh / Thành Phố */}
@@ -496,10 +506,10 @@ export default function AccountAddressesPage() {
                     <select
                       value={selectedProvince}
                       onChange={(e) => handleProvinceChange(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37] [&>option]:bg-[#09130e] [&>option]:text-white"
                     >
                       {provinces.map((p) => (
-                        <option key={p} value={p}>
+                        <option key={p} value={p} className="bg-[#09130e] text-white">
                           {p}
                         </option>
                       ))}
@@ -514,10 +524,10 @@ export default function AccountAddressesPage() {
                     <select
                       value={effectiveDistrict}
                       onChange={(e) => handleDistrictChange(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37] [&>option]:bg-[#09130e] [&>option]:text-white"
                     >
                       {districts.map((d) => (
-                        <option key={d} value={d}>
+                        <option key={d} value={d} className="bg-[#09130e] text-white">
                           {d}
                         </option>
                       ))}
@@ -532,10 +542,10 @@ export default function AccountAddressesPage() {
                     <select
                       value={effectiveWard}
                       onChange={(e) => setSelectedWard(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37] [&>option]:bg-[#09130e] [&>option]:text-white"
                     >
                       {wards.map((w) => (
-                        <option key={w} value={w}>
+                        <option key={w} value={w} className="bg-[#09130e] text-white">
                           {w}
                         </option>
                       ))}
@@ -568,11 +578,11 @@ export default function AccountAddressesPage() {
                   <select
                     value={formData.tag}
                     onChange={(e) => setFormData({ ...formData, tag: e.target.value })}
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37] [&>option]:bg-[#09130e] [&>option]:text-white"
                   >
-                    <option value="Dinh thự">Dinh thự</option>
-                    <option value="Tư gia">Tư gia</option>
-                    <option value="Văn phòng VIP">Văn phòng VIP</option>
+                    <option value="Dinh thự" className="bg-[#09130e] text-white">Dinh thự</option>
+                    <option value="Tư gia" className="bg-[#09130e] text-white">Tư gia</option>
+                    <option value="Văn phòng VIP" className="bg-[#09130e] text-white">Văn phòng VIP</option>
                   </select>
                 </div>
 
