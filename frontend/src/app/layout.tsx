@@ -11,6 +11,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import ProductDetailModal from "@/components/ProductDetailModal";
 import CartDrawer from "@/components/CartDrawer";
+import VoucherDrawer from "@/components/VoucherDrawer";
 import WatchCompareModal from "@/components/WatchCompareModal";
 import VipBookingModal from "@/components/VipBookingModal";
 import AuthModal from "@/components/AuthModal";
@@ -68,6 +69,7 @@ export default function RootLayout({
               {/* Global Overlays & Modals */}
               <ProductDetailModal />
               <CartDrawer />
+              <VoucherDrawer />
               <WatchCompareModal />
               <VipBookingModal />
               <AuthModal />

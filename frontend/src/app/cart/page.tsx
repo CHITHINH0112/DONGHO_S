@@ -18,6 +18,7 @@ import {
   faCrown,
   faRotateLeft,
   faLock,
+  faTicket,
 } from "@fortawesome/free-solid-svg-icons";
 
 export default function CartPage() {
@@ -31,6 +32,12 @@ export default function CartPage() {
     subtotalVND,
     subtotalUSD,
     showToast,
+    appliedVoucher,
+    voucherDiscountVND,
+    finalSubtotalVND,
+    finalSubtotalUSD,
+    setIsVoucherDrawerOpen,
+    removeVoucher,
   } = useCart();
 
   const [isClearing, setIsClearing] = useState(false);
@@ -294,6 +301,60 @@ export default function CartPage() {
                   </span>
                 </div>
 
+                {/* Giỏ Voucher & Ưu Đãi */}
+                <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37]">
+                      <FontAwesomeIcon icon={faTicket} className="w-4 h-4" />
+                    </div>
+                    <div>
+                      {appliedVoucher ? (
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-xs font-bold text-[#d4af37]">
+                              {appliedVoucher.code}
+                            </span>
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">
+                              -{formatPrice(0, voucherDiscountVND)}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-stone-400 font-mono">
+                            Đã áp dụng mã ưu đãi
+                          </span>
+                        </div>
+                      ) : (
+                        <div>
+                          <div className="font-mono text-xs text-stone-200">Giỏ Voucher & Ưu Đãi</div>
+                          <span className="text-[11px] text-stone-400 font-mono">
+                            Chọn hoặc nhập mã giảm giá
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {appliedVoucher && (
+                      <button
+                        onClick={removeVoucher}
+                        className="p-1.5 text-stone-400 hover:text-rose-400 text-xs font-mono transition-colors cursor-pointer"
+                        title="Gỡ mã"
+                      >
+                        <FontAwesomeIcon icon={faTrashCan} className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        watchAudio.click();
+                        setIsVoucherDrawerOpen(true);
+                      }}
+                      className="px-3.5 py-1.5 rounded-xl bg-[#d4af37]/20 hover:bg-[#d4af37] text-[#d4af37] hover:text-black font-mono text-xs font-semibold transition-all border border-[#d4af37]/30 cursor-pointer"
+                    >
+                      {appliedVoucher ? "Đổi Mã" : "Chọn Mã"}
+                    </button>
+                  </div>
+                </div>
+
                 {/* Calculation Breakdown */}
                 <div className="space-y-2.5 pt-2 text-xs font-mono border-t border-white/[0.06]">
                   <div className="flex justify-between text-stone-400">
@@ -311,10 +372,17 @@ export default function CartPage() {
                     <span className="text-emerald-400 font-semibold">100% GIÁ TRỊ</span>
                   </div>
 
+                  {voucherDiscountVND > 0 && (
+                    <div className="flex justify-between text-emerald-400">
+                      <span>Ưu đãi voucher ({appliedVoucher?.code}):</span>
+                      <span className="font-semibold">-{formatPrice(0, voucherDiscountVND)}</span>
+                    </div>
+                  )}
+
                   <div className="flex justify-between items-baseline pt-3 border-t border-white/[0.08] text-base font-serif">
                     <span className="text-stone-100">Tổng Thanh Toán:</span>
                     <span className="text-xl font-mono font-bold text-[#d4af37]">
-                      {formatPrice(subtotalUSD, subtotalVND)}
+                      {formatPrice(finalSubtotalUSD, finalSubtotalVND)}
                     </span>
                   </div>
                 </div>

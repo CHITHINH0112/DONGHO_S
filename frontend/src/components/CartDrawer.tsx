@@ -18,6 +18,7 @@ import {
   faCircleCheck,
   faArrowRight,
   faGem,
+  faTicket,
 } from "@fortawesome/free-solid-svg-icons";
 
 export default function CartDrawer() {
@@ -32,6 +33,12 @@ export default function CartDrawer() {
     promoCode,
     discountRate,
     applyPromoCode,
+    appliedVoucher,
+    voucherDiscountVND,
+    finalSubtotalVND,
+    finalSubtotalUSD,
+    setIsVoucherDrawerOpen,
+    removeVoucher,
     subtotalVND,
     subtotalUSD,
   } = useCart();
@@ -54,9 +61,6 @@ export default function CartDrawer() {
     if (!inputCode) return;
     applyPromoCode(inputCode);
   };
-
-  const finalSubtotalVND = subtotalVND * (1 - discountRate);
-  const finalSubtotalUSD = subtotalUSD * (1 - discountRate);
 
   const handleCheckoutSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,7 +116,7 @@ export default function CartDrawer() {
                 </p>
                 <button
                   onClick={handleClose}
-                  className="mt-6 px-6 py-2.5 rounded-full bg-[#d4af37] hover:bg-[#b8952b] text-black font-semibold text-xs shadow-md uppercase tracking-wider"
+                  className="mt-6 px-6 py-2.5 rounded-full bg-[#d4af37] hover:bg-[#b8952b] text-black font-semibold text-xs shadow-md uppercase tracking-wider cursor-pointer"
                 >
                   Khám Phá Bộ Sưu Tập
                 </button>
@@ -126,82 +130,82 @@ export default function CartDrawer() {
                 const itemPriceVND = selectedVariant ? selectedVariant.priceVND : watch.priceVND;
 
                 return (
-                <div
-                  key={entryId}
-                  className="flex gap-4 p-4 rounded-2xl bg-white/[0.02] border border-white/[0.06] relative group"
-                >
-                  {/* Thumbnail */}
-                  <div className="relative w-20 h-20 bg-black/40 border border-white/[0.04] rounded-xl overflow-hidden shrink-0">
-                    <Image
-                      src={itemImage}
-                      alt={watch.name}
-                      fill
-                      unoptimized
-                      onError={(e) => {
-                        const target = e.currentTarget as HTMLImageElement;
-                        if (!target.src.includes('submariner-emerald.jpg')) {
-                          target.src = '/images/submariner-emerald.jpg';
-                        }
-                      }}
-                      className="object-contain p-1"
-                    />
-                  </div>
-
-                  {/* Info */}
-                  <div className="flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-mono uppercase text-[#d4af37]">
-                          {watch.brand}
-                        </span>
-                        <button
-                          onClick={() => removeFromCart(entryId)}
-                          className="text-white/40 hover:text-rose-400 transition-colors"
-                          title="Xóa khỏi giỏ"
-                        >
-                          <FontAwesomeIcon icon={faTrashCan} className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <h4 className="font-serif text-sm font-normal text-white line-clamp-1 mt-0.5">
-                        {watch.name}
-                      </h4>
-                      <div className="text-xs font-mono font-semibold text-[#d4af37] mt-1">
-                        {selectedVariant && (
-                          <div className="flex items-center gap-1.5 text-[10px] font-mono text-[#d4af37] mb-1">
-                            <span>{selectedVariant.mauMatSo}</span>
-                            <span>•</span>
-                            <span className="truncate max-w-[120px]">{selectedVariant.sku}</span>
-                          </div>
-                        )}
-                        {formatPrice(itemPriceUSD, itemPriceVND)}
-                      </div>
+                  <div
+                    key={entryId}
+                    className="flex gap-4 p-4 rounded-2xl bg-white/[0.02] border border-white/[0.06] relative group"
+                  >
+                    {/* Thumbnail */}
+                    <div className="relative w-20 h-20 bg-black/40 border border-white/[0.04] rounded-xl overflow-hidden shrink-0">
+                      <Image
+                        src={itemImage}
+                        alt={watch.name}
+                        fill
+                        unoptimized
+                        onError={(e) => {
+                          const target = e.currentTarget as HTMLImageElement;
+                          if (!target.src.includes('submariner-emerald.jpg')) {
+                            target.src = '/images/submariner-emerald.jpg';
+                          }
+                        }}
+                        className="object-contain p-1"
+                      />
                     </div>
 
-                    {/* Quantity controls */}
-                    <div className="flex items-center justify-between pt-2">
-                      <div className="flex items-center border border-white/[0.1] rounded-lg bg-black/40 p-0.5">
-                        <button
-                          onClick={() => updateQuantity(entryId, -1)}
-                          className="w-6 h-6 flex items-center justify-center hover:bg-white/[0.1] rounded text-white/70"
-                        >
-                          <FontAwesomeIcon icon={faMinus} className="w-2.5 h-2.5" />
-                        </button>
-                        <span className="w-8 text-center font-mono text-xs font-bold text-white">
-                          {quantity}
-                        </span>
-                        <button
-                          onClick={() => updateQuantity(entryId, 1)}
-                          className="w-6 h-6 flex items-center justify-center hover:bg-white/[0.1] rounded text-white/70"
-                        >
-                          <FontAwesomeIcon icon={faPlus} className="w-2.5 h-2.5" />
-                        </button>
+                    {/* Info */}
+                    <div className="flex-1 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-mono uppercase text-[#d4af37]">
+                            {watch.brand}
+                          </span>
+                          <button
+                            onClick={() => removeFromCart(entryId)}
+                            className="text-white/40 hover:text-rose-400 transition-colors cursor-pointer"
+                            title="Xóa khỏi giỏ"
+                          >
+                            <FontAwesomeIcon icon={faTrashCan} className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <h4 className="font-serif text-sm font-normal text-white line-clamp-1 mt-0.5">
+                          {watch.name}
+                        </h4>
+                        <div className="text-xs font-mono font-semibold text-[#d4af37] mt-1">
+                          {selectedVariant && (
+                            <div className="flex items-center gap-1.5 text-[10px] font-mono text-[#d4af37] mb-1">
+                              <span>{selectedVariant.mauMatSo}</span>
+                              <span>•</span>
+                              <span className="truncate max-w-[120px]">{selectedVariant.sku}</span>
+                            </div>
+                          )}
+                          {formatPrice(itemPriceUSD, itemPriceVND)}
+                        </div>
                       </div>
-                      <span className="text-xs font-mono text-white/50">
-                        {selectedVariant?.sku || watch.specs.diameter}
-                      </span>
+
+                      {/* Quantity controls */}
+                      <div className="flex items-center justify-between pt-2">
+                        <div className="flex items-center border border-white/[0.1] rounded-lg bg-black/40 p-0.5">
+                          <button
+                            onClick={() => updateQuantity(entryId, -1)}
+                            className="w-6 h-6 flex items-center justify-center hover:bg-white/[0.1] rounded text-white/70 cursor-pointer"
+                          >
+                            <FontAwesomeIcon icon={faMinus} className="w-2.5 h-2.5" />
+                          </button>
+                          <span className="w-8 text-center font-mono text-xs font-bold text-white">
+                            {quantity}
+                          </span>
+                          <button
+                            onClick={() => updateQuantity(entryId, 1)}
+                            className="w-6 h-6 flex items-center justify-center hover:bg-white/[0.1] rounded text-white/70 cursor-pointer"
+                          >
+                            <FontAwesomeIcon icon={faPlus} className="w-2.5 h-2.5" />
+                          </button>
+                        </div>
+                        <span className="text-xs font-mono text-white/50">
+                          {selectedVariant?.sku || watch.specs.diameter}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
                 );
               })
             )}
@@ -210,7 +214,59 @@ export default function CartDrawer() {
           {/* Footer & Checkout Panel */}
           {cart.length > 0 && (
             <div className="p-6 border-t border-white/[0.06] bg-black/30 space-y-4">
+              {/* Giỏ Voucher Selector */}
+              <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37]">
+                    <FontAwesomeIcon icon={faTicket} className="w-3.5 h-3.5" />
+                  </div>
+                  <div>
+                    {appliedVoucher ? (
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-xs font-bold text-[#d4af37]">
+                            {appliedVoucher.code}
+                          </span>
+                          <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400">
+                            -{formatPrice(0, voucherDiscountVND)}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-white/50 font-mono">
+                          Đã áp dụng mã ưu đãi
+                        </span>
+                      </div>
+                    ) : (
+                      <div>
+                        <div className="font-mono text-xs text-white">Giỏ Voucher & Ưu Đãi</div>
+                        <span className="text-[10px] text-white/50 font-mono">
+                          Chọn hoặc nhập mã giảm giá
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
 
+                <div className="flex items-center gap-1.5">
+                  {appliedVoucher && (
+                    <button
+                      onClick={removeVoucher}
+                      className="p-1.5 text-white/40 hover:text-rose-400 text-xs font-mono transition-colors cursor-pointer"
+                      title="Gỡ mã"
+                    >
+                      <FontAwesomeIcon icon={faTrashCan} className="w-3 h-3" />
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      watchAudio.click();
+                      setIsVoucherDrawerOpen(true);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-[#d4af37]/20 hover:bg-[#d4af37] text-[#d4af37] hover:text-black font-mono text-[11px] font-semibold transition-all border border-[#d4af37]/30 cursor-pointer"
+                  >
+                    {appliedVoucher ? "Đổi Mã" : "Chọn Mã"}
+                  </button>
+                </div>
+              </div>
 
               {/* Price summary */}
               <div className="space-y-1.5 text-xs font-mono">
@@ -222,6 +278,12 @@ export default function CartDrawer() {
                   <span>Vận chuyển</span>
                   <span className="text-emerald-400 font-semibold">MIỄN PHÍ</span>
                 </div>
+                {voucherDiscountVND > 0 && (
+                  <div className="flex justify-between text-emerald-400">
+                    <span>Ưu đãi voucher ({appliedVoucher?.code || promoCode})</span>
+                    <span className="font-semibold">-{formatPrice(0, voucherDiscountVND)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-base font-serif font-normal text-white pt-2 border-t border-white/[0.06]">
                   <span>Tổng thanh toán</span>
                   <span className="text-[#d4af37] font-semibold">

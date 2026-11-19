@@ -28,6 +28,7 @@ import {
   faCertificate,
   faBuildingColumns,
   faChevronDown,
+  faTicket,
 } from "@fortawesome/free-solid-svg-icons";
 
 export default function Header() {
@@ -39,6 +40,8 @@ export default function Header() {
     compareList,
     setIsCompareOpen,
     setIsVipModalOpen,
+    setIsVoucherDrawerOpen,
+    availableVouchersCount,
   } = useCart();
   const { user, isAuthenticated, logout, openAuthModal } = useAuth();
 
@@ -174,6 +177,25 @@ export default function Header() {
 
             
 
+            {/* Giỏ Voucher Button */}
+            <button
+              onClick={() => {
+                watchAudio.click();
+                setIsVoucherDrawerOpen(true);
+              }}
+              title="Giỏ Voucher & Ưu Đãi Đặc Quyền"
+              aria-label="Giỏ Voucher & Ưu Đãi Đặc Quyền"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-black/[0.04] dark:bg-white/[0.06] hover:bg-[#d4af37]/20 border border-[#d4af37]/25 text-foreground font-mono text-xs transition-all hover:scale-102 active:scale-95 cursor-pointer"
+            >
+              <FontAwesomeIcon icon={faTicket} className="w-3.5 h-3.5 text-[#d4af37]" />
+              <span className="hidden xl:inline font-medium">Giỏ Voucher</span>
+              {availableVouchersCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-[#d4af37] text-black text-[10px] font-bold">
+                  {availableVouchersCount}
+                </span>
+              )}
+            </button>
+
             {/* Shopping Cart Button */}
             <Link
               href="/cart"
@@ -263,6 +285,15 @@ export default function Header() {
                       >
                         <FontAwesomeIcon icon={faLocationDot} className="w-3.5 h-3.5 text-[#d4af37]" />
                         <span>Sổ Địa Chỉ Bảo Mật</span>
+                      </Link>
+
+                      <Link
+                        href="/account/vouchers"
+                        onClick={() => setUserDropdownOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-white/80 hover:text-white hover:bg-white/[0.06] transition-colors"
+                      >
+                        <FontAwesomeIcon icon={faTicket} className="w-3.5 h-3.5 text-[#d4af37]" />
+                        <span>Ví Voucher & Săn Mã</span>
                       </Link>
 
                       

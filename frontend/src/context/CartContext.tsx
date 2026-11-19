@@ -17,6 +17,17 @@ export interface CartEntry {
   selectedVariant?: WatchVariant;
 }
 
+export interface AppliedVoucher {
+  voucherId: number;
+  userVoucherId?: number;
+  code: string;
+  discountType: "percent" | "fixed";
+  discountValue: number;
+  maxDiscountAmount: number | null;
+  minOrderValue: number;
+  discountAmount: number;
+}
+
 interface CartContextType {
   cart: CartEntry[];
   wishlist: string[];
@@ -46,6 +57,16 @@ interface CartContextType {
   promoCode: string;
   discountRate: number;
   applyPromoCode: (code: string) => boolean;
+  appliedVoucher: AppliedVoucher | null;
+  voucherDiscountVND: number;
+  finalSubtotalVND: number;
+  finalSubtotalUSD: number;
+  isVoucherDrawerOpen: boolean;
+  setIsVoucherDrawerOpen: (open: boolean) => void;
+  applyVoucher: (voucher: any) => boolean;
+  removeVoucher: () => void;
+  availableVouchersCount: number;
+  refreshVouchersCount: () => Promise<void>;
   toastMessage: string | null;
   showToast: (msg: string) => void;
   totalItems: number;
@@ -67,10 +88,34 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [isVipModalOpen, setIsVipModalOpen] = useState(false);
   const [promoCode, setPromoCode] = useState("");
   const [discountRate, setDiscountRate] = useState(0);
+  const [appliedVoucher, setAppliedVoucher] = useState<AppliedVoucher | null>(null);
+  const [isVoucherDrawerOpen, setIsVoucherDrawerOpen] = useState(false);
+  const [availableVouchersCount, setAvailableVouchersCount] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Tham chiếu để tránh loop đồng bộ khi user đăng nhập
   const hasSyncedRef = useRef(false);
+
+  // Đồng bộ số lượng voucher khả dụng cho huy hiệu hiển thị
+  const refreshVouchersCount = useCallback(async () => {
+    try {
+      if (isAuthenticated) {
+        const res = await apiClient.get("/vouchers/my-wallet?channel=online").catch(() => ({ data: { data: [] } }));
+        const list = res.data?.data || [];
+        setAvailableVouchersCount(list.length);
+      } else {
+        const res = await apiClient.get("/vouchers/public").catch(() => ({ data: { data: [] } }));
+        const list = res.data?.data || [];
+        setAvailableVouchersCount(list.length);
+      }
+    } catch {
+      // ignore
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    refreshVouchersCount();
+  }, [refreshVouchersCount]);
 
   // Helper chuyển đổi từ DB CartItem sang Frontend CartEntry
   const mapBackendItemToCartEntry = useCallback((item: any): CartEntry => {
@@ -454,16 +499,68 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setIsCompareOpen(false);
   };
 
+  const applyVoucher = (v: any): boolean => {
+    watchAudio.chime();
+    const minOrder = Number(v.minOrderValue || 0);
+    if (subtotalVND < minOrder) {
+      showToast(`Đơn hàng cần đạt tối thiểu ${minOrder.toLocaleString("vi-VN")}₫ để áp dụng mã này.`);
+      return false;
+    }
+    let disc = 0;
+    if (v.discountType === "percent") {
+      disc = (subtotalVND * Number(v.discountValue)) / 100;
+      if (v.maxDiscountAmount && Number(v.maxDiscountAmount) > 0) {
+        disc = Math.min(disc, Number(v.maxDiscountAmount));
+      }
+    } else {
+      disc = Math.min(subtotalVND, Number(v.discountValue));
+    }
+    const applied: AppliedVoucher = {
+      voucherId: v.voucherId || v.id,
+      userVoucherId: v.userVoucherId,
+      code: v.code,
+      discountType: v.discountType,
+      discountValue: Number(v.discountValue),
+      maxDiscountAmount: v.maxDiscountAmount ? Number(v.maxDiscountAmount) : null,
+      minOrderValue: minOrder,
+      discountAmount: Math.round(disc),
+    };
+    setAppliedVoucher(applied);
+    setPromoCode(v.code);
+    if (v.discountType === "percent" && (!v.maxDiscountAmount || Number(v.maxDiscountAmount) === 0)) {
+      setDiscountRate(Number(v.discountValue) / 100);
+    }
+    showToast(`Đã áp dụng mã ưu đãi "${v.code}"!`);
+    return true;
+  };
+
+  const removeVoucher = () => {
+    watchAudio.click();
+    setAppliedVoucher(null);
+    setPromoCode("");
+    setDiscountRate(0);
+    showToast("Đã gỡ mã ưu đãi.");
+  };
+
   const applyPromoCode = (code: string): boolean => {
     watchAudio.ratchet();
     const cleaned = code.trim().toUpperCase();
     if (cleaned === "EMERALD10" || cleaned === "VIP2026") {
       setPromoCode(cleaned);
       setDiscountRate(0.1); // 10% discount
+      setAppliedVoucher({
+        voucherId: 999999,
+        code: cleaned,
+        discountType: "percent",
+        discountValue: 10,
+        maxDiscountAmount: null,
+        minOrderValue: 0,
+        discountAmount: Math.round(subtotalVND * 0.1),
+      });
       showToast("Áp dụng mã đặc quyền VIP thành công! Giảm 10%.");
       return true;
     }
-    showToast("Mã đặc quyền không hợp lệ hoặc đã hết hạn.");
+    showToast("Vui lòng mở Giỏ Voucher để chọn hoặc kiểm tra mã hợp lệ.");
     return false;
   };
 
@@ -482,6 +579,35 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         item.quantity,
     0
   );
+
+  // Tính tiền giảm giá
+  let voucherDiscountVND = 0;
+  if (appliedVoucher) {
+    if (appliedVoucher.discountType === "percent") {
+      let disc = (subtotalVND * appliedVoucher.discountValue) / 100;
+      if (appliedVoucher.maxDiscountAmount && appliedVoucher.maxDiscountAmount > 0) {
+        disc = Math.min(disc, appliedVoucher.maxDiscountAmount);
+      }
+      voucherDiscountVND = Math.round(disc);
+    } else {
+      voucherDiscountVND = Math.round(Math.min(subtotalVND, appliedVoucher.discountValue));
+    }
+  } else if (discountRate > 0) {
+    voucherDiscountVND = Math.round(subtotalVND * discountRate);
+  }
+
+  const finalSubtotalVND = Math.max(0, subtotalVND - voucherDiscountVND);
+  const finalSubtotalUSD = Math.round(finalSubtotalVND / 25000);
+
+  // Tự động kiểm tra điều kiện áp dụng nếu giá trị giỏ hàng thay đổi
+  useEffect(() => {
+    if (appliedVoucher && subtotalVND > 0 && subtotalVND < appliedVoucher.minOrderValue) {
+      showToast(`Mã "${appliedVoucher.code}" không còn thỏa mãn điều kiện đơn hàng tối thiểu ${appliedVoucher.minOrderValue.toLocaleString("vi-VN")}₫.`);
+      setAppliedVoucher(null);
+      setPromoCode("");
+      setDiscountRate(0);
+    }
+  }, [subtotalVND, appliedVoucher, showToast]);
 
   return (
     <CartContext.Provider
@@ -514,6 +640,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         promoCode,
         discountRate,
         applyPromoCode,
+        appliedVoucher,
+        voucherDiscountVND,
+        finalSubtotalVND,
+        finalSubtotalUSD,
+        isVoucherDrawerOpen,
+        setIsVoucherDrawerOpen,
+        applyVoucher,
+        removeVoucher,
+        availableVouchersCount,
+        refreshVouchersCount,
         toastMessage,
         showToast,
         totalItems,

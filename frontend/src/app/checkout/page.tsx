@@ -58,6 +58,10 @@ export default function CheckoutPage() {
     subtotalUSD,
     clearCart,
     showToast,
+    appliedVoucher,
+    applyVoucher,
+    removeVoucher,
+    setIsVoucherDrawerOpen,
   } = useCart();
   const { user, addresses, createOrder } = useAuth();
 
@@ -81,6 +85,28 @@ export default function CheckoutPage() {
   const [selectedVoucher, setSelectedVoucher] = useState<WalletVoucher | null>(null);
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
   const [voucherLoading, setVoucherLoading] = useState(false);
+
+  // Sync with applied voucher from Cart / Voucher Drawer
+  useEffect(() => {
+    if (appliedVoucher && !selectedVoucher) {
+      setSelectedVoucher({
+        userVoucherId: appliedVoucher.userVoucherId || 0,
+        voucherId: appliedVoucher.voucherId,
+        code: appliedVoucher.code,
+        discountType: appliedVoucher.discountType,
+        discountValue: appliedVoucher.discountValue,
+        minOrderValue: appliedVoucher.minOrderValue,
+        maxDiscountAmount: appliedVoucher.maxDiscountAmount,
+        startDate: "",
+        endDate: "",
+        applicableChannel: "online",
+        requiredTierName: "",
+        isApplicable: true,
+        inapplicableReason: "",
+        estimatedDiscount: appliedVoucher.discountAmount,
+      });
+    }
+  }, [appliedVoucher, selectedVoucher]);
 
   // Fetch Wallet Vouchers for Checkout
   useEffect(() => {
@@ -704,8 +730,11 @@ export default function CheckoutPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setSelectedVoucher(null)}
-                        className="text-stone-400 hover:text-red-400 text-xs p-1"
+                        onClick={() => {
+                          setSelectedVoucher(null);
+                          removeVoucher();
+                        }}
+                        className="text-stone-400 hover:text-red-400 text-xs p-1 cursor-pointer"
                         title="Gỡ mã"
                       >
                         <FontAwesomeIcon icon={faXmark} />
@@ -833,7 +862,13 @@ export default function CheckoutPage() {
                       onClick={() => {
                         if (v.isApplicable) {
                           watchAudio.tick();
-                          setSelectedVoucher(isChosen ? null : v);
+                          if (isChosen) {
+                            setSelectedVoucher(null);
+                            removeVoucher();
+                          } else {
+                            setSelectedVoucher(v);
+                            applyVoucher(v);
+                          }
                         }
                       }}
                       className={`p-4 rounded-2xl border transition-all ${
