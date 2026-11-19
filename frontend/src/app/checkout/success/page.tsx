@@ -39,6 +39,11 @@ function CheckoutSuccessContent() {
   const [isPaid, setIsPaid] = useState<boolean>(currentOrder?.paymentStatus === "paid");
   const [paidReceipt, setPaidReceipt] = useState<any>(null);
   const [isSimulating, setIsSimulating] = useState(false);
+  const [underpaidInfo, setUnderpaidInfo] = useState<{
+    paidAmount: number;
+    expectedAmount: number;
+    remainingAmount: number;
+  } | null>(null);
 
   // Đồng bộ trạng thái nếu order có cập nhật từ context
   useEffect(() => {
@@ -57,6 +62,7 @@ function CheckoutSuccessContent() {
         const res = await apiClient.get(`/payment/sepay-status/${encodeURIComponent(currentOrder.id)}`);
         if (isMounted && res.data?.data?.isPaid) {
           setIsPaid(true);
+          setUnderpaidInfo(null);
           setPaidReceipt(res.data.data.receipt);
           if (markOrderAsPaid) {
             markOrderAsPaid(currentOrder.id);
@@ -64,6 +70,15 @@ function CheckoutSuccessContent() {
           watchAudio.chime();
           showToast("Ting ting! SePay xác nhận đã nhận chuyển khoản thành công.");
           clearInterval(pollInterval);
+        } else if (isMounted && res.data?.data?.isUnderpaid) {
+          const rec = res.data.data.receipt;
+          if (rec) {
+            setUnderpaidInfo({
+              paidAmount: rec.paidAmount,
+              expectedAmount: rec.expectedAmount,
+              remainingAmount: rec.remainingAmount,
+            });
+          }
         }
       } catch (err) {
         // Im lặng để tiếp tục poll ngầm
@@ -77,10 +92,11 @@ function CheckoutSuccessContent() {
   }, [currentOrder?.id, isPaid, markOrderAsPaid, showToast]);
 
   // Dev Webhook Simulator (Bắn webhook SePay giả lập để test ngay lập tức)
-  const handleSimulateSepayWebhook = async () => {
+  const handleSimulateSepayWebhook = async (simulateUnderpaid = false) => {
     if (!currentOrder) return;
     setIsSimulating(true);
     try {
+      const transferAmount = simulateUnderpaid ? 1000 : currentOrder.totalVND;
       const mockPayload = {
         isSimulated: true,
         gateway: BOUTIQUE_BANK_CONFIG.bankName || "Vietcombank",
@@ -89,13 +105,14 @@ function CheckoutSuccessContent() {
         content: currentOrder.id,
         description: `Thanh toan don hang ${currentOrder.id}`,
         transferType: "in",
-        transferAmount: currentOrder.totalVND,
+        transferAmount: transferAmount,
         referenceCode: `SEPAY_MBVCB.${Date.now()}`,
       };
 
       const res = await apiClient.post("/payment/sepay-webhook", mockPayload);
-      if (res.data?.success) {
+      if (res.data?.success && !simulateUnderpaid) {
         setIsPaid(true);
+        setUnderpaidInfo(null);
         setPaidReceipt({
           gateway: mockPayload.gateway,
           referenceCode: mockPayload.referenceCode,
@@ -107,7 +124,14 @@ function CheckoutSuccessContent() {
           markOrderAsPaid(currentOrder.id);
         }
         watchAudio.chime();
-        showToast("⚡ [DEV TEST] SePay Webhook kích hoạt thành công!");
+        showToast("⚡ [DEV TEST] SePay Webhook: Xác nhận thanh toán ĐỦ thành công!");
+      } else if (simulateUnderpaid || res.data?.data?.isUnderpaid) {
+        setUnderpaidInfo({
+          paidAmount: transferAmount,
+          expectedAmount: currentOrder.totalVND,
+          remainingAmount: currentOrder.totalVND - transferAmount,
+        });
+        showToast("⚠️ [DEV TEST] SePay: Đã ghi nhận chuyển thiếu 1.000₫ (Hệ thống không duyệt đơn)!");
       }
     } catch (err: any) {
       showToast("Lỗi bắn Webhook SePay: " + (err.response?.data?.message || err.message));
@@ -142,7 +166,7 @@ function CheckoutSuccessContent() {
         <div className={`w-18 h-18 rounded-full border-2 flex items-center justify-center mx-auto text-3xl shadow-xl transition-all duration-500 ${isPaid
           ? "bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-emerald-950/50 scale-105"
           : "bg-[#006039]/20 border-emerald-500/50 text-emerald-400 shadow-emerald-950/30 animate-scaleUp"
-        }`}>
+          }`}>
           <FontAwesomeIcon icon={faCircleCheck} />
         </div>
         <span className="text-[11px] font-mono tracking-[0.3em] uppercase text-[#d4af37] block">
@@ -322,6 +346,21 @@ function CheckoutSuccessContent() {
                     </span>
                   </div>
 
+                  {/* Cảnh báo nếu chuyển thiếu tiền */}
+                  {underpaidInfo && (
+                    <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-amber-300 text-xs flex items-start gap-2.5 animate-fadeIn">
+                      <FontAwesomeIcon icon={faShieldHalved} className="text-amber-400 mt-0.5 shrink-0" />
+                      <div className="space-y-1">
+                        <strong className="text-white block font-semibold">⚠️ CẢNH BÁO ĐỐI SOÁT: Khách Hàng Chuyển Thiếu Tiền</strong>
+                        <p className="text-amber-200/90 text-[11px] leading-relaxed">
+                          Hệ thống đã ghi nhận: <span className="font-mono font-bold text-white">{underpaidInfo.paidAmount.toLocaleString("vi-VN")}₫</span> / Tổng hóa đơn: <span className="font-mono text-white">{underpaidInfo.expectedAmount.toLocaleString("vi-VN")}₫</span>.
+                          <br />
+                          Còn thiếu <span className="font-mono font-bold text-amber-300 underline">{underpaidInfo.remainingAmount.toLocaleString("vi-VN")}₫</span> để hệ thống duyệt đơn và bàn giao kiệt tác.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Real-time Status & Dev Simulator */}
                   <div className="pt-3 border-t border-border/60 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-[11px] font-mono text-muted-foreground">
@@ -332,20 +371,33 @@ function CheckoutSuccessContent() {
                       <span>Đang lắng nghe SePay 24/7 (tự động nhận lệnh)...</span>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={isSimulating}
-                      onClick={handleSimulateSepayWebhook}
-                      className="w-full sm:w-auto px-4 py-2 rounded-xl bg-[#d4af37]/10 hover:bg-[#d4af37]/20 border border-[#d4af37]/40 text-[#d4af37] hover:text-white text-xs font-mono flex items-center justify-center gap-2 cursor-pointer transition-all hover:scale-102"
-                      title="Bắn webhook SePay giả lập để test ngay lập tức mà không cần chuyển khoản thật"
-                    >
-                      {isSimulating ? (
-                        <FontAwesomeIcon icon={faSpinner} className="animate-spin text-[#d4af37]" />
-                      ) : (
-                        <FontAwesomeIcon icon={faBolt} className="text-[#d4af37]" />
-                      )}
-                      <span>⚡ [DEV TEST] Giả Lập SePay Bắn Webhook</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                      <button
+                        type="button"
+                        disabled={isSimulating}
+                        onClick={() => handleSimulateSepayWebhook(false)}
+                        className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 hover:text-white text-xs font-mono flex items-center justify-center gap-2 cursor-pointer transition-all hover:scale-102"
+                        title="Bắn webhook giả lập thanh toán ĐỦ 100% số tiền đơn hàng"
+                      >
+                        {isSimulating ? (
+                          <FontAwesomeIcon icon={faSpinner} className="animate-spin text-emerald-400" />
+                        ) : (
+                          <FontAwesomeIcon icon={faBolt} className="text-emerald-400" />
+                        )}
+                        <span>⚡ [TEST] Giả Lập Chuyển ĐỦ Tiền</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isSimulating}
+                        onClick={() => handleSimulateSepayWebhook(true)}
+                        className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/40 text-amber-300 hover:text-white text-xs font-mono flex items-center justify-center gap-2 cursor-pointer transition-all hover:scale-102"
+                        title="Bắn webhook giả lập chỉ chuyển 1.000₫ để test kiểm tra số tiền"
+                      >
+                        <FontAwesomeIcon icon={faShieldHalved} className="text-amber-400" />
+                        <span>⚠️ [TEST] Chuyển Thiếu (1.000₫)</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -407,7 +459,7 @@ function CheckoutSuccessContent() {
           <h4 className="font-serif text-base font-normal text-foreground flex items-center justify-between">
             <span>Danh Sách Kiệt Tác & Số Serial Cấp Tạm</span>
             <span className="text-xs font-mono text-emerald-400">
-              Đã Chứng Nhận Thụy Sĩ
+              Đã Chứng Nhận
             </span>
           </h4>
 
@@ -466,7 +518,7 @@ function CheckoutSuccessContent() {
             className="w-full sm:w-auto px-7 py-3.5 rounded-full border border-border hover:border-[#d4af37] text-foreground text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
           >
             <FontAwesomeIcon icon={faShieldHalved} className="w-3.5 h-3.5 text-[#d4af37]" />
-            <span>Tra Cứu Bảo Hành Toàn Cầu</span>
+            <span>Tra Cứu Bảo Hành</span>
           </Link>
 
           <Link

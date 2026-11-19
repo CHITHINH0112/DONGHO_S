@@ -109,12 +109,68 @@ class SepayService {
     }
 
     const finalOrderCode = matchedOrder ? matchedOrder.orderCode : (extractedCode || payload.orderCode || 'ORD-UNKNOWN');
+    const transferNum = Number(transferAmount) || 0;
+    const expectedAmount = matchedOrder ? Number(matchedOrder.tongTienDonHang) : transferNum;
 
-    // Lưu ngay vào cache in-memory để Frontend polling nhận tín hiệu ngay lập tức
+    // KIỂM TRA ĐỐI SOÁT SỐ TIỀN THANH TOÁN (Anti-Fraud / Underpaid Check)
+    const isUnderpaid = matchedOrder ? transferNum < expectedAmount : false;
+    const isFullPayment = !isUnderpaid;
+    const remainingAmount = isUnderpaid ? (expectedAmount - transferNum) : 0;
+    const isOverpaid = matchedOrder && transferNum > expectedAmount;
+    const overpaidAmount = isOverpaid ? (transferNum - expectedAmount) : 0;
+
+    if (matchedOrder && isUnderpaid) {
+      // Khách chuyển thiếu tiền: Cập nhật partially_paid, KHÔNG duyệt đơn completed/paid
+      matchedOrder.paymentStatus = 'partially_paid';
+      await matchedOrder.save();
+
+      // Ghi log vào PaymentTransaction để quản lý tài chính ghi nhận số tiền đã vào
+      try {
+        await PaymentTransaction.create({
+          orderId: matchedOrder.id,
+          transactionType: 'in',
+          paymentMethod: 'bank_transfer',
+          amount: transferNum,
+          referenceCode: referenceCode || `SEPAY_${sepayTransactionId || Date.now()}`,
+          note: `[THANH TOÁN THIẾU] Nhận ${transferNum.toLocaleString('vi-VN')}₫ trên tổng ${expectedAmount.toLocaleString('vi-VN')}₫ (Còn thiếu ${remainingAmount.toLocaleString('vi-VN')}₫) - GD #${referenceCode || sepayTransactionId}`,
+        });
+      } catch (logErr) {
+        console.warn('[SePay Warning] Không thể ghi log PaymentTransaction:', logErr.message);
+      }
+
+      const underpaidReceipt = {
+        isPaid: false,
+        isUnderpaid: true,
+        orderCode: finalOrderCode,
+        paidAmount: transferNum,
+        expectedAmount,
+        remainingAmount,
+        gateway,
+        referenceCode: referenceCode || `SEPAY_${sepayTransactionId || Date.now()}`,
+        paidAt: transactionDate,
+        accountNumber,
+      };
+
+      sepayPaidOrdersCache.set(finalOrderCode, underpaidReceipt);
+      sepayPaidOrdersCache.set(finalOrderCode.replace(/-/g, ''), underpaidReceipt);
+
+      return {
+        success: false,
+        isUnderpaid: true,
+        message: `Khách hàng chuyển thiếu tiền: Đã nhận ${transferNum.toLocaleString('vi-VN')}₫ / Tổng ${expectedAmount.toLocaleString('vi-VN')}₫. Còn thiếu ${remainingAmount.toLocaleString('vi-VN')}₫.`,
+        data: underpaidReceipt,
+      };
+    }
+
+    // Trường hợp thanh toán đủ hoặc thừa tiền:
     const paymentReceipt = {
       isPaid: true,
+      isUnderpaid: false,
+      isOverpaid,
+      overpaidAmount,
       orderCode: finalOrderCode,
-      paidAmount: Number(transferAmount),
+      paidAmount: transferNum,
+      expectedAmount,
       gateway,
       referenceCode: referenceCode || `SEPAY_${sepayTransactionId || Date.now()}`,
       paidAt: transactionDate,
@@ -124,7 +180,7 @@ class SepayService {
     sepayPaidOrdersCache.set(finalOrderCode.replace(/-/g, ''), paymentReceipt);
 
     if (matchedOrder) {
-      // Nếu đơn chưa thanh toán, cập nhật trạng thái
+      // Nếu đơn chưa thanh toán, cập nhật trạng thái đã thanh toán đủ
       if (matchedOrder.paymentStatus !== 'paid') {
         matchedOrder.paymentStatus = 'paid';
         if (matchedOrder.orderStatus === 'pending') {
@@ -138,9 +194,11 @@ class SepayService {
             orderId: matchedOrder.id,
             transactionType: 'in',
             paymentMethod: 'bank_transfer',
-            amount: Number(transferAmount) || Number(matchedOrder.tongTienDonHang),
+            amount: transferNum || Number(matchedOrder.tongTienDonHang),
             referenceCode: referenceCode || `SEPAY_${sepayTransactionId || Date.now()}`,
-            note: `Thanh toán VietQR tự động qua SePay (${gateway}) - GD #${referenceCode || sepayTransactionId}`,
+            note: isOverpaid
+              ? `Thanh toán VietQR SePay (${gateway}) [THỪA ${overpaidAmount.toLocaleString('vi-VN')}₫ CẦN HOÀN TRẢ] - GD #${referenceCode || sepayTransactionId}`
+              : `Thanh toán VietQR tự động qua SePay (${gateway}) - GD #${referenceCode || sepayTransactionId}`,
           });
         } catch (logErr) {
           console.warn('[SePay Warning] Không thể ghi log PaymentTransaction:', logErr.message);
@@ -165,12 +223,17 @@ class SepayService {
 
       return {
         success: true,
-        message: 'Xác nhận thanh toán SePay thành công cho đơn hàng',
+        message: isOverpaid
+          ? `Xác nhận thanh toán SePay thành công (Khách chuyển thừa ${overpaidAmount.toLocaleString('vi-VN')}₫)`
+          : 'Xác nhận thanh toán SePay thành công cho đơn hàng',
         data: {
           orderCode: matchedOrder.orderCode,
           orderId: matchedOrder.id,
           paymentStatus: 'paid',
-          transferAmount,
+          transferAmount: transferNum,
+          expectedAmount,
+          isOverpaid,
+          overpaidAmount,
           referenceCode,
         },
       };
@@ -203,8 +266,9 @@ class SepayService {
     if (sepayPaidOrdersCache.has(cleanCode) || sepayPaidOrdersCache.has(cleanCode.replace(/-/g, ''))) {
       const cached = sepayPaidOrdersCache.get(cleanCode) || sepayPaidOrdersCache.get(cleanCode.replace(/-/g, ''));
       return {
-        isPaid: true,
-        status: 'paid',
+        isPaid: Boolean(cached.isPaid),
+        isUnderpaid: Boolean(cached.isUnderpaid),
+        status: cached.isPaid ? 'paid' : (cached.isUnderpaid ? 'partially_paid' : 'unpaid'),
         receipt: cached,
       };
     }
@@ -221,19 +285,30 @@ class SepayService {
         },
       });
 
-      if (order && order.paymentStatus === 'paid') {
-        const receipt = {
-          isPaid: true,
-          orderCode: order.orderCode,
-          paidAmount: Number(order.tongTienDonHang),
-          status: 'paid',
-        };
-        sepayPaidOrdersCache.set(cleanCode, receipt);
-        return {
-          isPaid: true,
-          status: 'paid',
-          receipt,
-        };
+      if (order) {
+        if (order.paymentStatus === 'paid') {
+          const receipt = {
+            isPaid: true,
+            isUnderpaid: false,
+            orderCode: order.orderCode,
+            paidAmount: Number(order.tongTienDonHang),
+            expectedAmount: Number(order.tongTienDonHang),
+            status: 'paid',
+          };
+          sepayPaidOrdersCache.set(cleanCode, receipt);
+          return {
+            isPaid: true,
+            isUnderpaid: false,
+            status: 'paid',
+            receipt,
+          };
+        } else if (order.paymentStatus === 'partially_paid') {
+          return {
+            isPaid: false,
+            isUnderpaid: true,
+            status: 'partially_paid',
+          };
+        }
       }
     } catch (err) {
       console.warn('[SePay Service] Lỗi tra cứu trạng thái đơn:', err.message);

@@ -86,9 +86,9 @@ export const verifyReturnUrl = async (vnp_Params) => {
 
   const isSuccess = secureHash === signed && vnp_Params['vnp_ResponseCode'] === '00';
   const orderId = vnp_Params['vnp_TxnRef'];
+  const paidAmountVND = Number(vnp_Params['vnp_Amount'] || 0) / 100;
 
   if (isSuccess && orderId) {
-    // Cập nhật trạng thái đơn hàng đã thanh toán thành công
     const order = await Order.findOne({
       where: {
         id: isNaN(Number(orderId)) ? 0 : Number(orderId),
@@ -96,9 +96,17 @@ export const verifyReturnUrl = async (vnp_Params) => {
     });
 
     if (order) {
-      order.paymentStatus = 'paid';
-      order.orderStatus = 'confirmed';
-      await order.save();
+      const expectedAmount = Number(order.tongTienDonHang);
+      // KIỂM TRA ĐỐI SOÁT SỐ TIỀN VNPAY
+      if (paidAmountVND >= expectedAmount) {
+        order.paymentStatus = 'paid';
+        order.orderStatus = 'confirmed';
+        await order.save();
+      } else {
+        order.paymentStatus = 'partially_paid';
+        await order.save();
+        console.warn(`[VNPay Warning] Đơn hàng #${order.id} thanh toán thiếu: Nhận ${paidAmountVND}₫ / Cần ${expectedAmount}₫`);
+      }
     }
   }
 
