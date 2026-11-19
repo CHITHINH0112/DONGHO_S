@@ -29,7 +29,7 @@ export interface UserOrder {
   totalVND: number;
   totalUSD: number;
   status: "pending" | "confirmed" | "armored_transit" | "delivered" | "cancelled";
-  paymentMethod: "bank_transfer_qr" | "armored_cod" | "credit_card";
+  paymentMethod: "bank_transfer" | "bank_transfer_qr" | "armored_cod" | "credit_card";
   paymentStatus: "paid" | "pending";
   shippingAddress: UserAddress;
   armoredTrackingCode: string;
@@ -72,7 +72,7 @@ interface AuthContextType {
     items: { watch: WatchItem; quantity: number }[];
     totalVND: number;
     totalUSD: number;
-    paymentMethod: "bank_transfer_qr" | "armored_cod" | "credit_card";
+    paymentMethod: "bank_transfer" | "bank_transfer_qr" | "armored_cod" | "credit_card";
     shippingAddress: UserAddress;
   }) => UserOrder;
 }
@@ -588,7 +588,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     items: { watch: WatchItem; quantity: number }[];
     totalVND: number;
     totalUSD: number;
-    paymentMethod: "bank_transfer_qr" | "armored_cod" | "credit_card";
+    paymentMethod: "bank_transfer" | "bank_transfer_qr" | "armored_cod" | "credit_card";
     shippingAddress: UserAddress;
   }): UserOrder => {
     watchAudio.chime();

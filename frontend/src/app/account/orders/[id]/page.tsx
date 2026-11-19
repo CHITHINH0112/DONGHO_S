@@ -34,6 +34,7 @@ import {
   faReceipt,
   faCheck,
 } from "@fortawesome/free-solid-svg-icons";
+import { BOUTIQUE_BANK_CONFIG, generateVietQrUrl } from "@/config/bankConfig";
 
 export interface OrderItemType {
   id: number;
@@ -705,10 +706,8 @@ export default function OrderDetailPage() {
             {/* QR Image */}
             <div className="relative w-64 h-64 mx-auto bg-white p-3 rounded-2xl shadow-xl flex items-center justify-center">
               <Image
-                src={`https://api.vietqr.io/image/970422-0987654321-print.jpg?amount=${order.tongTienDonHang}&addInfo=${encodeURIComponent(
-                  `PAY ${order.orderCode}`
-                )}&accountName=BRU%20WATCH%20LUXURY`}
-                alt="VietQR"
+                src={generateVietQrUrl(order.tongTienDonHang, order.orderCode, BOUTIQUE_BANK_CONFIG)}
+                alt="VietQR Napas 24/7"
                 fill
                 unoptimized
                 className="object-contain"
@@ -719,17 +718,21 @@ export default function OrderDetailPage() {
             <div className="space-y-2.5 bg-black/50 p-4 rounded-2xl border border-white/[0.06] text-xs font-mono">
               <div className="flex items-center justify-between">
                 <span className="text-stone-400">Ngân hàng:</span>
-                <span className="text-stone-200 font-semibold">MBBank (Quân Đội)</span>
+                <span className="text-stone-200 font-semibold">{BOUTIQUE_BANK_CONFIG.bankName}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-stone-400">Số tài khoản:</span>
                 <button
-                  onClick={() => copyToClipboard("0987654321", "Số tài khoản")}
-                  className="text-[#d4af37] font-bold flex items-center gap-1.5 hover:underline"
+                  onClick={() => copyToClipboard(BOUTIQUE_BANK_CONFIG.accountNumber, "Số tài khoản")}
+                  className="text-[#d4af37] font-bold flex items-center gap-1.5 hover:underline cursor-pointer"
                 >
-                  <span>0987654321</span>
+                  <span>{BOUTIQUE_BANK_CONFIG.accountNumber}</span>
                   <FontAwesomeIcon icon={faCopy} className="text-[10px]" />
                 </button>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-stone-400">Chủ tài khoản:</span>
+                <span className="text-stone-200 font-semibold">{BOUTIQUE_BANK_CONFIG.accountHolder}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-stone-400">Số tiền:</span>
@@ -738,10 +741,10 @@ export default function OrderDetailPage() {
               <div className="flex items-center justify-between">
                 <span className="text-stone-400">Nội dung CK:</span>
                 <button
-                  onClick={() => copyToClipboard(`PAY ${order.orderCode}`, "Nội dung chuyển khoản")}
-                  className="text-[#d4af37] font-bold flex items-center gap-1.5 hover:underline"
+                  onClick={() => copyToClipboard(order.orderCode, "Nội dung chuyển khoản")}
+                  className="text-[#d4af37] font-bold flex items-center gap-1.5 hover:underline cursor-pointer"
                 >
-                  <span>PAY {order.orderCode}</span>
+                  <span>{order.orderCode}</span>
                   <FontAwesomeIcon icon={faCopy} className="text-[10px]" />
                 </button>
               </div>

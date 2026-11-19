@@ -213,6 +213,20 @@ export const sendOrderConfirmationEmail = async (order) => {
                 </p>
                 <span style="display: block; font-size: 11px; color: #34d399; margin-top: 6px;">* Dịch vụ niêm phong & đồng kiểm bưu kiện lúc nhận hàng theo tiêu chuẩn GHN Express.</span>
               </div>
+
+              ${order.paymentMethod === 'bank_transfer' ? `
+              <div style="margin-top: 20px; padding: 15px; background-color: #050f09; border: 1px dashed #d4af37; border-radius: 10px;">
+                <span style="display: block; font-size: 11px; font-family: monospace; color: #d4af37; text-transform: uppercase; font-weight: bold;">Thông Tin Chuyển Khoản VietQR (Napas 24/7):</span>
+                <p style="margin: 6px 0 0; font-size: 12px; color: #e5e5e5; font-family: monospace; line-height: 1.6;">
+                  Ngân hàng: <strong>${process.env.BANK_NAME || 'Vietcombank'}</strong><br>
+                  Số tài khoản: <strong style="color: #d4af37;">${process.env.BANK_ACCOUNT_NO || '090888999988'}</strong><br>
+                  Chủ tài khoản: <strong>${process.env.BANK_ACCOUNT_NAME || 'BRU WATCH VIETNAM'}</strong><br>
+                  Số tiền cần chuyển: <strong style="color: #34d399;">${formatVND(order.tongTienDonHang)}</strong><br>
+                  Nội dung chuyển khoản: <strong style="color: #d4af37;">${order.orderCode}</strong>
+                </p>
+                <span style="display: block; font-size: 11px; color: #a3a3a3; margin-top: 6px; font-style: italic;">Quý khách vui lòng giữ nguyên nội dung chuyển khoản để hệ thống đối soát đơn hàng nhanh chóng nhất.</span>
+              </div>
+              ` : ''}
             </td>
           </tr>
 

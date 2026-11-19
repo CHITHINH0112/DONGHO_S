@@ -17,7 +17,11 @@ import {
   faArrowRight,
   faCopy,
   faHouse,
+  faDownload,
+  faClock,
+  faBolt,
 } from "@fortawesome/free-solid-svg-icons";
+import { BOUTIQUE_BANK_CONFIG, generateVietQrUrl } from "@/config/bankConfig";
 
 function CheckoutSuccessContent() {
   const searchParams = useSearchParams();
@@ -43,8 +47,8 @@ function CheckoutSuccessContent() {
     );
   }
 
-  // VietQR parameters
-  const vietQrUrl = `https://img.vietqr.io/image/970436-0908889999-compact2.png?amount=${currentOrder.totalVND}&addInfo=${currentOrder.id}&accountName=MAISON%20DES%20MONTRES`;
+  // VietQR parameters generated dynamically by standard Napas EMVCo
+  const vietQrUrl = generateVietQrUrl(currentOrder.totalVND, currentOrder.id, BOUTIQUE_BANK_CONFIG);
 
   return (
     <div className="min-h-screen pt-28 pb-20 px-4 sm:px-8 max-w-4xl mx-auto">
@@ -66,40 +70,58 @@ function CheckoutSuccessContent() {
 
       <div className="space-y-8">
         {/* If Bank Transfer: Show QR Code & Account Info */}
-        {currentOrder.paymentMethod === "bank_transfer_qr" && (
+        {(currentOrder.paymentMethod === "bank_transfer_qr" || currentOrder.paymentMethod === "bank_transfer") && (
           <div className="rounded-3xl bg-card border border-[#d4af37]/40 p-6 sm:p-8 shadow-2xl relative overflow-hidden">
             <div className="flex flex-col md:flex-row items-center gap-8">
               {/* QR Image Box */}
-              <div className="relative w-56 aspect-square rounded-2xl bg-white p-3 shadow-xl shrink-0 border border-[#d4af37]/30 flex flex-col items-center justify-center">
-                <Image
-                  src={vietQrUrl}
-                  alt="Mã QR Chuyển Khoản VietQR"
-                  fill
-                  className="object-contain p-2"
-                  unoptimized
-                />
+              <div className="flex flex-col items-center gap-3 shrink-0">
+                <div className="relative w-56 aspect-square rounded-2xl bg-white p-3 shadow-xl border border-[#d4af37]/30 flex flex-col items-center justify-center">
+                  <Image
+                    src={vietQrUrl}
+                    alt="Mã QR Chuyển Khoản VietQR Napas"
+                    fill
+                    className="object-contain p-2"
+                    unoptimized
+                  />
+                </div>
+                <a
+                  href={vietQrUrl}
+                  download={`VietQR-${currentOrder.id}.png`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-mono text-stone-300 hover:text-white transition-all cursor-pointer"
+                >
+                  <FontAwesomeIcon icon={faDownload} className="text-[#d4af37]" />
+                  <span>Tải Ảnh Mã QR</span>
+                </a>
               </div>
 
               {/* Bank Details */}
               <div className="flex-1 space-y-3 text-xs font-mono">
-                <div className="flex items-center gap-2 text-emerald-400 font-semibold uppercase tracking-wider text-xs">
-                  <FontAwesomeIcon icon={faQrcode} className="w-3.5 h-3.5" />
-                  <span>Quét Mã VietQR Hoặc Chuyển Khoản Nhanh 24/7</span>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-emerald-400 font-semibold uppercase tracking-wider text-xs">
+                    <FontAwesomeIcon icon={faQrcode} className="w-3.5 h-3.5" />
+                    <span>Quét Mã VietQR Hoặc Chuyển Khoản Nhanh 24/7</span>
+                  </div>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                    <FontAwesomeIcon icon={faBolt} className="text-[9px]" />
+                    <span>Napas 24/7</span>
+                  </span>
                 </div>
 
                 <div className="space-y-2 pt-1 text-foreground/80">
                   <div className="flex justify-between p-2.5 rounded-xl bg-muted/40 border border-border">
                     <span className="text-muted-foreground">Ngân Hàng:</span>
-                    <strong className="text-foreground">Vietcombank (Sở Giao Dịch)</strong>
+                    <strong className="text-foreground">{BOUTIQUE_BANK_CONFIG.bankName}</strong>
                   </div>
 
                   <div className="flex justify-between items-center p-2.5 rounded-xl bg-muted/40 border border-border">
                     <span className="text-muted-foreground">Số Tài Khoản:</span>
                     <div className="flex items-center gap-2">
-                      <strong className="text-[#d4af37] text-sm">0908 889 999 88</strong>
+                      <strong className="text-[#d4af37] text-sm">{BOUTIQUE_BANK_CONFIG.accountNumber}</strong>
                       <button
                         type="button"
-                        onClick={() => handleCopy("090888999988", "số tài khoản")}
+                        onClick={() => handleCopy(BOUTIQUE_BANK_CONFIG.accountNumber, "số tài khoản")}
                         className="text-muted-foreground hover:text-foreground cursor-pointer"
                         title="Sao chép"
                       >
@@ -110,20 +132,30 @@ function CheckoutSuccessContent() {
 
                   <div className="flex justify-between p-2.5 rounded-xl bg-muted/40 border border-border">
                     <span className="text-muted-foreground">Chủ Tài Khoản:</span>
-                    <strong className="text-foreground">BRU_WATCH VIETNAM</strong>
+                    <strong className="text-foreground">{BOUTIQUE_BANK_CONFIG.accountHolder}</strong>
                   </div>
 
                   <div className="flex justify-between items-center p-2.5 rounded-xl bg-muted/40 border border-border">
-                    <span className="text-muted-foreground">Số Tiền:</span>
-                    <strong className="text-emerald-400 text-sm font-serif">
-                      {formatPrice(currentOrder.totalUSD, currentOrder.totalVND)}
-                    </strong>
-                  </div>
-
-                  <div className="flex justify-between items-center p-2.5 rounded-xl bg-muted/40 border border-border">
-                    <span className="text-muted-foreground">Nội Dung:</span>
+                    <span className="text-muted-foreground">Số Tiền Cần Chuyển:</span>
                     <div className="flex items-center gap-2">
-                      <strong className="text-[#d4af37]">{currentOrder.id}</strong>
+                      <strong className="text-emerald-400 text-sm font-serif">
+                        {formatPrice(currentOrder.totalUSD, currentOrder.totalVND)}
+                      </strong>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(String(currentOrder.totalVND), "số tiền")}
+                        className="text-muted-foreground hover:text-foreground cursor-pointer"
+                        title="Sao chép số tiền"
+                      >
+                        <FontAwesomeIcon icon={faCopy} className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between items-center p-2.5 rounded-xl bg-muted/40 border border-border">
+                    <span className="text-muted-foreground">Nội Dung Chuyển Khoản:</span>
+                    <div className="flex items-center gap-2">
+                      <strong className="text-[#d4af37] font-bold">{currentOrder.id}</strong>
                       <button
                         type="button"
                         onClick={() => handleCopy(currentOrder.id, "nội dung chuyển khoản")}
@@ -134,6 +166,13 @@ function CheckoutSuccessContent() {
                       </button>
                     </div>
                   </div>
+                </div>
+
+                <div className="pt-2 text-[11px] text-muted-foreground font-light leading-relaxed flex items-start gap-1.5">
+                  <FontAwesomeIcon icon={faClock} className="text-[#d4af37] mt-0.5" />
+                  <span>
+                    Đơn hàng được bảo lưu trong 24 giờ. Quý khách vui lòng giữ đúng nội dung chuyển khoản <strong className="text-white font-mono">{currentOrder.id}</strong> để hệ thống đối soát tự động nhanh chóng nhất.
+                  </span>
                 </div>
               </div>
             </div>

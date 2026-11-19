@@ -187,7 +187,7 @@ export default function CheckoutPage() {
           variantId: c.selectedVariant?.id || 1,
           quantity: c.quantity,
         })),
-        paymentMethod: paymentMethod === "bank_transfer_qr" ? "vnpay" : paymentMethod === "armored_cod" ? "cod" : "credit_card",
+        paymentMethod: paymentMethod === "bank_transfer_qr" ? "bank_transfer" : paymentMethod === "armored_cod" ? "cod" : "credit_card",
         banOnlineHoacOffline: "online",
         voucherId: selectedVoucher ? selectedVoucher.voucherId : null,
       };
