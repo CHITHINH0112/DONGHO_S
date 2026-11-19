@@ -687,7 +687,22 @@ export const updateShipmentStatus = async (shipmentId, status) => {
 
   // Đồng bộ trạng thái đơn hàng tương ứng nếu cần
   if (status === 'delivered') {
-    await Order.update({ orderStatus: 'completed' }, { where: { id: shipment.orderId } });
+    const order = await Order.findByPk(shipment.orderId);
+    if (order) {
+      order.orderStatus = 'completed';
+      if (order.paymentMethod === 'cod') {
+        order.paymentStatus = 'paid';
+      }
+      await order.save();
+
+      // Tự động kích hoạt thẻ bảo hành điện tử chính hãng online
+      try {
+        const { autoActivateOrderWarranties } = await import('./order.service.js');
+        await autoActivateOrderWarranties(order.id);
+      } catch (wrtErr) {
+        console.warn('[GHN Auto Warranty Error]:', wrtErr.message);
+      }
+    }
   } else if (status === 'delivering') {
     await Order.update({ orderStatus: 'shipping' }, { where: { id: shipment.orderId } });
   }

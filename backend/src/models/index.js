@@ -184,6 +184,7 @@ RepairTicket.belongsTo(WatchService, { foreignKey: 'service_id', as: 'service' }
 Warranty.belongsTo(SerialNumber, { foreignKey: 'serial_number_id', as: 'serialNumber' });
 Warranty.belongsTo(User, { foreignKey: 'user_id', as: 'user', onDelete: 'SET NULL' });
 Warranty.belongsTo(Order, { foreignKey: 'order_id', as: 'order', onDelete: 'SET NULL' });
+Order.hasMany(Warranty, { foreignKey: 'order_id', as: 'warranties' });
 
 // --- Warranty Claims ---
 WarrantyClaim.belongsTo(SerialNumber, { foreignKey: 'serial_number_id', as: 'serialNumber' });

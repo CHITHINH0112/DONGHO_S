@@ -526,6 +526,11 @@ export const getOrders = async (query = {}, reqUser = null) => {
               },
             ],
           },
+          {
+            model: SerialNumber,
+            as: 'serials',
+            attributes: ['id', 'serialNumber', 'status'],
+          },
         ],
       },
       {
@@ -546,6 +551,10 @@ export const getOrders = async (query = {}, reqUser = null) => {
       {
         model: Shipment,
         as: 'shipment',
+      },
+      {
+        model: Warranty,
+        as: 'warranties',
       },
     ],
   });
@@ -640,6 +649,10 @@ export const getOrderById = async (orderId, reqUser = null) => {
         as: 'shipment',
       },
       {
+        model: Warranty,
+        as: 'warranties',
+      },
+      {
         model: OrderReturn,
         as: 'returns',
       },
@@ -666,6 +679,15 @@ export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus },
       await checkAndRankUpUser(order.userId, order.tongTienDonHang);
     } catch (crmErr) {
       console.error('[CRM Rank-up Error]', crmErr);
+    }
+  }
+
+  // Luồng 6: Tự động kích hoạt thẻ bảo hành điện tử chính hãng khi đơn hàng bàn giao hoàn tất (completed)
+  if (orderStatus === 'completed' && previousStatus !== 'completed') {
+    try {
+      await autoActivateOrderWarranties(order.id);
+    } catch (wrtErr) {
+      console.error('[Warranty Auto-Activation Error]', wrtErr);
     }
   }
 
@@ -795,6 +817,254 @@ export const cancelOrder = async (orderId, { reason = '' } = {}, reqUser = null)
   return order;
 };
 
+/**
+ * Tự động kích hoạt thẻ bảo hành điện tử chính hãng khi đơn hàng bàn giao hoàn tất (completed)
+ */
+export const autoActivateOrderWarranties = async (orderId) => {
+  const order = await Order.findByPk(orderId, {
+    include: [
+      {
+        model: OrderItem,
+        as: 'items',
+        include: [
+          {
+            model: ProductVariant,
+            as: 'variant',
+            include: [{ model: Product, as: 'product' }],
+          },
+          {
+            model: SerialNumber,
+            as: 'serials',
+            through: { attributes: [] },
+          },
+        ],
+      },
+      { model: User, as: 'user' },
+    ],
+  });
+
+  if (!order) return [];
+
+  const activatedWarranties = [];
+
+  for (const item of order.items || []) {
+    const prod = item.variant?.product;
+    const warrantyMonths = prod?.warrantyMonths || 60; // 5 năm bảo hành chính hãng BRU_WATCH
+    const startDate = new Date();
+    const endDate = new Date(startDate.getTime() + warrantyMonths * 30 * 24 * 60 * 60 * 1000);
+
+    for (const serial of item.serials || []) {
+      let warranty = await Warranty.findOne({
+        where: {
+          serialNumberId: serial.id,
+          orderId: order.id,
+        },
+      });
+
+      if (!warranty) {
+        warranty = await Warranty.create({
+          serialNumberId: serial.id,
+          userId: order.userId || null,
+          orderId: order.id,
+          cardCode: `WRT-${serial.serialNumber}-${Math.floor(1000 + Math.random() * 9000)}`,
+          startDate,
+          ngayHetBaoHanh: endDate,
+          status: 'active',
+          activatedAt: new Date(),
+        });
+      } else {
+        warranty.status = 'active';
+        warranty.startDate = startDate;
+        warranty.ngayHetBaoHanh = endDate;
+        warranty.activatedAt = new Date();
+        await warranty.save();
+      }
+
+      activatedWarranties.push(warranty);
+    }
+  }
+
+  return activatedWarranties;
+};
+
+/**
+ * Kho đóng gói đơn hàng & gán số Seri thực tế kiểm định niêm phong
+ */
+export const warehousePackOrder = async (orderId, { itemSerials }, warehouseStaffId = null) => {
+  const order = await Order.findByPk(orderId, {
+    include: [
+      {
+        model: OrderItem,
+        as: 'items',
+        include: [{ model: ProductVariant, as: 'variant', include: [{ model: Product, as: 'product' }] }],
+      },
+    ],
+  });
+
+  if (!order) {
+    const error = new Error(`Không tìm thấy đơn hàng ID '${orderId}'`);
+    error.statusCode = 404;
+    throw error;
+  }
+
+  if (!Array.isArray(itemSerials) || itemSerials.length === 0) {
+    const error = new Error('Vui lòng chọn mã số Serial đồng hồ để đóng gói');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  for (const { orderItemId, serialId } of itemSerials) {
+    const orderItem = order.items?.find((i) => i.id === Number(orderItemId));
+    if (!orderItem) continue;
+
+    const serial = await SerialNumber.findByPk(serialId);
+    if (!serial) {
+      const error = new Error(`Không tìm thấy số Serial ID '${serialId}'`);
+      error.statusCode = 404;
+      throw error;
+    }
+
+    if (serial.status !== 'available' && serial.status !== 'sold' && serial.status !== 'reserved') {
+      const error = new Error(`Số Serial ${serial.serialNumber} không ở trạng thái sẵn sàng để xuất kho`);
+      error.statusCode = 400;
+      throw error;
+    }
+
+    // Gắn vào OrderItemSerial
+    await OrderItemSerial.findOrCreate({
+      where: {
+        orderItemId: orderItem.id,
+        serialNumberId: serial.id,
+      },
+      defaults: {
+        orderItemId: orderItem.id,
+        serialNumberId: serial.id,
+        serialNumberSnapshot: serial.serialNumber,
+        warehouseStaffId,
+        handoverToSaleAt: new Date(),
+        saleConfirmedReceived: true,
+        itemStatus: 'normal',
+      },
+    });
+
+    // Cập nhật trạng thái Serial
+    serial.status = 'sold';
+    serial.location = 'warehouse';
+    serial.warehouseConfirmedById = warehouseStaffId;
+    serial.warehouseConfirmedAt = new Date();
+    serial.note = `[ĐÃ ĐÓNG GÓI XUẤT KHO] Đơn #${order.orderCode} - Kho #${warehouseStaffId || 'Vault'}`;
+    await serial.save();
+
+    // Tạo sẵn thẻ bảo hành ở trạng thái pending_activation (sẽ tự active khi giao hàng thành công)
+    if (order.userId) {
+      const prod = orderItem.variant?.product;
+      const warrantyMonths = prod?.warrantyMonths || 60;
+      const startDate = new Date();
+      const endDate = new Date(startDate.getTime() + warrantyMonths * 30 * 24 * 60 * 60 * 1000);
+      const cardCode = `WRT-${serial.serialNumber}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+      await Warranty.findOrCreate({
+        where: {
+          serialNumberId: serial.id,
+          orderId: order.id,
+        },
+        defaults: {
+          serialNumberId: serial.id,
+          userId: order.userId,
+          orderId: order.id,
+          cardCode,
+          startDate,
+          ngayHetBaoHanh: endDate,
+          status: 'pending_activation',
+        },
+      });
+    }
+  }
+
+  // Cập nhật trạng thái đơn hàng là packing
+  order.orderStatus = 'packing';
+  await order.save();
+
+  return await getOrderById(order.id);
+};
+
+/**
+ * Kho bấm "Xuất Sang GHN Express" (Tự động lấy thông tin địa chỉ & tiền COD đẩy sang GHN API)
+ */
+export const dispatchOrderToGHN = async (orderId, warehouseStaffId = null) => {
+  const order = await Order.findByPk(orderId, {
+    include: [
+      {
+        model: OrderItem,
+        as: 'items',
+        include: [
+          {
+            model: SerialNumber,
+            as: 'serials',
+            through: { attributes: [] },
+          },
+        ],
+      },
+      { model: UserAddress, as: 'address' },
+      { model: User, as: 'user' },
+      { model: Shipment, as: 'shipment' },
+    ],
+  });
+
+  if (!order) {
+    const error = new Error(`Không tìm thấy đơn hàng ID '${orderId}'`);
+    error.statusCode = 404;
+    throw error;
+  }
+
+  // Kiểm tra số serial đã được gắn đủ cho các món hàng chưa
+  let totalRequiredQty = 0;
+  let totalAssignedSerials = 0;
+  for (const item of order.items || []) {
+    totalRequiredQty += item.quantity || 1;
+    totalAssignedSerials += (item.serials || []).length;
+  }
+
+  if (totalAssignedSerials < totalRequiredQty) {
+    const error = new Error(
+      `Đơn hàng chưa được đóng gói đủ số Serial máy (${totalAssignedSerials}/${totalRequiredQty}). Vui lòng xác nhận đúng số Seri trước khi xuất GHN.`
+    );
+    error.statusCode = 400;
+    throw error;
+  }
+
+  // Lấy thông tin người nhận
+  const receiverName = order.address?.receiverName || order.user?.name || 'Khách Hàng Luxury';
+  const phone = order.address?.phone || order.user?.phone || '0964694715';
+  const address = order.address?.address || 'Showroom Tràng Tiền Plaza, Hà Nội';
+
+  // Tính tiền thu hộ COD
+  const isCod = order.paymentMethod === 'cod' && order.paymentStatus !== 'paid';
+  const codAmount = isCod ? Number(order.tongTienDonHang) : 0;
+
+  // Gọi ghnService.createGHNOrder để tự động chuẩn hóa địa chỉ và đẩy sang GHN
+  const ghnResult = await ghnService.createGHNOrder({
+    orderId: order.id,
+    orderCode: order.orderCode,
+    address,
+    receiverName,
+    phone,
+    codAmount,
+    shippingFee: 32000,
+    note: `[BRU_WATCH KẸP CHÌ NIÊM PHONG] Đồng hồ Thụy Sĩ bảo hiểm 100% - Đơn #${order.orderCode}`,
+  });
+
+  // Cập nhật trạng thái đơn sang shipping
+  order.orderStatus = 'shipping';
+  await order.save();
+
+  return {
+    order: await getOrderById(order.id),
+    shipment: ghnResult.shipment,
+    trackingCode: ghnResult.trackingCode,
+  };
+};
+
 export default {
   createOrder,
   getOrders,
@@ -804,4 +1074,7 @@ export default {
   createOrUpdateShipment,
   retryOrderPayment,
   cancelOrder,
+  autoActivateOrderWarranties,
+  warehousePackOrder,
+  dispatchOrderToGHN,
 };

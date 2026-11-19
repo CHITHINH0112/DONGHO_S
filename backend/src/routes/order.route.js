@@ -8,6 +8,8 @@ import {
   updateShipment,
   retryOrderPayment,
   cancelOrder,
+  warehousePackOrder,
+  dispatchOrderToGHN,
 } from '../controllers/order.controller.js';
 import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 import { requireFields } from '../middlewares/validate.middleware.js';
@@ -28,6 +30,23 @@ router.post(
   '/:id/returns',
   requireFields('oldSerialNumberId', 'reason'),
   requestOrderReturn
+);
+
+// Kho đóng gói đơn hàng & gán số Seri máy
+router.post(
+  '/:id/warehouse-pack',
+  authorizeRoles('admin', 'staff'),
+  authorizePositions('manager', 'warehouse', 'sales'),
+  requireFields('itemSerials'),
+  warehousePackOrder
+);
+
+// Kho xuất đơn sang GHN Express 1-chạm (tự động đẩy thông tin địa chỉ khách sang GHN)
+router.post(
+  '/:id/dispatch-ghn',
+  authorizeRoles('admin', 'staff'),
+  authorizePositions('manager', 'warehouse', 'sales'),
+  dispatchOrderToGHN
 );
 
 // Cập nhật trạng thái đơn (Admin / Staff Sales / Warehouse)

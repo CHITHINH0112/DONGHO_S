@@ -24,6 +24,8 @@ import {
   faBan,
   faCloudArrowUp,
   faTruckFast,
+  faBox,
+  faLocationDot,
 } from '@fortawesome/free-solid-svg-icons';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { hasPermission } from '@/utils/permissions';
@@ -85,8 +87,14 @@ export default function InventoryWarehousePage() {
   const isAdmin = admin?.role === 'admin' || admin?.position === 'manager';
   const isWarehouse = admin?.position === 'warehouse';
 
-  // Tab: 'pending' (Chờ kiểm kho) | 'available' | 'all' | 'pos_handovers'
-  const [activeTab, setActiveTab] = useState<'pending' | 'available' | 'all' | 'pos_handovers'>('pending');
+  // Tab: 'pending' (Chờ kiểm kho) | 'available' | 'all' | 'pos_handovers' | 'order_packing'
+  const [activeTab, setActiveTab] = useState<'pending' | 'available' | 'all' | 'pos_handovers' | 'order_packing'>('pending');
+
+  // Đơn hàng online chờ đóng gói & xuất GHN
+  const [packingOrders, setPackingOrders] = useState<any[]>([]);
+  const [selectedPackingSerials, setSelectedPackingSerials] = useState<{ [orderItemId: number]: number }>({});
+  const [availableSerialsByVariant, setAvailableSerialsByVariant] = useState<{ [variantId: number]: any[] }>({});
+  const [loadingPackingAction, setLoadingPackingAction] = useState<number | null>(null);
 
   // Dữ liệu
   const [loading, setLoading] = useState<boolean>(true);
@@ -139,14 +147,15 @@ export default function InventoryWarehousePage() {
     }, 4500);
   };
 
-  // Tải danh sách serial
+  // Tải danh sách serial & đơn chờ đóng gói
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [pendingRes, allRes, posRes] = await Promise.allSettled([
+      const [pendingRes, allRes, posRes, ordersRes] = await Promise.allSettled([
         apiClient.get('/serials/pending-check'),
         apiClient.get(`/serials?status=${statusFilter}&search=${encodeURIComponent(search)}&page=1&limit=50`),
         apiClient.get('/serials/pos-pending-handovers'),
+        apiClient.get('/orders', { params: { limit: 100 } }),
       ]);
 
       if (pendingRes.status === 'fulfilled' && pendingRes.value.data?.success) {
@@ -155,6 +164,28 @@ export default function InventoryWarehousePage() {
 
       if (posRes.status === 'fulfilled' && posRes.value.data?.success) {
         setPosHandovers(posRes.value.data.data || []);
+      }
+
+      if (ordersRes.status === 'fulfilled' && ordersRes.value.data?.success) {
+        const allOrders = ordersRes.value.data.data || [];
+        const packingList = allOrders.filter((o: any) => o.orderStatus === 'packing');
+        setPackingOrders(packingList);
+
+        // Nạp trước danh sách số Seri khả dụng cho từng mẫu đồng hồ
+        const variantMap: { [vId: number]: any[] } = {};
+        for (const ord of packingList) {
+          for (const item of ord.items || []) {
+            if (!variantMap[item.variantId]) {
+              try {
+                const sRes = await apiClient.get(`/serials/available-by-variant/${item.variantId}`);
+                variantMap[item.variantId] = sRes.data?.data || [];
+              } catch {
+                variantMap[item.variantId] = [];
+              }
+            }
+          }
+        }
+        setAvailableSerialsByVariant(variantMap);
       }
 
       if (allRes.status === 'fulfilled' && allRes.value.data?.success) {
@@ -174,6 +205,55 @@ export default function InventoryWarehousePage() {
       showToast('error', 'Không thể kết nối đến máy chủ lấy dữ liệu kho.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Kho xác nhận đóng gói đúng số Seri cho đơn hàng
+  const handleWarehousePackOrder = async (orderId: number) => {
+    const order = packingOrders.find((o) => o.id === orderId);
+    if (!order) return;
+
+    const itemSerials: Array<{ orderItemId: number; serialId: number }> = [];
+    for (const item of order.items || []) {
+      const serialId = selectedPackingSerials[item.id] || (item.serials && item.serials.length > 0 ? item.serials[0].id : null);
+      if (serialId) {
+        itemSerials.push({ orderItemId: item.id, serialId: Number(serialId) });
+      }
+    }
+
+    if (itemSerials.length === 0) {
+      showToast('error', 'Vui lòng chọn mã số Serial đồng hồ từ kho Vault.');
+      return;
+    }
+
+    setLoadingPackingAction(orderId);
+    try {
+      const res = await apiClient.post(`/orders/${orderId}/warehouse-pack`, { itemSerials });
+      if (res.data?.success) {
+        showToast('success', `✓ Kho đã xác nhận đóng gói đúng Seri đơn #${order.orderCode}!`);
+        await fetchData();
+      }
+    } catch (err: any) {
+      showToast('error', err.response?.data?.message || 'Lỗi khi xác nhận đóng gói');
+    } finally {
+      setLoadingPackingAction(null);
+    }
+  };
+
+  // Kho bấm xuất sang GHN Express 1-chạm
+  const handleWarehouseDispatchGHN = async (orderId: number) => {
+    setLoadingPackingAction(orderId);
+    try {
+      const res = await apiClient.post(`/orders/${orderId}/dispatch-ghn`);
+      if (res.data?.success) {
+        const { trackingCode } = res.data.data;
+        showToast('success', `🚀 Đã xuất đơn sang GHN Express thành công! Mã vận đơn: ${trackingCode}`);
+        await fetchData();
+      }
+    } catch (err: any) {
+      showToast('error', err.response?.data?.message || 'Lỗi khi xuất GHN');
+    } finally {
+      setLoadingPackingAction(null);
     }
   };
 
@@ -590,6 +670,23 @@ export default function InventoryWarehousePage() {
               {posHandovers.length > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-black text-[10px] font-mono font-bold animate-pulse">
                   {posHandovers.length}
+                </span>
+              )}
+            </button>
+
+            {/* Tab 5: Đóng gói đơn online & Xuất GHN */}
+            <button
+              onClick={() => setActiveTab('order_packing')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'order_packing'
+                ? 'bg-purple-500/25 text-purple-300 border border-purple-500/50 shadow-sm shadow-purple-950/30'
+                : 'bg-white/[0.03] text-stone-400 hover:text-white border border-white/[0.06]'
+                }`}
+            >
+              <FontAwesomeIcon icon={faBox} />
+              <span>5. Đóng Gói & Xuất GHN</span>
+              {packingOrders.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-purple-500 text-white text-[10px] font-mono font-bold animate-pulse">
+                  {packingOrders.length}
                 </span>
               )}
             </button>
@@ -1114,6 +1211,201 @@ export default function InventoryWarehousePage() {
                     </button>
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* =========================================================================
+            TAB 5: ĐƠN CHỜ ĐÓNG GÓI NIÊM PHONG & XUẤT GHN EXPRESS (WAREHOUSE PACKING)
+        ========================================================================= */}
+        {activeTab === 'order_packing' && (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-purple-950/20 border border-purple-500/30">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-300 border border-purple-500/40 flex items-center justify-center text-lg">
+                  <FontAwesomeIcon icon={faBox} />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                    Quy Trình Kho Đóng Gói Niêm Phong & Xuất GHN Express
+                  </h4>
+                  <p className="text-[11px] text-stone-400 mt-0.5">
+                    Thủ kho đối chiếu số Seri máy vật lý từ tủ Vault ➔ Gắn mã Seri vào đơn ➔ Bấm xuất sang bưu cục GHN 1-chạm (Địa chỉ khách sẽ tự động đồng bộ)
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={fetchData}
+                className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-xs text-stone-300 flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <FontAwesomeIcon icon={faRotateRight} className={loading ? 'fa-spin' : ''} />
+                Làm Mới Danh Sách
+              </button>
+            </div>
+
+            {packingOrders.length === 0 ? (
+              <div className="luxury-card rounded-xl p-12 text-center text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-white/[0.1]">
+                <FontAwesomeIcon icon={faCheck} className="text-3xl text-emerald-400" />
+                <p className="text-sm font-semibold text-white">Hiện Chưa Có Đơn Hàng Nào Cần Đóng Gói!</p>
+                <p className="text-xs text-stone-400">
+                  Khi Admin duyệt đơn và bấm &quot;Bắt Đầu Đóng Gói&quot;, đơn hàng sẽ xuất hiện tại đây để nhân viên kho kiểm định số Seri.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {packingOrders.map((order) => {
+                  const isProcessing = loadingPackingAction === order.id;
+
+                  return (
+                    <div
+                      key={order.id}
+                      className="luxury-card rounded-2xl p-5 border border-purple-500/30 bg-[#09100c] space-y-4 shadow-xl"
+                    >
+                      {/* Header card */}
+                      <div className="flex items-start justify-between gap-2 border-b border-white/[0.06] pb-3">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-[#d4af37] text-sm">
+                              #{order.orderCode}
+                            </span>
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                              Chờ Đóng Gói Niêm Phong
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-stone-400">
+                            Khởi tạo: {order.createdAt?.split('T')[0]} • Kênh:{' '}
+                            <strong className="text-stone-300">
+                              {order.banOnlineHoacOffline === 'online' ? 'Website Online' : 'Quầy Showroom'}
+                            </strong>
+                          </span>
+                        </div>
+
+                        <span className="font-mono font-bold text-white text-base">
+                          {Number(order.tongTienDonHang || 0).toLocaleString('vi-VN')} ₫
+                        </span>
+                      </div>
+
+                      {/* Địa chỉ phát hàng */}
+                      <div className="p-3 rounded-xl bg-black/50 border border-white/[0.06] space-y-1 text-xs text-stone-300">
+                        <div className="flex items-center gap-1.5 text-stone-400 font-semibold uppercase text-[10px]">
+                          <FontAwesomeIcon icon={faLocationDot} className="text-[#d4af37]" />
+                          Nơi Phát Hàng & Thu Hộ:
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Người nhận:</span>
+                          <strong className="text-white">{order.address?.receiverName || order.user?.name || 'Khách Hàng'}</strong>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Số điện thoại:</span>
+                          <strong className="font-mono text-stone-200">{order.address?.phone || order.user?.phone || '0964694715'}</strong>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Địa chỉ:</span>
+                          <span className="text-stone-200 text-right max-w-[65%] truncate">
+                            {order.address?.address || 'Showroom Tràng Tiền Plaza'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between pt-1 border-t border-white/[0.04] text-[11px] text-emerald-400 font-mono">
+                          <span>Thu hộ COD:</span>
+                          <strong>
+                            {order.paymentMethod === 'cod' && order.paymentStatus !== 'paid'
+                              ? Number(order.tongTienDonHang).toLocaleString('vi-VN') + ' ₫'
+                              : '0 ₫ (Đã thanh toán trước)'}
+                          </strong>
+                        </div>
+                      </div>
+
+                      {/* Danh sách đồng hồ & chọn Seri */}
+                      <div className="space-y-2 text-xs">
+                        <span className="text-stone-400 uppercase text-[10px] font-semibold tracking-wider">
+                          Đồng Hồ Trong Đơn & Số Seri Đáy Máy:
+                        </span>
+
+                        <div className="space-y-2">
+                          {order.items?.map((item: any) => {
+                            const availableList = availableSerialsByVariant[item.variantId] || [];
+                            const assignedSerial = item.serials && item.serials.length > 0 ? item.serials[0] : null;
+                            const chosenId = selectedPackingSerials[item.id] || (assignedSerial ? assignedSerial.id : '');
+
+                            return (
+                              <div
+                                key={item.id}
+                                className="p-3 rounded-xl bg-black/70 border border-white/[0.08] space-y-2"
+                              >
+                                <div className="flex justify-between items-start">
+                                  <div>
+                                    <div className="font-semibold text-white">
+                                      {item.variant?.product?.name || `Sản phẩm #${item.variantId}`}
+                                    </div>
+                                    <div className="text-[10px] text-stone-400">
+                                      {item.variant?.sku} • {item.variant?.color || item.variant?.mauMatSo || 'Bản Tiêu Chuẩn'} (x{item.quantity})
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="pt-1.5 border-t border-white/[0.05] flex items-center justify-between gap-2">
+                                  <label className="text-[11px] text-stone-300 flex items-center gap-1.5 shrink-0">
+                                    <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
+                                    Số Seri Máy:
+                                  </label>
+
+                                  {assignedSerial ? (
+                                    <span className="px-2.5 py-1 rounded bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 font-mono text-xs font-bold">
+                                      ✓ #{assignedSerial.serialNumber} (Đã niêm phong)
+                                    </span>
+                                  ) : (
+                                    <select
+                                      value={chosenId}
+                                      onChange={(e) =>
+                                        setSelectedPackingSerials({
+                                          ...selectedPackingSerials,
+                                          [item.id]: Number(e.target.value),
+                                        })
+                                      }
+                                      className="px-2.5 py-1.5 rounded-lg bg-black/90 border border-white/[0.15] text-white font-mono text-xs focus:outline-none focus:border-[#d4af37] w-56"
+                                    >
+                                      <option value="">-- Chọn Seri Từ Vault --</option>
+                                      {availableList.map((s) => (
+                                        <option key={s.id} value={s.id}>
+                                          #{s.serialNumber} ({s.location === 'showroom' ? 'Showroom' : 'Tủ Vault'})
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Action buttons */}
+                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.06]">
+                        <button
+                          type="button"
+                          disabled={isProcessing}
+                          onClick={() => handleWarehousePackOrder(order.id)}
+                          className="px-3.5 py-2 rounded-lg bg-purple-600/30 hover:bg-purple-600/40 text-purple-200 border border-purple-500/40 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-40"
+                        >
+                          <FontAwesomeIcon icon={isProcessing ? faSpinner : faCheck} className={isProcessing ? 'animate-spin' : ''} />
+                          <span>1. Xác Nhận Đúng Seri</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isProcessing}
+                          onClick={() => handleWarehouseDispatchGHN(order.id)}
+                          className="px-4 py-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg transition-all cursor-pointer disabled:opacity-40"
+                        >
+                          <FontAwesomeIcon icon={isProcessing ? faSpinner : faTruckFast} className={isProcessing ? 'animate-spin' : ''} />
+                          <span>2. Xuất Sang GHN Express</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

@@ -148,6 +148,31 @@ export const cancelOrder = asyncHandler(async (req, res) => {
   });
 });
 
+export const warehousePackOrder = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { itemSerials } = req.body;
+  const staffId = req.user?.id || null;
+
+  const order = await orderService.warehousePackOrder(id, { itemSerials }, staffId);
+
+  return successResponse(res, {
+    message: 'Kho đã đóng gói & niêm phong đúng số Seri đồng hồ thành công',
+    data: order,
+  });
+});
+
+export const dispatchOrderToGHN = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const staffId = req.user?.id || null;
+
+  const result = await orderService.dispatchOrderToGHN(id, staffId);
+
+  return successResponse(res, {
+    message: `Đã xuất đơn sang GHN Express thành công! Mã vận đơn: ${result.trackingCode}`,
+    data: result,
+  });
+});
+
 export default {
   createOrder,
   getOrders,
@@ -157,4 +182,6 @@ export default {
   updateShipment,
   retryOrderPayment,
   cancelOrder,
+  warehousePackOrder,
+  dispatchOrderToGHN,
 };
