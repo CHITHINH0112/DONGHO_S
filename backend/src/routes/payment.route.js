@@ -5,6 +5,7 @@ import {
   vnpayIpn,
   handleSepayWebhook,
   checkOrderPaymentStatus,
+  resetOrderPaymentStatus,
 } from '../controllers/payment.controller.js';
 import { verifyToken } from '../middlewares/auth.middleware.js';
 
@@ -18,6 +19,7 @@ router.get('/vnpay/ipn', vnpayIpn);
 // SePay VietQR Payment Automation Endpoints
 router.post('/sepay-webhook', handleSepayWebhook);
 router.get('/sepay-status/:orderCode', checkOrderPaymentStatus);
+router.post('/sepay-reset/:orderCode', resetOrderPaymentStatus);
 
 export default router;
 

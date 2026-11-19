@@ -25,6 +25,7 @@ import {
   faSpinner,
   faCheck,
   faBuildingColumns,
+  faRotateRight,
 } from "@fortawesome/free-solid-svg-icons";
 import { BOUTIQUE_BANK_CONFIG, generateVietQrUrl } from "@/config/bankConfig";
 
@@ -91,12 +92,17 @@ function CheckoutSuccessContent() {
     };
   }, [currentOrder?.id, isPaid, markOrderAsPaid, showToast]);
 
+  // Tính số tiền thiếu: Luôn bằng 50% số tiền của đơn hàng (đảm bảo luôn < totalVND kể cả đơn giá trị nhỏ như 123đ)
+  const underpaidSimAmount = currentOrder?.totalVND > 1
+    ? Math.floor(currentOrder.totalVND / 2)
+    : 0;
+
   // Dev Webhook Simulator (Bắn webhook SePay giả lập để test ngay lập tức)
   const handleSimulateSepayWebhook = async (simulateUnderpaid = false) => {
     if (!currentOrder) return;
     setIsSimulating(true);
     try {
-      const transferAmount = simulateUnderpaid ? 1000 : currentOrder.totalVND;
+      const transferAmount = simulateUnderpaid ? underpaidSimAmount : currentOrder.totalVND;
       const mockPayload = {
         isSimulated: true,
         gateway: BOUTIQUE_BANK_CONFIG.bankName || "Vietcombank",
@@ -110,7 +116,7 @@ function CheckoutSuccessContent() {
       };
 
       const res = await apiClient.post("/payment/sepay-webhook", mockPayload);
-      if (res.data?.success && !simulateUnderpaid) {
+      if (res.data?.success && !simulateUnderpaid && !res.data?.data?.isUnderpaid) {
         setIsPaid(true);
         setUnderpaidInfo(null);
         setPaidReceipt({
@@ -124,19 +130,34 @@ function CheckoutSuccessContent() {
           markOrderAsPaid(currentOrder.id);
         }
         watchAudio.chime();
-        showToast("⚡ [DEV TEST] SePay Webhook: Xác nhận thanh toán ĐỦ thành công!");
-      } else if (simulateUnderpaid || res.data?.data?.isUnderpaid) {
+        showToast("⚡ [DEV TEST] SePay: Đã xác nhận thanh toán ĐỦ 100%!");
+      } else {
+        const remaining = Math.max(0, currentOrder.totalVND - transferAmount);
         setUnderpaidInfo({
           paidAmount: transferAmount,
           expectedAmount: currentOrder.totalVND,
-          remainingAmount: currentOrder.totalVND - transferAmount,
+          remainingAmount: remaining,
         });
-        showToast("⚠️ [DEV TEST] SePay: Đã ghi nhận chuyển thiếu 1.000₫ (Hệ thống không duyệt đơn)!");
+        showToast(`⚠️ [DEV TEST] Khách chỉ chuyển ${transferAmount.toLocaleString("vi-VN")}₫ / Tổng ${currentOrder.totalVND.toLocaleString("vi-VN")}₫!`);
       }
     } catch (err: any) {
       showToast("Lỗi bắn Webhook SePay: " + (err.response?.data?.message || err.message));
     } finally {
       setIsSimulating(false);
+    }
+  };
+
+  // Reset trạng thái thanh toán về chưa thanh toán (dành cho Dev Test vòng lặp)
+  const handleResetPayment = async () => {
+    if (!currentOrder) return;
+    try {
+      await apiClient.post(`/payment/sepay-reset/${encodeURIComponent(currentOrder.id)}`);
+      setIsPaid(false);
+      setUnderpaidInfo(null);
+      setPaidReceipt(null);
+      showToast("🔄 Đã reset đơn hàng về trạng thái Chưa Thanh Toán để test tiếp!");
+    } catch (err: any) {
+      showToast("Lỗi reset đơn: " + (err.response?.data?.message || err.message));
     }
   };
 
@@ -233,11 +254,22 @@ function CheckoutSuccessContent() {
 
               <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 text-xs text-emerald-300/90 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <p className="leading-relaxed">
-                  Cỗ máy thời gian của Quý khách đã chính thức bước vào khâu niêm phong kẹp chì an ninh và chuẩn bị chuyên cơ bàn giao.
+                  Sản phẩm của Quý khách đã chính thức bước vào khâu niêm phong và chuẩn bị bàn giao vận chuyển.
                 </p>
-                <span className="text-emerald-400 font-mono text-[11px] shrink-0 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-                  ✓ Kích Hoạt Bảo Hành Toàn Cầu
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-emerald-400 font-mono text-[11px] px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+                    ✓ Kích Hoạt Bảo Hành Toàn Cầu
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleResetPayment}
+                    className="px-3 py-1 rounded-lg bg-black/40 hover:bg-black/60 border border-emerald-500/30 text-[11px] font-mono text-emerald-300 hover:text-white flex items-center gap-1.5 cursor-pointer transition-all"
+                    title="Reset đơn hàng về trạng thái chưa thanh toán để test lại các kịch bản khác"
+                  >
+                    <FontAwesomeIcon icon={faRotateRight} className="w-2.5 h-2.5 text-[#d4af37]" />
+                    <span>🔄 [DEV TEST] Reset Đơn</span>
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
@@ -392,10 +424,20 @@ function CheckoutSuccessContent() {
                         disabled={isSimulating}
                         onClick={() => handleSimulateSepayWebhook(true)}
                         className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/40 text-amber-300 hover:text-white text-xs font-mono flex items-center justify-center gap-2 cursor-pointer transition-all hover:scale-102"
-                        title="Bắn webhook giả lập chỉ chuyển 1.000₫ để test kiểm tra số tiền"
+                        title={`Bắn webhook giả lập chỉ chuyển ${underpaidSimAmount.toLocaleString("vi-VN")}₫ (50% giá trị đơn hàng) để kiểm tra đối soát`}
                       >
                         <FontAwesomeIcon icon={faShieldHalved} className="text-amber-400" />
-                        <span>⚠️ [TEST] Chuyển Thiếu (1.000₫)</span>
+                        <span>⚠️ [TEST] Chuyển Thiếu ({underpaidSimAmount.toLocaleString("vi-VN")}₫)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleResetPayment}
+                        className="flex-1 sm:flex-none px-3 py-2 rounded-xl bg-muted/30 hover:bg-muted/60 border border-border text-muted-foreground hover:text-white text-xs font-mono flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                        title="Xóa cache và đưa đơn về trạng thái chưa thanh toán để test lại"
+                      >
+                        <FontAwesomeIcon icon={faRotateRight} className="w-3 h-3 text-[#d4af37]" />
+                        <span>🔄 Reset</span>
                       </button>
                     </div>
                   </div>

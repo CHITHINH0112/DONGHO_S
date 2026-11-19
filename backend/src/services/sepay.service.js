@@ -319,6 +319,37 @@ class SepayService {
       status: 'unpaid',
     };
   }
+
+  /**
+   * Reset trạng thái đơn hàng và xóa bộ nhớ cache (Dành riêng cho Dev Test vòng lặp)
+   */
+  async resetOrderStatus(orderCode) {
+    if (!orderCode) return false;
+    const cleanCode = String(orderCode).trim().toUpperCase();
+    sepayPaidOrdersCache.delete(cleanCode);
+    sepayPaidOrdersCache.delete(cleanCode.replace(/-/g, ''));
+
+    try {
+      const order = await Order.findOne({
+        where: {
+          [Op.or]: [
+            { orderCode: cleanCode },
+            { orderCode: cleanCode.replace(/-/g, '') },
+            { orderCode: { [Op.like]: `%${cleanCode}%` } },
+          ],
+        },
+      });
+      if (order) {
+        order.paymentStatus = 'unpaid';
+        order.orderStatus = 'pending';
+        await order.save();
+      }
+      return true;
+    } catch (err) {
+      console.warn('[SePay Service] Lỗi reset trạng thái đơn:', err.message);
+      return false;
+    }
+  }
 }
 
 const sepayService = new SepayService();

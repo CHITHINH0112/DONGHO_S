@@ -90,11 +90,24 @@ export const checkOrderPaymentStatus = asyncHandler(async (req, res) => {
   });
 });
 
+/**
+ * Endpoint Reset trạng thái đơn hàng về Chưa Thanh Toán (Dành cho Dev Test)
+ */
+export const resetOrderPaymentStatus = asyncHandler(async (req, res) => {
+  const { orderCode } = req.params;
+  await sepayService.resetOrderStatus(orderCode);
+
+  return successResponse(res, {
+    message: `Đã reset trạng thái đơn hàng #${orderCode} về chưa thanh toán`,
+  });
+});
+
 export default {
   createVNPayUrl,
   vnpayReturn,
   vnpayIpn,
   handleSepayWebhook,
   checkOrderPaymentStatus,
+  resetOrderPaymentStatus,
 };
 
