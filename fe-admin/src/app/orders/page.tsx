@@ -36,6 +36,14 @@ import {
   faTriangleExclamation,
   faShieldHalved,
   faRotate,
+  faBox,
+  faTruck,
+  faBan,
+  faSpinner,
+  faCheckDouble,
+  faCircleXmark,
+  faCircleExclamation,
+  faPenToSquare,
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
 import { useAdminAuth } from '@/context/AdminAuthContext';
@@ -93,8 +101,8 @@ interface RealOrder {
   tongTienBanDau: number;
   tongTienDonHang: number;
   paymentMethod: string;
-  paymentStatus: 'paid' | 'unpaid' | 'refunded';
-  orderStatus: 'pending' | 'shipping' | 'completed' | 'cancelled';
+  paymentStatus: 'paid' | 'unpaid' | 'partially_paid' | 'refunded';
+  orderStatus: 'pending' | 'confirmed' | 'packing' | 'shipping' | 'completed' | 'cancelled' | 'returned';
   createdAt: string;
   user?: {
     id: number;
@@ -108,6 +116,20 @@ interface RealOrder {
       discountPercent?: number;
     };
     totalSpending?: number;
+  };
+  address?: {
+    id: number;
+    receiverName?: string;
+    phone?: string;
+    address?: string;
+  };
+  shipment?: {
+    id: number;
+    tenHangGiao?: string;
+    trackingCode?: string;
+    shippingFee?: number;
+    status?: string;
+    note?: string;
   };
   items?: OrderItemData[];
   orderVouchers?: OrderVoucherData[];
@@ -207,9 +229,37 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<RealOrder[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [filterPaymentStatus, setFilterPaymentStatus] = useState<string>('ALL');
   const [filterChannel, setFilterChannel] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [todayStr, setTodayStr] = useState<string>('');
+  const [updatingOrderId, setUpdatingOrderId] = useState<number | null>(null);
+
+  // Cancel Modal State
+  const [cancellingOrder, setCancellingOrder] = useState<RealOrder | null>(null);
+  const [cancelReason, setCancelReason] = useState<string>('Khách hàng đổi ý / Hủy theo yêu cầu');
+  const [isSubmittingCancel, setIsSubmittingCancel] = useState<boolean>(false);
+
+  // Shipment Modal State
+  const [shipmentOrder, setShipmentOrder] = useState<RealOrder | null>(null);
+  const [shipmentCarrier, setShipmentCarrier] = useState<string>('Giao Hàng Nhanh (GHN Express)');
+  const [shipmentTrackingCode, setShipmentTrackingCode] = useState<string>('');
+  const [shipmentFee, setShipmentFee] = useState<number>(0);
+  const [shipmentNote, setShipmentNote] = useState<string>('');
+  const [isSubmittingShipment, setIsSubmittingShipment] = useState<boolean>(false);
+
+  // Print Invoice State
+  const [orderForPrint, setOrderForPrint] = useState<RealOrder | null>(null);
+
+  // Toast Notification State
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage(null);
+    }, 3500);
+  };
 
   // State: View Order Detail Modal
   const [selectedOrderForView, setSelectedOrderForView] = useState<RealOrder | null>(null);
@@ -298,6 +348,168 @@ export default function OrdersPage() {
     fetchActiveShift();
     fetchProducts();
   }, []);
+
+  // Helper: Status Configs & Badges
+  const getOrderStatusConfig = (status: string) => {
+    switch (status) {
+      case 'confirmed':
+        return { label: 'Đã Duyệt Đơn', color: 'bg-sky-500/15 text-sky-400 border-sky-500/30' };
+      case 'packing':
+        return { label: 'Đang Đóng Gói', color: 'bg-purple-500/15 text-purple-400 border-purple-500/30' };
+      case 'shipping':
+        return { label: 'Đang Vận Chuyển', color: 'bg-blue-500/15 text-blue-400 border-blue-500/30' };
+      case 'completed':
+        return { label: 'Bàn Giao Hoàn Tất', color: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
+      case 'cancelled':
+        return { label: 'Đã Hủy Đơn', color: 'bg-red-500/15 text-red-400 border-red-500/30' };
+      case 'returned':
+        return { label: 'Đổi Trả Hàng', color: 'bg-orange-500/15 text-orange-400 border-orange-500/30' };
+      default: // pending
+        return { label: 'Chờ Tiếp Nhận', color: 'bg-amber-500/15 text-amber-400 border-amber-500/30' };
+    }
+  };
+
+  const getPaymentStatusConfig = (status: string) => {
+    switch (status) {
+      case 'paid':
+        return { label: 'Đã Thu Đủ Tiền', color: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
+      case 'partially_paid':
+        return { label: 'Thu Thiếu Một Phần', color: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+      case 'refunded':
+        return { label: 'Đã Hoàn Tiền', color: 'bg-rose-500/15 text-rose-400 border-rose-500/30' };
+      default: // unpaid
+        return { label: 'Chưa Thanh Toán', color: 'bg-stone-500/15 text-stone-300 border-stone-500/30' };
+    }
+  };
+
+  // Cập nhật trạng thái đơn hàng (orderStatus & tùy chọn paymentStatus)
+  const handleUpdateOrderStatus = async (orderId: number, newOrderStatus: string, newPaymentStatus?: string) => {
+    setUpdatingOrderId(orderId);
+    try {
+      const payload: any = { orderStatus: newOrderStatus };
+      if (newPaymentStatus) {
+        payload.paymentStatus = newPaymentStatus;
+      }
+      const res = await apiClient.put(`/orders/${orderId}/status`, payload);
+      if (res.data?.success) {
+        const updated = res.data.data;
+        setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...updated } : o)));
+        if (selectedOrderForView && selectedOrderForView.id === orderId) {
+          setSelectedOrderForView((prev) => (prev ? { ...prev, ...updated } : null));
+        }
+        showToast(`✓ Đã chuyển trạng thái đơn #${orderId} sang "${getOrderStatusConfig(newOrderStatus).label}"`);
+      }
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Lỗi khi cập nhật trạng thái đơn hàng');
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
+  // Cập nhật trạng thái thanh toán (paymentStatus)
+  const handleUpdatePaymentStatus = async (orderId: number, newPaymentStatus: string) => {
+    setUpdatingOrderId(orderId);
+    try {
+      const res = await apiClient.put(`/orders/${orderId}/status`, { paymentStatus: newPaymentStatus });
+      if (res.data?.success) {
+        const updated = res.data.data;
+        setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...updated } : o)));
+        if (selectedOrderForView && selectedOrderForView.id === orderId) {
+          setSelectedOrderForView((prev) => (prev ? { ...prev, ...updated } : null));
+        }
+        showToast(`✓ Đã cập nhật thanh toán đơn #${orderId} sang "${getPaymentStatusConfig(newPaymentStatus).label}"`);
+      }
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Lỗi khi cập nhật trạng thái thanh toán');
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
+  // Hủy đơn hàng kèm lý do
+  const handleConfirmCancelOrder = async () => {
+    if (!cancellingOrder) return;
+    setIsSubmittingCancel(true);
+    try {
+      const res = await apiClient.post(`/orders/${cancellingOrder.id}/cancel`, {
+        reason: cancelReason || 'Hủy theo yêu cầu của quản lý',
+      });
+      if (res.data?.success) {
+        setOrders((prev) => prev.map((o) => (o.id === cancellingOrder.id ? { ...o, orderStatus: 'cancelled' } : o)));
+        if (selectedOrderForView && selectedOrderForView.id === cancellingOrder.id) {
+          setSelectedOrderForView((prev) => (prev ? { ...prev, orderStatus: 'cancelled' } : null));
+        }
+        setCancellingOrder(null);
+        showToast(`✓ Đã hủy đơn hàng #${cancellingOrder.orderCode}`);
+      }
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Lỗi khi hủy đơn hàng');
+    } finally {
+      setIsSubmittingCancel(false);
+    }
+  };
+
+  // Mở modal tạo/cập nhật vận đơn GHN
+  const handleOpenShipmentModal = (order: RealOrder) => {
+    setShipmentOrder(order);
+    setShipmentCarrier(order.shipment?.tenHangGiao || 'Giao Hàng Nhanh (GHN Express)');
+    setShipmentTrackingCode(order.shipment?.trackingCode || `GHN-LUX-${order.id}-${Math.floor(1000 + Math.random() * 9000)}`);
+    setShipmentFee(Number(order.shipment?.shippingFee || 0));
+    setShipmentNote(order.shipment?.note || 'Đồng hồ cao cấp kẹp chì bảo hiểm 100%');
+  };
+
+  // Lưu thông tin vận đơn
+  const handleSaveShipment = async () => {
+    if (!shipmentOrder) return;
+    if (!shipmentTrackingCode.trim()) {
+      alert('Vui lòng nhập mã vận đơn.');
+      return;
+    }
+    setIsSubmittingShipment(true);
+    try {
+      const res = await apiClient.put(`/orders/${shipmentOrder.id}/shipment`, {
+        tenHangGiao: shipmentCarrier,
+        trackingCode: shipmentTrackingCode.trim(),
+        shippingFee: shipmentFee,
+        status: 'ready_to_pick',
+        note: shipmentNote,
+      });
+
+      if (res.data?.success) {
+        const shipmentData = res.data.data;
+        let newStatus = shipmentOrder.orderStatus;
+        if (shipmentOrder.orderStatus === 'pending' || shipmentOrder.orderStatus === 'confirmed' || shipmentOrder.orderStatus === 'packing') {
+          newStatus = 'shipping';
+        }
+        setOrders((prev) =>
+          prev.map((o) =>
+            o.id === shipmentOrder.id
+              ? { ...o, shipment: shipmentData, orderStatus: newStatus }
+              : o
+          )
+        );
+        if (selectedOrderForView && selectedOrderForView.id === shipmentOrder.id) {
+          setSelectedOrderForView((prev) =>
+            prev ? { ...prev, shipment: shipmentData, orderStatus: newStatus } : null
+          );
+        }
+        setShipmentOrder(null);
+        showToast(`✓ Đã lưu vận đơn ${shipmentTrackingCode.trim()} thành công!`);
+      }
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Lỗi khi lưu thông tin vận đơn');
+    } finally {
+      setIsSubmittingShipment(false);
+    }
+  };
+
+  // In hóa đơn
+  const handlePrint = (order: RealOrder) => {
+    setOrderForPrint(order);
+    setTimeout(() => {
+      window.print();
+    }, 300);
+  };
 
   // Customer search with debounce or manual trigger
   const handleSearchCustomers = async (keyword: string) => {
@@ -658,13 +870,15 @@ export default function OrdersPage() {
   // Filter Orders for Display
   const filteredOrders = orders.filter((ord) => {
     if (filterStatus !== 'ALL' && ord.orderStatus !== filterStatus) return false;
+    if (filterPaymentStatus !== 'ALL' && ord.paymentStatus !== filterPaymentStatus) return false;
     if (filterChannel !== 'ALL' && ord.banOnlineHoacOffline !== filterChannel) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       const codeMatch = ord.orderCode?.toLowerCase().includes(q);
       const custMatch = ord.user?.name?.toLowerCase().includes(q);
       const phoneMatch = ord.user?.phone?.includes(q);
-      if (!codeMatch && !custMatch && !phoneMatch) return false;
+      const trackingMatch = ord.shipment?.trackingCode?.toLowerCase().includes(q);
+      if (!codeMatch && !custMatch && !phoneMatch && !trackingMatch) return false;
     }
     return true;
   });
@@ -758,13 +972,16 @@ export default function OrdersPage() {
                 />
               </div>
 
-              {/* Status Tabs */}
-              <div className="flex items-center gap-1 bg-black/40 p-1 rounded-lg border border-white/[0.06] text-[11px]">
+              {/* Order Status Tabs */}
+              <div className="flex items-center gap-1 bg-black/40 p-1 rounded-lg border border-white/[0.06] text-[11px] overflow-x-auto max-w-full">
                 {[
-                  { id: 'ALL', label: 'Tất Cả' },
-                  { id: 'completed', label: 'Hoàn Tất' },
+                  { id: 'ALL', label: 'Tất Cả Đơn' },
                   { id: 'pending', label: 'Chờ Xử Lý' },
+                  { id: 'confirmed', label: 'Đã Duyệt' },
+                  { id: 'packing', label: 'Đóng Gói' },
                   { id: 'shipping', label: 'Vận Chuyển' },
+                  { id: 'completed', label: 'Hoàn Tất' },
+                  { id: 'cancelled', label: 'Đã Hủy' },
                 ].map((t) => (
                   <button
                     key={t.id}
@@ -776,6 +993,29 @@ export default function OrdersPage() {
                     }`}
                   >
                     {t.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Payment Status Tabs */}
+              <div className="flex items-center gap-1 bg-black/40 p-1 rounded-lg border border-white/[0.06] text-[11px] overflow-x-auto max-w-full">
+                {[
+                  { id: 'ALL', label: 'Tiền: Tất Cả' },
+                  { id: 'paid', label: 'Đã Thu Đủ' },
+                  { id: 'unpaid', label: 'Chưa Thu' },
+                  { id: 'partially_paid', label: 'Thu Thiếu' },
+                  { id: 'refunded', label: 'Hoàn Tiền' },
+                ].map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => setFilterPaymentStatus(p.id)}
+                    className={`px-2 py-1 rounded transition-colors whitespace-nowrap ${
+                      filterPaymentStatus === p.id
+                        ? 'bg-amber-600/90 text-white font-medium'
+                        : 'text-stone-400 hover:text-white'
+                    }`}
+                  >
+                    {p.label}
                   </button>
                 ))}
               </div>
@@ -811,11 +1051,11 @@ export default function OrdersPage() {
                   <th className="py-3 px-4 whitespace-nowrap">Mã Đơn & Giờ Tạo</th>
                   <th className="py-3 px-4 whitespace-nowrap">Khách Hàng & VIP</th>
                   <th className="py-3 px-4 whitespace-nowrap">Đồng Hồ Đặt Mua</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Kênh & Ca Trực</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Kênh & Vận Chuyển</th>
                   <th className="py-3 px-4 whitespace-nowrap">Thanh Toán</th>
                   <th className="py-3 px-4 whitespace-nowrap">Tổng Đơn Hàng</th>
                   <th className="py-3 px-4 whitespace-nowrap">Trạng Thái</th>
-                  <th className="py-3 px-4 whitespace-nowrap text-right">Chi Tiết</th>
+                  <th className="py-3 px-4 whitespace-nowrap text-right">Thao Tác Quản Lý</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
@@ -923,29 +1163,41 @@ export default function OrdersPage() {
                           </div>
                         </td>
 
-                        {/* Payment Method */}
+                        {/* Payment Method & Status */}
                         <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            {order.paymentMethod === 'cash' ? (
-                              <span className="text-[#d4af37] font-mono text-[11px] inline-flex items-center gap-1">
-                                <FontAwesomeIcon icon={faMoneyBillWave} className="text-[10px]" />
-                                Tiền Mặt Két
-                              </span>
-                            ) : order.paymentMethod === 'bank_transfer' || order.paymentMethod === 'vnpay' ? (
-                              <span className="text-sky-400 font-mono text-[11px] inline-flex items-center gap-1">
-                                <FontAwesomeIcon icon={faBuildingColumns} className="text-[10px]" />
-                                VietQR Ngân Hàng
-                              </span>
-                            ) : order.paymentMethod === 'mixed' ? (
-                              <span className="text-purple-400 font-mono text-[11px] inline-flex items-center gap-1">
-                                <FontAwesomeIcon icon={faCoins} className="text-[10px]" />
-                                Hỗn Hợp (Split)
-                              </span>
-                            ) : (
-                              <span className="text-stone-400 font-mono text-[11px] uppercase">
-                                {order.paymentMethod}
-                              </span>
-                            )}
+                          <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-1.5">
+                              {order.paymentMethod === 'cash' ? (
+                                <span className="text-[#d4af37] font-mono text-[11px] inline-flex items-center gap-1">
+                                  <FontAwesomeIcon icon={faMoneyBillWave} className="text-[10px]" />
+                                  Tiền Mặt Két
+                                </span>
+                              ) : order.paymentMethod === 'bank_transfer' || order.paymentMethod === 'vnpay' ? (
+                                <span className="text-sky-400 font-mono text-[11px] inline-flex items-center gap-1">
+                                  <FontAwesomeIcon icon={faBuildingColumns} className="text-[10px]" />
+                                  VietQR Ngân Hàng
+                                </span>
+                              ) : order.paymentMethod === 'mixed' ? (
+                                <span className="text-purple-400 font-mono text-[11px] inline-flex items-center gap-1">
+                                  <FontAwesomeIcon icon={faCoins} className="text-[10px]" />
+                                  Hỗn Hợp (Split)
+                                </span>
+                              ) : (
+                                <span className="text-stone-400 font-mono text-[11px] uppercase">
+                                  {order.paymentMethod}
+                                </span>
+                              )}
+                            </div>
+                            <div>
+                              {(() => {
+                                const payCfg = getPaymentStatusConfig(order.paymentStatus);
+                                return (
+                                  <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono border ${payCfg.color}`}>
+                                    {payCfg.label}
+                                  </span>
+                                );
+                              })()}
+                            </div>
                           </div>
                         </td>
 
@@ -959,40 +1211,123 @@ export default function OrdersPage() {
                           )}
                         </td>
 
-                        {/* Status Badge */}
+                        {/* Order Status Badge */}
                         <td className="py-3 px-4 whitespace-nowrap">
-                          {order.orderStatus === 'completed' ? (
-                            <span className="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5" />
-                              Hoàn Tất
-                            </span>
-                          ) : order.orderStatus === 'shipping' ? (
-                            <span className="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-medium bg-sky-500/10 text-sky-400 border border-sky-500/30">
-                              <span className="w-1.5 h-1.5 rounded-full bg-sky-400 mr-1.5" />
-                              Vận Chuyển
-                            </span>
-                          ) : order.orderStatus === 'cancelled' ? (
-                            <span className="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-medium bg-red-500/10 text-red-400 border border-red-500/30">
-                              <span className="w-1.5 h-1.5 rounded-full bg-red-400 mr-1.5" />
-                              Đã Hủy
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mr-1.5" />
-                              Chờ Xử Lý
-                            </span>
-                          )}
+                          {(() => {
+                            const statusCfg = getOrderStatusConfig(order.orderStatus);
+                            return (
+                              <span className={`inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-medium border ${statusCfg.color}`}>
+                                <span className="w-1.5 h-1.5 rounded-full bg-current mr-1.5" />
+                                {statusCfg.label}
+                              </span>
+                            );
+                          })()}
                         </td>
 
-                        {/* Action View */}
+                        {/* Action View & Quick Operations */}
                         <td className="py-3 px-4 whitespace-nowrap text-right">
-                          <button
-                            onClick={() => setSelectedOrderForView(order)}
-                            className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 hover:text-white transition-colors"
-                            title="Xem Hóa Đơn Chi Tiết"
-                          >
-                            <FontAwesomeIcon icon={faEye} />
-                          </button>
+                          <div className="flex items-center justify-end gap-1.5">
+                            {/* Quick Next Lifecycle Action */}
+                            {order.orderStatus === 'pending' && (
+                              <button
+                                onClick={() => handleUpdateOrderStatus(order.id, 'confirmed')}
+                                disabled={updatingOrderId === order.id}
+                                className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 border border-sky-500/30 text-[11px] font-medium transition-all flex items-center gap-1 cursor-pointer"
+                                title="Duyệt đơn hàng trực tuyến này"
+                              >
+                                <FontAwesomeIcon icon={updatingOrderId === order.id ? faSpinner : faCheck} className={updatingOrderId === order.id ? 'animate-spin' : ''} />
+                                <span>Duyệt Đơn</span>
+                              </button>
+                            )}
+
+                            {order.orderStatus === 'confirmed' && (
+                              <button
+                                onClick={() => handleUpdateOrderStatus(order.id, 'packing')}
+                                disabled={updatingOrderId === order.id}
+                                className="px-2.5 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 text-purple-400 border border-purple-500/30 text-[11px] font-medium transition-all flex items-center gap-1 cursor-pointer"
+                                title="Chuyển sang khâu đóng gói niêm phong kẹp chì"
+                              >
+                                <FontAwesomeIcon icon={updatingOrderId === order.id ? faSpinner : faBox} className={updatingOrderId === order.id ? 'animate-spin' : ''} />
+                                <span>Đóng Gói</span>
+                              </button>
+                            )}
+
+                            {order.orderStatus === 'packing' && (
+                              <button
+                                onClick={() => handleOpenShipmentModal(order)}
+                                disabled={updatingOrderId === order.id}
+                                className="px-2.5 py-1 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 text-[11px] font-medium transition-all flex items-center gap-1 cursor-pointer"
+                                title="Giao cho hãng vận chuyển GHN Express"
+                              >
+                                <FontAwesomeIcon icon={updatingOrderId === order.id ? faSpinner : faTruck} className={updatingOrderId === order.id ? 'animate-spin' : ''} />
+                                <span>Giao GHN</span>
+                              </button>
+                            )}
+
+                            {order.orderStatus === 'shipping' && (
+                              <button
+                                onClick={() => handleUpdateOrderStatus(order.id, 'completed')}
+                                disabled={updatingOrderId === order.id}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-[11px] font-medium transition-all flex items-center gap-1 cursor-pointer"
+                                title="Xác nhận khách đã nhận kiệt tác & hoàn tất"
+                              >
+                                <FontAwesomeIcon icon={updatingOrderId === order.id ? faSpinner : faCheckDouble} className={updatingOrderId === order.id ? 'animate-spin' : ''} />
+                                <span>Hoàn Tất</span>
+                              </button>
+                            )}
+
+                            {/* Collect money quick action if unpaid */}
+                            {(order.paymentStatus === 'unpaid' || order.paymentStatus === 'partially_paid') && order.orderStatus !== 'cancelled' && (
+                              <button
+                                onClick={() => handleUpdatePaymentStatus(order.id, 'paid')}
+                                disabled={updatingOrderId === order.id}
+                                className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition-colors cursor-pointer"
+                                title="Xác nhận đã thu đủ tiền"
+                              >
+                                <FontAwesomeIcon icon={faMoneyBillWave} />
+                              </button>
+                            )}
+
+                            {/* Shipment modal trigger for online orders */}
+                            {order.banOnlineHoacOffline === 'online' && (
+                              <button
+                                onClick={() => handleOpenShipmentModal(order)}
+                                className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-sky-400 border border-white/[0.08] transition-colors cursor-pointer"
+                                title="Cập nhật Vận đơn GHN Express"
+                              >
+                                <FontAwesomeIcon icon={faTruckFast} />
+                              </button>
+                            )}
+
+                            {/* Print Invoice button */}
+                            <button
+                              onClick={() => handlePrint(order)}
+                              className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-amber-400 border border-white/[0.08] transition-colors cursor-pointer"
+                              title="In Hóa Đơn & Biên Bản Bàn Giao"
+                            >
+                              <FontAwesomeIcon icon={faPrint} />
+                            </button>
+
+                            {/* View Detail button */}
+                            <button
+                              onClick={() => setSelectedOrderForView(order)}
+                              className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 hover:text-white border border-white/[0.08] transition-colors cursor-pointer"
+                              title="Xem Chi Tiết & Tiến Trình"
+                            >
+                              <FontAwesomeIcon icon={faEye} />
+                            </button>
+
+                            {/* Cancel button */}
+                            {order.orderStatus !== 'completed' && order.orderStatus !== 'cancelled' && (
+                              <button
+                                onClick={() => setCancellingOrder(order)}
+                                className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 transition-colors cursor-pointer"
+                                title="Hủy Đơn Hàng"
+                              >
+                                <FontAwesomeIcon icon={faBan} />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1695,135 +2030,733 @@ export default function OrdersPage() {
         )}
 
         {/* =========================================================================
-            MODAL 3: XEM CHI TIẾT HÓA ĐƠN ĐƠN HÀNG (VIEW ORDER INVOICE)
+            MODAL 3: XEM CHI TIẾT HÓA ĐƠN & ĐIỀU PHỐI ĐƠN HÀNG (VIEW & MANAGE ORDER)
         ========================================================================= */}
         {selectedOrderForView && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-            <div className="luxury-card w-full max-w-2xl p-6 rounded-2xl border border-white/[0.1] bg-[#0c130e] space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="luxury-card w-full max-w-3xl p-6 rounded-2xl border border-white/[0.1] bg-[#0c130e] space-y-5 max-h-[92vh] overflow-y-auto shadow-2xl">
+              {/* Modal Header */}
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-white tracking-wide uppercase flex items-center gap-2">
-                    <FontAwesomeIcon icon={faReceipt} className="text-[#d4af37]" />
-                    Hóa Đơn Chi Tiết: {selectedOrderForView.orderCode}
-                  </h3>
-                  <span className="text-[11px] text-stone-400 font-mono">
-                    Ngày tạo: {formatOrderDateTime(selectedOrderForView.createdAt)}
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/30 flex items-center justify-center text-lg">
+                    <FontAwesomeIcon icon={faReceipt} />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold text-white tracking-wide uppercase">
+                        Hóa Đơn & Điều Phối: {selectedOrderForView.orderCode}
+                      </h3>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                        selectedOrderForView.banOnlineHoacOffline === 'online'
+                          ? 'bg-sky-500/10 text-sky-400 border-sky-500/30'
+                          : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                      }`}>
+                        <FontAwesomeIcon
+                          icon={selectedOrderForView.banOnlineHoacOffline === 'online' ? faGlobe : faStore}
+                          className="mr-1"
+                        />
+                        {selectedOrderForView.banOnlineHoacOffline === 'online' ? 'Website Online' : 'Quầy Showroom'}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-stone-400 font-mono">
+                      Khởi tạo lúc: {formatOrderDateTime(selectedOrderForView.createdAt)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handlePrint(selectedOrderForView)}
+                    className="px-3 py-1.5 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#d4af37] border border-[#d4af37]/40 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                    title="In hóa đơn biên nhận A4"
+                  >
+                    <FontAwesomeIcon icon={faPrint} />
+                    <span>In Hóa Đơn</span>
+                  </button>
+                  <button
+                    onClick={() => setSelectedOrderForView(null)}
+                    className="p-1.5 text-stone-400 hover:text-white rounded-lg hover:bg-white/[0.05] transition-colors"
+                  >
+                    <FontAwesomeIcon icon={faXmark} />
+                  </button>
+                </div>
+              </div>
+
+              {/* INTERACTIVE LIFECYCLE STEPPER */}
+              <div className="p-4 rounded-xl bg-black/50 border border-white/[0.07] space-y-3">
+                <div className="flex items-center justify-between text-xs font-semibold uppercase text-stone-300">
+                  <span className="flex items-center gap-1.5">
+                    <FontAwesomeIcon icon={faRotate} className="text-[#d4af37]" />
+                    Tiến Trình Xử Lý Đơn Hàng (Lifecycle Stepper):
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded text-[10px] font-mono border ${getOrderStatusConfig(selectedOrderForView.orderStatus).color}`}>
+                    Trạng thái: {getOrderStatusConfig(selectedOrderForView.orderStatus).label}
                   </span>
                 </div>
 
+                {/* 5-step visual stepper */}
+                {selectedOrderForView.orderStatus === 'cancelled' ? (
+                  <div className="p-3 rounded-lg bg-red-950/40 border border-red-500/30 text-xs text-red-300 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <FontAwesomeIcon icon={faBan} className="text-red-400 text-sm" />
+                      <span>Đơn hàng này <b>ĐÃ ĐƯỢC HỦY</b>. Toàn bộ voucher và giữ chỗ kho đã được hoàn trả.</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-5 gap-2 text-center text-[10px]">
+                      {[
+                        { key: 'pending', label: '1. Chờ Duyệt', icon: faClock },
+                        { key: 'confirmed', label: '2. Đã Duyệt', icon: faCheck },
+                        { key: 'packing', label: '3. Đóng Gói', icon: faBox },
+                        { key: 'shipping', label: '4. Vận Chuyển', icon: faTruck },
+                        { key: 'completed', label: '5. Hoàn Tất', icon: faCheckDouble },
+                      ].map((step, sIdx) => {
+                        const stepOrder = ['pending', 'confirmed', 'packing', 'shipping', 'completed'];
+                        const currentIdx = stepOrder.indexOf(selectedOrderForView.orderStatus);
+                        const isPast = currentIdx >= sIdx;
+                        const isCurrent = selectedOrderForView.orderStatus === step.key;
+                        return (
+                          <div
+                            key={step.key}
+                            className={`p-2 rounded-lg border flex flex-col items-center gap-1 transition-all ${
+                              isCurrent
+                                ? 'bg-[#d4af37]/20 border-[#d4af37] text-[#d4af37] font-bold shadow-md'
+                                : isPast
+                                ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-400'
+                                : 'bg-black/40 border-white/[0.05] text-stone-500'
+                            }`}
+                          >
+                            <FontAwesomeIcon icon={step.icon} className={isCurrent ? 'text-sm animate-pulse' : 'text-xs'} />
+                            <span>{step.label}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Quick status transition actions inside modal */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06] text-xs">
+                      <span className="text-stone-400 text-[11px]">Chuyển nhanh trạng thái tiếp theo:</span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {selectedOrderForView.orderStatus === 'pending' && (
+                          <button
+                            type="button"
+                            disabled={updatingOrderId === selectedOrderForView.id}
+                            onClick={() => handleUpdateOrderStatus(selectedOrderForView.id, 'confirmed')}
+                            className="px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 font-semibold flex items-center gap-1.5 transition-colors"
+                          >
+                            <FontAwesomeIcon icon={faCheck} />
+                            Duyệt Tiếp Nhận Đơn
+                          </button>
+                        )}
+
+                        {selectedOrderForView.orderStatus === 'confirmed' && (
+                          <button
+                            type="button"
+                            disabled={updatingOrderId === selectedOrderForView.id}
+                            onClick={() => handleUpdateOrderStatus(selectedOrderForView.id, 'packing')}
+                            className="px-3 py-1.5 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 font-semibold flex items-center gap-1.5 transition-colors"
+                          >
+                            <FontAwesomeIcon icon={faBox} />
+                            Bắt Đầu Đóng Gói Niêm Phong
+                          </button>
+                        )}
+
+                        {(selectedOrderForView.orderStatus === 'confirmed' || selectedOrderForView.orderStatus === 'packing') && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenShipmentModal(selectedOrderForView)}
+                            className="px-3 py-1.5 rounded-lg bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/40 font-semibold flex items-center gap-1.5 transition-colors"
+                          >
+                            <FontAwesomeIcon icon={faTruckFast} />
+                            Bàn Giao GHN Express
+                          </button>
+                        )}
+
+                        {selectedOrderForView.orderStatus === 'shipping' && (
+                          <button
+                            type="button"
+                            disabled={updatingOrderId === selectedOrderForView.id}
+                            onClick={() => handleUpdateOrderStatus(selectedOrderForView.id, 'completed', 'paid')}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5 shadow transition-colors"
+                          >
+                            <FontAwesomeIcon icon={faCheckDouble} />
+                            Bàn Giao Hoàn Tất & Thu Đủ
+                          </button>
+                        )}
+
+                        {selectedOrderForView.orderStatus !== 'completed' && (
+                          <button
+                            type="button"
+                            onClick={() => setCancellingOrder(selectedOrderForView)}
+                            className="px-2.5 py-1.5 rounded-lg bg-red-950/40 hover:bg-red-900/50 text-red-300 border border-red-500/30 text-xs flex items-center gap-1 transition-colors"
+                          >
+                            <FontAwesomeIcon icon={faBan} />
+                            Hủy Đơn Hàng
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* PAYMENT RECONCILIATION BAR */}
+              <div className="p-4 rounded-xl bg-black/40 border border-white/[0.07] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <FontAwesomeIcon icon={faCoins} className="text-[#d4af37]" />
+                    <span className="text-stone-300 font-semibold uppercase text-xs">
+                      Đối Soát & Trạng Thái Thanh Toán:
+                    </span>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-mono border ${getPaymentStatusConfig(selectedOrderForView.paymentStatus).color}`}>
+                      {getPaymentStatusConfig(selectedOrderForView.paymentStatus).label}
+                    </span>
+                  </div>
+
+                  {/* Payment update actions */}
+                  <div className="flex items-center gap-2">
+                    {selectedOrderForView.paymentStatus !== 'paid' ? (
+                      <button
+                        type="button"
+                        disabled={updatingOrderId === selectedOrderForView.id}
+                        onClick={() => handleUpdatePaymentStatus(selectedOrderForView.id, 'paid')}
+                        className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-1 shadow transition-colors"
+                      >
+                        <FontAwesomeIcon icon={faCheck} />
+                        Xác Nhận Đã Thu Đủ Tiền
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={updatingOrderId === selectedOrderForView.id}
+                        onClick={() => {
+                          if (window.confirm(`Xác nhận hoàn tiền cho đơn hàng #${selectedOrderForView.orderCode}?`)) {
+                            handleUpdatePaymentStatus(selectedOrderForView.id, 'refunded');
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 border border-rose-500/30 text-xs transition-colors"
+                      >
+                        <FontAwesomeIcon icon={faRotate} className="mr-1" />
+                        Đánh Dấu Hoàn Tiền (Refund)
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-stone-400 flex flex-wrap items-center gap-4 pt-1 font-mono">
+                  <span>Phương thức: <strong className="text-stone-200 uppercase">{selectedOrderForView.paymentMethod}</strong></span>
+                  <span>•</span>
+                  <span>Tổng tiền: <strong className="text-[#d4af37] font-bold">{formatVND(selectedOrderForView.tongTienDonHang)}</strong></span>
+                  {selectedOrderForView.shiftId && (
+                    <>
+                      <span>•</span>
+                      <span className="text-emerald-400">Ca đối soát két: #{selectedOrderForView.shiftId}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* LOGISTICS & DELIVERY CARD (GHN EXPRESS) */}
+              <div className="p-4 rounded-xl bg-black/40 border border-white/[0.07] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="text-stone-300 font-semibold uppercase text-xs flex items-center gap-1.5">
+                    <FontAwesomeIcon icon={faTruckFast} className="text-emerald-400" />
+                    Vận Chuyển & Điều Phối Bưu Cục (GHN Express):
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleOpenShipmentModal(selectedOrderForView)}
+                    className="px-2.5 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-stone-200 border border-white/[0.1] text-[11px] flex items-center gap-1 transition-colors"
+                  >
+                    <FontAwesomeIcon icon={faPenToSquare} className="text-[#d4af37]" />
+                    {selectedOrderForView.shipment ? 'Cập Nhật Vận Đơn' : 'Tạo Vận Đơn GHN'}
+                  </button>
+                </div>
+
+                {selectedOrderForView.shipment ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
+                    <div className="p-3 rounded-lg bg-black/60 border border-white/[0.05] space-y-1">
+                      <div className="text-stone-400 text-[11px]">Hãng vận chuyển:</div>
+                      <div className="text-white font-medium flex items-center gap-1.5">
+                        <FontAwesomeIcon icon={faTruck} className="text-[#d4af37]" />
+                        {selectedOrderForView.shipment.tenHangGiao || 'Giao Hàng Nhanh (GHN Express)'}
+                      </div>
+                      <div className="text-stone-400 text-[11px] pt-1">Mã vận đơn bưu cục:</div>
+                      <div className="font-mono text-[#d4af37] font-bold tracking-wider">
+                        {selectedOrderForView.shipment.trackingCode || 'Chưa tạo'}
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-lg bg-black/60 border border-white/[0.05] space-y-1">
+                      <div className="text-stone-400 text-[11px]">Cước phí vận chuyển:</div>
+                      <div className="font-mono text-stone-200">
+                        {formatVND(selectedOrderForView.shipment.shippingFee || 0)}
+                      </div>
+                      <div className="text-stone-400 text-[11px] pt-1">Ghi chú an ninh & niêm phong:</div>
+                      <div className="text-stone-300 italic text-[11px]">
+                        {selectedOrderForView.shipment.note || 'Kẹp chì bảo mật 100%'}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-lg bg-black/40 border border-dashed border-white/[0.1] text-xs text-stone-400 flex items-center justify-between">
+                    <span>Đơn hàng chưa được gắn mã vận đơn giao nhận.</span>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenShipmentModal(selectedOrderForView)}
+                      className="px-2.5 py-1 rounded bg-[#d4af37]/20 text-[#d4af37] hover:bg-[#d4af37]/30 text-xs font-semibold transition-colors"
+                    >
+                      Bàn Giao GHN Express Ngay
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* CUSTOMER & RECIPIENT INFO */}
+              <div className="p-4 rounded-xl bg-black/40 border border-white/[0.06] space-y-2 text-xs">
+                <div className="text-[11px] font-semibold text-stone-300 uppercase tracking-wider flex items-center gap-1.5">
+                  <FontAwesomeIcon icon={faUser} className="text-[#d4af37]" />
+                  Thông Tin Khách Hàng & Nơi Nhận:
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-stone-300">
+                      <span>Tên khách hàng:</span>
+                      <strong className="text-white">{selectedOrderForView.user?.name || 'Khách Vãng Lai Showroom'}</strong>
+                    </div>
+                    <div className="flex justify-between text-stone-300">
+                      <span>Số điện thoại:</span>
+                      <span className="font-mono text-stone-200">{selectedOrderForView.user?.phone || 'Chưa cung cấp'}</span>
+                    </div>
+                    <div className="flex justify-between text-stone-300">
+                      <span>Email:</span>
+                      <span className="font-mono text-stone-200">{selectedOrderForView.user?.email || 'Chưa cung cấp'}</span>
+                    </div>
+                    {selectedOrderForView.user?.tier && (
+                      <div className="flex justify-between text-stone-300">
+                        <span>Hạng thẻ hội viên:</span>
+                        <span className="text-[#d4af37] font-semibold flex items-center gap-1">
+                          <FontAwesomeIcon icon={faCrown} />
+                          {selectedOrderForView.user.tier.name}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1 border-t sm:border-t-0 sm:border-l border-white/[0.08] sm:pl-3">
+                    <div className="text-stone-400 text-[11px]">Người nhận hàng:</div>
+                    <div className="text-white font-medium">
+                      {selectedOrderForView.address?.receiverName || selectedOrderForView.user?.name || 'Nhận trực tiếp tại showroom'}
+                    </div>
+                    <div className="text-stone-400 text-[11px] pt-1">Địa chỉ giao hàng:</div>
+                    <div className="text-stone-200">
+                      {selectedOrderForView.address?.address || 'Showroom Tràng Tiền Plaza, Hà Nội'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* ORDER ITEMS LIST */}
+              <div className="space-y-2 text-xs">
+                <div className="text-[11px] font-semibold text-stone-300 uppercase tracking-wider flex items-center gap-1.5">
+                  <FontAwesomeIcon icon={faStore} className="text-[#d4af37]" />
+                  Danh Sách Kiệt Tác Trong Đơn ({selectedOrderForView.items?.length || 0}):
+                </div>
+                <div className="divide-y divide-white/[0.04] rounded-xl border border-white/[0.06] overflow-hidden bg-black/40">
+                  {selectedOrderForView.items?.map((item) => (
+                    <div key={item.id} className="p-3 flex items-center justify-between">
+                      <div>
+                        <div className="font-semibold text-white text-sm">
+                          {item.variant?.product?.name || `Biến thể #${item.variantId}`}
+                        </div>
+                        <div className="text-[11px] text-stone-400">
+                          {item.variant?.color || item.variant?.sku || 'Bản Tiêu Chuẩn'} • Đơn giá:{' '}
+                          <span className="font-mono text-[#d4af37]">
+                            {formatVND(item.giaSanPhamTaiLucDo)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <span className="font-mono text-stone-300 text-xs">x{item.quantity}</span>
+                        <div className="font-mono font-bold text-[#d4af37] text-sm">
+                          {formatVND(item.giaSanPhamTaiLucDo * item.quantity)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* FINANCIAL SUMMARY */}
+              <div className="p-4 rounded-xl bg-black/50 border border-white/[0.08] space-y-2 text-xs">
+                <div className="flex justify-between text-stone-400">
+                  <span>Tổng tiền sản phẩm ban đầu:</span>
+                  <span className="font-mono text-white">
+                    {formatVND(selectedOrderForView.tongTienBanDau)}
+                  </span>
+                </div>
+
+                {selectedOrderForView.orderVouchers && selectedOrderForView.orderVouchers.length > 0 && (
+                  <div className="flex justify-between text-emerald-400">
+                    <span>
+                      Voucher ưu đãi ({selectedOrderForView.orderVouchers[0].voucher?.code}):
+                    </span>
+                    <span className="font-mono font-semibold">
+                      -{formatVND(selectedOrderForView.orderVouchers[0].discountAmount)}
+                    </span>
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-white/[0.08] flex justify-between items-center text-sm">
+                  <span className="text-white font-bold uppercase">TỔNG TIỀN THỰC THU:</span>
+                  <span className="text-xl font-mono font-bold text-[#d4af37]">
+                    {formatVND(selectedOrderForView.tongTienDonHang)}
+                  </span>
+                </div>
+              </div>
+
+              {/* MODAL BOTTOM CONTROLS */}
+              <div className="flex items-center justify-between pt-3 border-t border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => handlePrint(selectedOrderForView)}
+                  className="px-4 py-2 bg-[#d4af37] hover:bg-[#c29f2f] text-black font-bold rounded-lg text-xs flex items-center gap-2 shadow-md transition-all"
+                >
+                  <FontAwesomeIcon icon={faPrint} />
+                  In Phiếu Biên Nhận & Hóa Đơn A4
+                </button>
+
                 <button
                   onClick={() => setSelectedOrderForView(null)}
+                  className="px-4 py-2 bg-white/[0.08] hover:bg-white/[0.15] text-white rounded-lg text-xs transition-colors"
+                >
+                  Đóng Cửa Sổ
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            MODAL 4: HỦY ĐƠN HÀNG KÈM LÝ DO CHI TIẾT (CANCEL ORDER MODAL)
+        ========================================================================= */}
+        {cancellingOrder && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md">
+            <div className="luxury-card w-full max-w-md p-6 rounded-2xl border border-red-500/30 bg-[#0c130e] space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                <div className="flex items-center gap-2 text-red-400">
+                  <FontAwesomeIcon icon={faBan} className="text-lg" />
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-white">
+                    Xác Nhận Hủy Đơn: {cancellingOrder.orderCode}
+                  </h4>
+                </div>
+                <button
+                  onClick={() => setCancellingOrder(null)}
                   className="p-1 text-stone-400 hover:text-white"
                 >
                   <FontAwesomeIcon icon={faXmark} />
                 </button>
               </div>
 
-              {/* Order Content */}
-              <div className="space-y-4 text-xs">
-                {/* Customer Info */}
-                <div className="p-3 rounded-lg bg-black/40 border border-white/[0.06] space-y-1">
-                  <div className="text-[11px] font-semibold text-stone-300 uppercase tracking-wider">
-                    Thông Tin Khách Hàng:
-                  </div>
-                  <div className="flex justify-between text-stone-300">
-                    <span>Họ tên:</span>
-                    <strong className="text-white">{selectedOrderForView.user?.name || 'Khách vãng lai'}</strong>
-                  </div>
-                  <div className="flex justify-between text-stone-300">
-                    <span>Số điện thoại:</span>
-                    <span className="font-mono text-stone-200">{selectedOrderForView.user?.phone || 'Chưa cung cấp'}</span>
-                  </div>
-                  {selectedOrderForView.user?.tier && (
-                    <div className="flex justify-between text-stone-300">
-                      <span>Hạng thành viên:</span>
-                      <span className="text-[#d4af37] font-semibold">{selectedOrderForView.user.tier.name}</span>
-                    </div>
-                  )}
+              <div className="p-3 rounded-lg bg-red-950/30 border border-red-500/20 text-xs text-red-200/90 space-y-1">
+                <p className="font-semibold text-red-300">⚠️ Lưu ý an toàn hệ thống:</p>
+                <p className="text-[11px] text-stone-300">
+                  Khi xác nhận hủy đơn, lượt sử dụng mã giảm giá voucher (nếu có) sẽ tự động được hoàn trả, các số Serial đồng hồ giữ chỗ sẽ được mở khóa lại cho khách hàng khác.
+                </p>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <label className="text-stone-300 block font-medium">Lý do hủy đơn hàng:</label>
+                <div className="space-y-2">
+                  {[
+                    'Khách hàng đổi ý / Hủy theo yêu cầu',
+                    'Sản phẩm tạm thời hết hàng trong kho',
+                    'Sai sót thông tin người nhận / không liên lạc được',
+                    'Trùng lặp đơn hàng',
+                    'Khác (nhập chi tiết bên dưới)',
+                  ].map((r) => (
+                    <label
+                      key={r}
+                      className="flex items-center gap-2 p-2 rounded bg-black/40 border border-white/[0.06] hover:border-white/[0.15] cursor-pointer text-stone-300"
+                    >
+                      <input
+                        type="radio"
+                        name="cancel_reason"
+                        checked={cancelReason === r}
+                        onChange={() => setCancelReason(r)}
+                        className="accent-[#d4af37]"
+                      />
+                      <span className="text-[11px]">{r}</span>
+                    </label>
+                  ))}
                 </div>
 
-                {/* Order Items */}
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold text-stone-300 uppercase tracking-wider">
-                    Danh Sách Sản Phẩm Mua:
-                  </div>
-                  <div className="divide-y divide-white/[0.04] rounded-lg border border-white/[0.06] overflow-hidden">
-                    {selectedOrderForView.items?.map((item) => (
-                      <div key={item.id} className="p-3 bg-black/40 flex items-center justify-between">
-                        <div>
-                          <div className="font-semibold text-white">
-                            {item.variant?.product?.name || `Biến thể #${item.variantId}`}
-                          </div>
-                          <div className="text-[10px] text-stone-400">
-                            {item.variant?.color || item.variant?.sku || 'Bản Tiêu Chuẩn'} • Đơn giá:{' '}
-                            <span className="font-mono text-[#d4af37]">
-                              {formatVND(item.giaSanPhamTaiLucDo)}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <span className="font-mono text-stone-300">x{item.quantity}</span>
-                          <div className="font-mono font-bold text-[#d4af37]">
-                            {formatVND(item.giaSanPhamTaiLucDo * item.quantity)}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Financial Breakdown */}
-                <div className="p-3 rounded-lg bg-black/40 border border-white/[0.06] space-y-1.5">
-                  <div className="flex justify-between text-stone-400">
-                    <span>Tổng tiền ban đầu:</span>
-                    <span className="font-mono text-white">
-                      {formatVND(selectedOrderForView.tongTienBanDau)}
-                    </span>
-                  </div>
-
-                  {selectedOrderForView.orderVouchers && selectedOrderForView.orderVouchers.length > 0 && (
-                    <div className="flex justify-between text-emerald-400">
-                      <span>
-                        Voucher giảm giá ({selectedOrderForView.orderVouchers[0].voucher?.code}):
-                      </span>
-                      <span className="font-mono font-semibold">
-                        -{formatVND(selectedOrderForView.orderVouchers[0].discountAmount)}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="pt-2 border-t border-white/[0.08] flex justify-between items-center text-sm">
-                    <span className="text-white font-semibold">TỔNG TIỀN THỰC THU:</span>
-                    <span className="text-lg font-mono font-bold text-[#d4af37]">
-                      {formatVND(selectedOrderForView.tongTienDonHang)}
-                    </span>
-                  </div>
-
-                  <div className="pt-1 text-[11px] text-stone-400 flex justify-between">
-                    <span>Hình thức thanh toán:</span>
-                    <span className="font-mono font-medium text-stone-200 uppercase">
-                      {selectedOrderForView.paymentMethod}
-                    </span>
-                  </div>
-
-                  {selectedOrderForView.shiftId && (
-                    <div className="text-[11px] text-stone-400 flex justify-between">
-                      <span>Ca thu ngân đối soát:</span>
-                      <span className="font-mono text-emerald-400">Ca #{selectedOrderForView.shiftId}</span>
-                    </div>
-                  )}
+                <div>
+                  <textarea
+                    rows={2}
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    placeholder="Ghi chú thêm nguyên nhân hủy đơn..."
+                    className="w-full px-3 py-2 rounded-lg bg-black/60 border border-white/[0.1] text-white text-xs placeholder-stone-500 focus:outline-none focus:border-red-400"
+                  />
                 </div>
               </div>
 
-              <div className="flex justify-end pt-2 border-t border-white/[0.08]">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/[0.08]">
                 <button
-                  onClick={() => setSelectedOrderForView(null)}
-                  className="px-4 py-2 bg-white/[0.08] hover:bg-white/[0.15] text-white rounded-lg text-xs"
+                  type="button"
+                  onClick={() => setCancellingOrder(null)}
+                  className="px-3 py-1.5 bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 rounded text-xs"
                 >
-                  Đóng Hóa Đơn
+                  Bỏ Qua
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSubmittingCancel}
+                  onClick={handleConfirmCancelOrder}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white font-bold rounded-lg text-xs flex items-center gap-1.5 shadow transition-all disabled:opacity-40"
+                >
+                  <FontAwesomeIcon icon={isSubmittingCancel ? faSpinner : faBan} className={isSubmittingCancel ? 'animate-spin' : ''} />
+                  {isSubmittingCancel ? 'Đang Hủy Đơn...' : 'Xác Nhận Hủy Đơn Hàng'}
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            MODAL 5: TẠO / CẬP NHẬT VẬN ĐƠN GHN EXPRESS (SHIPMENT MODAL)
+        ========================================================================= */}
+        {shipmentOrder && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md">
+            <div className="luxury-card w-full max-w-md p-6 rounded-2xl border border-white/[0.1] bg-[#0c130e] space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                    <FontAwesomeIcon icon={faTruckFast} />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-semibold text-white uppercase tracking-wider">
+                      Vận Đơn & Giao Hàng: {shipmentOrder.orderCode}
+                    </h4>
+                    <span className="text-[10px] text-stone-400">
+                      Điều phối bưu cục GHN Express hoặc giao hỏa tốc an ninh
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setShipmentOrder(null)}
+                  className="p-1 text-stone-400 hover:text-white"
+                >
+                  <FontAwesomeIcon icon={faXmark} />
+                </button>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                {/* Carrier */}
+                <div>
+                  <label className="text-stone-300 block mb-1 font-medium">Hãng vận chuyển:</label>
+                  <select
+                    value={shipmentCarrier}
+                    onChange={(e) => setShipmentCarrier(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg bg-black/60 border border-white/[0.1] text-white focus:outline-none focus:border-[#d4af37]"
+                  >
+                    <option value="Giao Hàng Nhanh (GHN Express)">Giao Hàng Nhanh (GHN Express)</option>
+                    <option value="Viettel Post - Chuyển Phát Nhanh">Viettel Post - Chuyển Phát Nhanh</option>
+                    <option value="Brinks Security - Hỏa Tốc Showroom">Brinks Security - Hỏa Tốc Showroom</option>
+                  </select>
+                </div>
+
+                {/* Tracking Code */}
+                <div>
+                  <label className="text-stone-300 block mb-1 font-medium">
+                    Mã Vận Đơn Bưu Cục <span className="text-red-400">*</span>:
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={shipmentTrackingCode}
+                    onChange={(e) => setShipmentTrackingCode(e.target.value)}
+                    placeholder="VD: GHN-LUX-2026-8899"
+                    className="w-full px-3 py-2 rounded-lg bg-black/60 border border-white/[0.1] text-white font-mono focus:outline-none focus:border-[#d4af37]"
+                  />
+                </div>
+
+                {/* Shipping Fee */}
+                <div>
+                  <label className="text-stone-300 block mb-1 font-medium">Cước Phí Vận Chuyển (₫):</label>
+                  <input
+                    type="number"
+                    value={shipmentFee}
+                    onChange={(e) => setShipmentFee(Number(e.target.value) || 0)}
+                    className="w-full px-3 py-2 rounded-lg bg-black/60 border border-white/[0.1] text-white font-mono focus:outline-none focus:border-[#d4af37]"
+                  />
+                  <span className="text-[10px] text-stone-500 mt-0.5 block">
+                    Đồng hồ xa xỉ trên website mặc định được miễn cước bảo hiểm 100%.
+                  </span>
+                </div>
+
+                {/* Note */}
+                <div>
+                  <label className="text-stone-300 block mb-1 font-medium">Ghi chú điều phối an ninh:</label>
+                  <input
+                    type="text"
+                    value={shipmentNote}
+                    onChange={(e) => setShipmentNote(e.target.value)}
+                    placeholder="VD: Hộp nguyên seal kẹp chì, khách kiểm tra đồng hồ trước khi nhận"
+                    className="w-full px-3 py-2 rounded-lg bg-black/60 border border-white/[0.1] text-white focus:outline-none focus:border-[#d4af37]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setShipmentOrder(null)}
+                  className="px-3 py-1.5 bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 rounded text-xs"
+                >
+                  Hủy
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSubmittingShipment}
+                  onClick={handleSaveShipment}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs flex items-center gap-1.5 shadow transition-all disabled:opacity-40"
+                >
+                  <FontAwesomeIcon icon={isSubmittingShipment ? faSpinner : faCheck} className={isSubmittingShipment ? 'animate-spin' : ''} />
+                  {isSubmittingShipment ? 'Đang Lưu...' : 'Lưu & Cập Nhật Vận Đơn'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            PRINTABLE INVOICE COMPONENT (CHỈ HIỂN THỊ KHI WINDOW.PRINT KÍCH HOẠT)
+        ========================================================================= */}
+        {orderForPrint && (
+          <div id="printable-invoice" className="hidden print:block text-black bg-white p-8 max-w-3xl mx-auto">
+            {/* Header */}
+            <div className="border-b-2 border-black pb-4 mb-4 flex justify-between items-start">
+              <div>
+                <h1 className="text-2xl font-bold tracking-widest uppercase">BRU WATCH GENÈVE</h1>
+                <p className="text-xs uppercase tracking-wider text-gray-600">Haute Horlogerie & Heritage Boutique</p>
+                <p className="text-xs text-gray-700 mt-1">Showroom: Tầng 1, Tràng Tiền Plaza, Hoàn Kiếm, Hà Nội</p>
+                <p className="text-xs text-gray-700">Hotline Giám Đốc An Ninh: 1900 8888 • www.bruwatch.vn</p>
+              </div>
+              <div className="text-right">
+                <h2 className="text-xl font-bold uppercase">HÓA ĐƠN BÁN HÀNG</h2>
+                <p className="text-xs font-mono font-bold mt-1">Mã đơn: #{orderForPrint.orderCode}</p>
+                <p className="text-xs text-gray-600">Ngày lập: {formatOrderDateTime(orderForPrint.createdAt)}</p>
+                <p className="text-xs text-gray-600">Kênh bán: {orderForPrint.banOnlineHoacOffline === 'online' ? 'Website Online' : 'Showroom Trực Tiếp'}</p>
+              </div>
+            </div>
+
+            {/* Customer & Shipping Details */}
+            <div className="grid grid-cols-2 gap-4 mb-4 text-xs border border-gray-300 p-3 rounded">
+              <div>
+                <h3 className="font-bold uppercase mb-1">Khách Hàng:</h3>
+                <p>Họ tên: <strong>{orderForPrint.user?.name || 'Khách Vãng Lai'}</strong></p>
+                <p>Số điện thoại: <strong>{orderForPrint.user?.phone || 'Chưa cung cấp'}</strong></p>
+                <p>Hạng hội viên: <strong>{orderForPrint.user?.tier?.name || 'Member'}</strong></p>
+              </div>
+              <div>
+                <h3 className="font-bold uppercase mb-1">Giao Nhận / Bàn Giao:</h3>
+                <p>Người nhận: <strong>{orderForPrint.address?.receiverName || orderForPrint.user?.name || 'Khách nhận tại quầy'}</strong></p>
+                <p>Địa chỉ: <strong>{orderForPrint.address?.address || 'Showroom Tràng Tiền Plaza'}</strong></p>
+                <p>Vận đơn: <strong>{orderForPrint.shipment?.trackingCode || 'Bàn giao trực tiếp'}</strong></p>
+              </div>
+            </div>
+
+            {/* Items Table */}
+            <table className="w-full text-xs border-collapse border border-gray-300 mb-4">
+              <thead>
+                <tr className="bg-gray-100 border-b border-gray-300 text-left">
+                  <th className="p-2 border-r border-gray-300 w-10 text-center">STT</th>
+                  <th className="p-2 border-r border-gray-300">Tên Kiệt Tác & Phiên Bản</th>
+                  <th className="p-2 border-r border-gray-300 text-center w-16">SL</th>
+                  <th className="p-2 border-r border-gray-300 text-right w-28">Đơn Giá</th>
+                  <th className="p-2 text-right w-32">Thành Tiền</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orderForPrint.items?.map((item, idx) => (
+                  <tr key={item.id} className="border-b border-gray-200">
+                    <td className="p-2 border-r border-gray-300 text-center font-mono">{idx + 1}</td>
+                    <td className="p-2 border-r border-gray-300">
+                      <div className="font-bold">{item.variant?.product?.name || `Sản phẩm #${item.variantId}`}</div>
+                      <div className="text-[10px] text-gray-600">{item.variant?.color || item.variant?.sku || 'Bản Tiêu Chuẩn'}</div>
+                    </td>
+                    <td className="p-2 border-r border-gray-300 text-center font-mono">{item.quantity}</td>
+                    <td className="p-2 border-r border-gray-300 text-right font-mono">{formatVND(item.giaSanPhamTaiLucDo)}</td>
+                    <td className="p-2 text-right font-mono font-bold">{formatVND(item.giaSanPhamTaiLucDo * item.quantity)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {/* Financial Summary */}
+            <div className="flex justify-end mb-6 text-xs">
+              <div className="w-64 space-y-1 border border-gray-300 p-3 rounded">
+                <div className="flex justify-between">
+                  <span>Tổng tiền hàng:</span>
+                  <span className="font-mono">{formatVND(orderForPrint.tongTienBanDau)}</span>
+                </div>
+                {orderForPrint.orderVouchers && orderForPrint.orderVouchers.length > 0 && (
+                  <div className="flex justify-between text-green-700">
+                    <span>Voucher ({orderForPrint.orderVouchers[0].voucher?.code}):</span>
+                    <span className="font-mono">-{formatVND(orderForPrint.orderVouchers[0].discountAmount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between font-bold border-t border-gray-300 pt-1 text-sm">
+                  <span>TỔNG THỰC THU:</span>
+                  <span className="font-mono">{formatVND(orderForPrint.tongTienDonHang)}</span>
+                </div>
+                <div className="flex justify-between text-[11px] text-gray-600 pt-1">
+                  <span>Thanh toán:</span>
+                  <span className="uppercase font-semibold">{orderForPrint.paymentMethod} ({getPaymentStatusConfig(orderForPrint.paymentStatus).label})</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Signatures & Policy */}
+            <div className="border-t border-gray-300 pt-4 text-xs">
+              <p className="italic text-[10px] text-gray-600 mb-6">
+                * Toàn bộ kiệt tác đồng hồ được bảo hiểm 100% trong quá trình vận chuyển. Quý khách vui lòng giữ hóa đơn này cùng thẻ bảo hành điện tử để hưởng chế độ bảo dưỡng lau dầu chính hãng 5 năm tại BRU WATCH.
+              </p>
+
+              <div className="grid grid-cols-2 text-center text-xs">
+                <div>
+                  <p className="font-bold uppercase">KHÁCH HÀNG KÝ NHẬN</p>
+                  <p className="text-[10px] text-gray-500 italic mt-1">(Ký và ghi rõ họ tên)</p>
+                  <div className="h-16" />
+                </div>
+                <div>
+                  <p className="font-bold uppercase">ĐẠI DIỆN BOUTIQUE / THU NGÂN</p>
+                  <p className="text-[10px] text-gray-500 italic mt-1">(Ký, đóng dấu xác nhận)</p>
+                  <div className="h-16" />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            FLOATING TOAST NOTIFICATION
+        ========================================================================= */}
+        {toastMessage && (
+          <div className="fixed bottom-6 right-6 z-50 bg-[#0c130e] border border-[#d4af37]/50 text-stone-100 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-300">
+            <div className="w-7 h-7 rounded-full bg-[#d4af37]/20 text-[#d4af37] flex items-center justify-center text-xs">
+              <FontAwesomeIcon icon={faCheck} />
+            </div>
+            <span className="text-xs font-medium text-stone-200">{toastMessage}</span>
           </div>
         )}
       </div>
