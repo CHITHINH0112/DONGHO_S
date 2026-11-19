@@ -233,12 +233,68 @@ export const createOrder = async ({
 
     const resolvedPaymentStatus = paymentStatus || (finalPaymentMethod === 'cash' || finalPaymentMethod === 'mixed' ? 'paid' : 'unpaid');
 
+    // Xử lý liên kết địa chỉ & tạo bản ghi UserAddress nếu khách hàng nhập địa chỉ mới
+    let resolvedUserAddressId = userAddressId ? Number(userAddressId) : null;
+    if (resolvedUserAddressId) {
+      const existingAddr = await UserAddress.findByPk(resolvedUserAddressId, { transaction });
+      if (!existingAddr) {
+        resolvedUserAddressId = null;
+      }
+    }
+
+    if (!resolvedUserAddressId && userId) {
+      if (bodyShippingAddress || bodyReceiverName || checkPhone) {
+        const newAddr = await UserAddress.create(
+          {
+            userId,
+            receiverName: bodyReceiverName || 'Khách Hàng',
+            phone: checkPhone || '0964694715',
+            address: typeof bodyShippingAddress === 'string' ? bodyShippingAddress : 'Showroom BRU WATCH',
+            isDefault: false,
+          },
+          { transaction }
+        );
+        resolvedUserAddressId = newAddr.id;
+      } else {
+        const defaultUserAddr = await UserAddress.findOne({
+          where: { userId },
+          order: [['isDefault', 'DESC'], ['id', 'DESC']],
+          transaction,
+        });
+        if (defaultUserAddr) {
+          resolvedUserAddressId = defaultUserAddr.id;
+        }
+      }
+    }
+
+    // Đóng băng địa chỉ giao hàng lúc đặt đơn (dưới dạng JSON object chuẩn)
+    let shippingSnapshot = null;
+    if (bodyShippingAddress) {
+      shippingSnapshot = typeof bodyShippingAddress === 'object'
+        ? bodyShippingAddress
+        : {
+            receiverName: bodyReceiverName || 'Khách Hàng',
+            phone: checkPhone || '0964694715',
+            address: bodyShippingAddress,
+          };
+    } else if (resolvedUserAddressId) {
+      const addrObj = await UserAddress.findByPk(resolvedUserAddressId, { transaction });
+      if (addrObj) {
+        shippingSnapshot = {
+          receiverName: addrObj.receiverName,
+          phone: addrObj.phone,
+          address: addrObj.address,
+        };
+      }
+    }
+
     const order = await Order.create(
       {
         orderCode: finalOrderCode,
         banOnlineHoacOffline,
         userId,
-        userAddressId,
+        userAddressId: resolvedUserAddressId,
+        shippingAddressSnapshot: shippingSnapshot,
         saleStaffId,
         shiftId: resolvedShiftId,
         tongTienBanDau,
@@ -643,6 +699,28 @@ export const getOrders = async (query = {}, reqUser = null) => {
     ],
   });
 
+  // Tự động kiểm tra và liên kết địa chỉ cho các đơn hàng chưa có userAddressId
+  for (const ord of rows) {
+    if (!ord.userAddressId && ord.userId) {
+      const uAddr = await UserAddress.findOne({
+        where: { userId: ord.userId },
+        order: [['isDefault', 'DESC'], ['id', 'DESC']],
+      });
+      if (uAddr) {
+        ord.userAddressId = uAddr.id;
+        if (!ord.shippingAddressSnapshot) {
+          ord.shippingAddressSnapshot = {
+            receiverName: uAddr.receiverName,
+            phone: uAddr.phone,
+            address: uAddr.address,
+          };
+        }
+        await ord.save();
+        ord.address = uAddr;
+      }
+    }
+  }
+
   return {
     orders: rows,
     pagination: {
@@ -742,6 +820,26 @@ export const getOrderById = async (orderId, reqUser = null) => {
       },
     ],
   });
+
+  // Tự động liên kết địa chỉ cho các đơn hàng chưa có userAddressId nếu user có sẵn địa chỉ
+  if (order && !order.userAddressId && order.userId) {
+    const userAddr = await UserAddress.findOne({
+      where: { userId: order.userId },
+      order: [['isDefault', 'DESC'], ['id', 'DESC']],
+    });
+    if (userAddr) {
+      order.userAddressId = userAddr.id;
+      if (!order.shippingAddressSnapshot) {
+        order.shippingAddressSnapshot = {
+          receiverName: userAddr.receiverName,
+          phone: userAddr.phone,
+          address: userAddr.address,
+        };
+      }
+      await order.save();
+      order.address = userAddr;
+    }
+  }
 
   // Tự động kiểm tra và gán số Seri giữ chỗ cho các đơn hàng chưa có Seri
   if (order && ['pending', 'confirmed', 'packing'].includes(order.orderStatus)) {
@@ -1239,10 +1337,51 @@ export const dispatchOrderToGHN = async (orderId, warehouseStaffId = null) => {
     throw error;
   }
 
-  // Lấy thông tin người nhận
-  const receiverName = order.address?.receiverName || order.user?.name || 'Khách Hàng Luxury';
-  const phone = order.address?.phone || order.user?.phone || '0964694715';
-  const address = order.address?.address || 'Showroom Tràng Tiền Plaza, Hà Nội';
+  // Lấy thông tin người nhận (Ưu tiên: UserAddress -> shippingAddressSnapshot -> Địa chỉ user gần nhất -> Showroom)
+  let receiverName = order.address?.receiverName;
+  let phone = order.address?.phone;
+  let address = order.address?.address;
+
+  if (order.shippingAddressSnapshot) {
+    let snap = order.shippingAddressSnapshot;
+    if (typeof snap === 'string') {
+      try {
+        snap = JSON.parse(snap);
+      } catch {}
+    }
+    if (typeof snap === 'object' && snap !== null) {
+      if (!receiverName) receiverName = snap.receiverName;
+      if (!phone) phone = snap.phone;
+      if (!address) address = snap.address;
+    } else if (typeof snap === 'string') {
+      if (!address) address = snap;
+    }
+  }
+
+  if ((!address || !receiverName || !phone) && order.userId) {
+    const userDefaultAddr = await UserAddress.findOne({
+      where: { userId: order.userId },
+      order: [['isDefault', 'DESC'], ['id', 'DESC']],
+    });
+    if (userDefaultAddr) {
+      if (!receiverName) receiverName = userDefaultAddr.receiverName;
+      if (!phone) phone = userDefaultAddr.phone;
+      if (!address) address = userDefaultAddr.address;
+      if (!order.userAddressId) {
+        order.userAddressId = userDefaultAddr.id;
+        order.shippingAddressSnapshot = {
+          receiverName: userDefaultAddr.receiverName,
+          phone: userDefaultAddr.phone,
+          address: userDefaultAddr.address,
+        };
+        await order.save();
+      }
+    }
+  }
+
+  receiverName = receiverName || order.user?.name || 'Khách Hàng Luxury';
+  phone = phone || order.user?.phone || '0964694715';
+  address = address || 'Showroom Tràng Tiền Plaza, Hà Nội';
 
   // Tính tiền thu hộ COD
   const isCod = order.paymentMethod === 'cod' && order.paymentStatus !== 'paid';

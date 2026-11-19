@@ -29,6 +29,11 @@ export const Order = sequelize.define('Order', {
     allowNull: true,
     field: 'user_address_id',
   },
+  shippingAddressSnapshot: {
+    type: DataTypes.JSON,
+    allowNull: true,
+    field: 'shipping_address_snapshot',
+  },
   saleStaffId: {
     type: DataTypes.INTEGER,
     allowNull: true,

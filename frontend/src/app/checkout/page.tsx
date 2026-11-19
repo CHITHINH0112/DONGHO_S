@@ -324,9 +324,17 @@ export default function CheckoutPage() {
 
     // Call backend API to record order with matching orderCode
     try {
+      const parsedAddressId = typeof selectedAddressId === "number"
+        ? selectedAddressId
+        : (typeof finalAddress.id === "number" ? finalAddress.id : (!isNaN(Number(selectedAddressId)) ? Number(selectedAddressId) : null));
+
       const orderPayload = {
         orderCode: newOrder.id,
         userId: user ? Number(user.id) || null : null,
+        userAddressId: parsedAddressId,
+        receiverName: finalAddress.receiverName,
+        receiverPhone: finalAddress.phone,
+        shippingAddress: finalAddress.address,
         items: cart.map((c) => ({
           variantId: c.selectedVariant?.id || 1,
           quantity: c.quantity,
