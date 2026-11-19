@@ -148,28 +148,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(null);
           setToken(null);
           setAddresses([]);
+          setOrders([]);
         } else {
           setToken(savedToken);
           setUser(parsed);
           // Tải địa chỉ chính chủ từ MySQL theo token của người dùng hiện tại
           fetchUserAddresses(parsed.id);
+          try {
+            const userOrdersKey = `mdm_user_orders_${parsed.id}`;
+            const savedOrders = localStorage.getItem(userOrdersKey);
+            if (savedOrders) {
+              setOrders(JSON.parse(savedOrders));
+            } else {
+              setOrders([]);
+            }
+          } catch {
+            setOrders([]);
+          }
         }
       } else {
         setUser(null);
         setToken(null);
         setAddresses([]);
-      }
-
-      const savedOrders = localStorage.getItem("mdm_user_orders");
-      if (savedOrders) {
-        setOrders(JSON.parse(savedOrders));
-      } else {
         setOrders([]);
       }
+      localStorage.removeItem("mdm_user_orders"); // Dọn sạch key dùng chung cũ
     } catch {
       setUser(null);
       setToken(null);
       setAddresses([]);
+      setOrders([]);
     }
   }, []);
 
@@ -184,10 +192,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch { }
   };
 
-  const saveOrders = (list: UserOrder[]) => {
+  const saveOrders = (list: UserOrder[], targetUserId?: string | number) => {
     setOrders(list);
+    const uId = targetUserId || user?.id;
     try {
-      localStorage.setItem("mdm_user_orders", JSON.stringify(list));
+      if (uId) {
+        localStorage.setItem(`mdm_user_orders_${uId}`, JSON.stringify(list));
+      }
+      localStorage.removeItem("mdm_user_orders");
     } catch { }
   };
 
@@ -236,6 +248,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // Tải danh sách địa chỉ riêng của tài khoản này từ CSDL MySQL
         await fetchUserAddresses(loggedUser.id);
+
+        // Nạp danh sách đơn hàng riêng của tài khoản này
+        try {
+          const cachedOrders = localStorage.getItem(`mdm_user_orders_${loggedUser.id}`);
+          setOrders(cachedOrders ? JSON.parse(cachedOrders) : []);
+        } catch {
+          setOrders([]);
+        }
 
         setIsAuthModalOpen(false);
         return { success: true };
@@ -289,6 +309,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // Khởi tạo danh sách địa chỉ rỗng cho tài khoản mới
         setAddresses([]);
+        setOrders([]);
 
         setIsAuthModalOpen(false);
         return { success: true };
@@ -336,6 +357,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // Tải danh sách địa chỉ của tài khoản Google này từ MySQL
         await fetchUserAddresses(loggedUser.id);
+
+        // Nạp danh sách đơn hàng riêng của tài khoản Google này
+        try {
+          const cachedOrders = localStorage.getItem(`mdm_user_orders_${loggedUser.id}`);
+          setOrders(cachedOrders ? JSON.parse(cachedOrders) : []);
+        } catch {
+          setOrders([]);
+        }
 
         setIsAuthModalOpen(false);
         return { success: true };
@@ -437,6 +466,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem("customer_refresh_token");
       localStorage.removeItem("mdm_auth_user");
       localStorage.removeItem("mdm_user_addresses");
+      localStorage.removeItem("mdm_user_orders");
+      if (user?.id) {
+        localStorage.removeItem(`mdm_user_orders_${user.id}`);
+      }
     } catch { }
     saveUser(null);
     // RESET HOÀN TOÀN ĐỊA CHỈ VÀ ĐƠN HÀNG TRÁNH LƯU VẾT CHO TÀI KHOẢN SAU
@@ -620,7 +653,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     const updatedOrders = [newOrder, ...orders];
-    saveOrders(updatedOrders);
+    saveOrders(updatedOrders, user?.id);
 
     // Update user spending
     if (user) {
@@ -637,9 +670,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const updated = prev.map((o) =>
         o.id === orderId ? { ...o, paymentStatus: "paid" as const, status: "confirmed" as const } : o
       );
-      try {
-        localStorage.setItem("mdm_user_orders", JSON.stringify(updated));
-      } catch { }
+      if (user?.id) {
+        try {
+          localStorage.setItem(`mdm_user_orders_${user.id}`, JSON.stringify(updated));
+        } catch { }
+      }
       return updated;
     });
   };

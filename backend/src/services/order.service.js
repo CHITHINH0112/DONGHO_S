@@ -448,9 +448,28 @@ export const getOrders = async (query = {}, reqUser = null) => {
 
   const where = {};
 
-  // Nếu là khách hàng, chỉ xem đơn của chính mình
-  if (reqUser && reqUser.role === 'customer') {
-    where.userId = reqUser.id;
+  // BẢO MẬT ĐA NGƯỜI DÙNG: Khách hàng chỉ xem được đơn hàng của chính tài khoản mình
+  const isStaffOrAdmin = reqUser && (
+    reqUser.userType === 'admin' ||
+    reqUser.role === 'admin' ||
+    reqUser.role === 'staff' ||
+    Boolean(reqUser.position)
+  );
+
+  if (!isStaffOrAdmin) {
+    if (reqUser && reqUser.id) {
+      where.userId = reqUser.id;
+    } else {
+      return {
+        orders: [],
+        pagination: {
+          total: 0,
+          page: Number(page),
+          limit: Number(limit),
+          totalPages: 0,
+        },
+      };
+    }
   }
 
   if (status) {
@@ -543,7 +562,17 @@ export const getOrders = async (query = {}, reqUser = null) => {
 
 export const getOrderById = async (orderId, reqUser = null) => {
   const where = { id: orderId };
-  if (reqUser && reqUser.role === 'customer') {
+  const isStaffOrAdmin = reqUser && (
+    reqUser.userType === 'admin' ||
+    reqUser.role === 'admin' ||
+    reqUser.role === 'staff' ||
+    Boolean(reqUser.position)
+  );
+
+  if (!isStaffOrAdmin) {
+    if (!reqUser || !reqUser.id) {
+      return null;
+    }
     where.userId = reqUser.id;
   }
 
@@ -722,7 +751,19 @@ export const retryOrderPayment = async (orderId, { paymentMethod, ipAddr = '127.
 
 export const cancelOrder = async (orderId, { reason = '' } = {}, reqUser = null) => {
   const where = { id: orderId };
-  if (reqUser && reqUser.role === 'customer') {
+  const isStaffOrAdmin = reqUser && (
+    reqUser.userType === 'admin' ||
+    reqUser.role === 'admin' ||
+    reqUser.role === 'staff' ||
+    Boolean(reqUser.position)
+  );
+
+  if (!isStaffOrAdmin) {
+    if (!reqUser || !reqUser.id) {
+      const error = new Error('Không tìm thấy đơn hàng hoặc Quý khách không có quyền hủy đơn này');
+      error.statusCode = 404;
+      throw error;
+    }
     where.userId = reqUser.id;
   }
 

@@ -30,10 +30,10 @@ export const verifyToken = async (req, res, next) => {
       try {
         account = await Admin.findByPk(decoded.id);
       } catch (err) {
-        account = { id: decoded.id, email: decoded.email, role: decoded.role, position: decoded.position, isActive: true };
+        account = { id: decoded.id, email: decoded.email, role: decoded.role || 'staff', position: decoded.position, isActive: true };
       }
       if (!account) {
-        account = { id: decoded.id, email: decoded.email, role: decoded.role, position: decoded.position, isActive: true };
+        account = { id: decoded.id, email: decoded.email, role: decoded.role || 'staff', position: decoded.position, isActive: true };
       }
       if (!account.isActive) {
         return errorResponse(res, {
@@ -41,14 +41,16 @@ export const verifyToken = async (req, res, next) => {
           message: 'Tài khoản nhân viên không tồn tại hoặc đã bị khóa',
         });
       }
+      account.role = account.role || decoded.role || 'staff';
+      account.userType = 'admin';
     } else {
       try {
         account = await User.findByPk(decoded.id);
       } catch (err) {
-        account = { id: decoded.id, email: decoded.email, role: decoded.role || 'customer', status: 'active' };
+        account = { id: decoded.id, email: decoded.email, role: 'customer', status: 'active' };
       }
       if (!account) {
-        account = { id: decoded.id, email: decoded.email, role: decoded.role || 'customer', status: 'active' };
+        account = { id: decoded.id, email: decoded.email, role: 'customer', status: 'active' };
       }
       if (account.status !== 'active') {
         return errorResponse(res, {
@@ -56,9 +58,13 @@ export const verifyToken = async (req, res, next) => {
           message: 'Tài khoản khách hàng không tồn tại hoặc đã bị khóa',
         });
       }
+      account.role = 'customer';
+      account.userType = 'user';
     }
 
     req.user = account;
+    req.user.role = account.role;
+    req.user.userType = account.userType;
     req.userType = decoded.userType;
     next();
   } catch (error) {
@@ -81,6 +87,8 @@ export const optionalToken = async (req, res, next) => {
     if (token) {
       const decoded = jwt.verify(token, JWT_SECRET);
       req.user = decoded;
+      req.user.role = decoded.role || (decoded.userType === 'admin' ? 'admin' : 'customer');
+      req.user.userType = decoded.userType || 'user';
       req.userType = decoded.userType;
     }
   } catch (error) {

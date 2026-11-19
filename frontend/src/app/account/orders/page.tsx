@@ -115,24 +115,34 @@ export default function AccountOrdersPage() {
   const [returnReason, setReturnReason] = useState("");
   const [returnSubmitted, setReturnSubmitted] = useState(false);
 
-  // Tải danh sách đơn hàng thực tế từ MySQL CSDL
+  // Tải danh sách đơn hàng thực tế của chính tài khoản này từ MySQL CSDL
   const fetchOrders = useCallback(async () => {
+    if (!user) {
+      setOrders([]);
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
       const res = await apiClient.get("/orders?limit=50");
       if (res.data?.success && Array.isArray(res.data?.data)) {
         setOrders(res.data.data);
+      } else {
+        setOrders([]);
       }
     } catch (err) {
       console.warn("Chưa thể tải đơn hàng từ máy chủ:", err);
+      setOrders([]);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     if (user) {
       fetchOrders();
+    } else {
+      setOrders([]);
     }
   }, [user, fetchOrders]);
 
