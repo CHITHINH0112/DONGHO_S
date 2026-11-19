@@ -79,6 +79,14 @@ export default function ServicesPage() {
   const [preferredDate, setPreferredDate] = useState("");
   const [locationType, setLocationType] = useState<"salon" | "home">("salon");
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      if (user.name) setCustomerName(user.name);
+      if (user.phone) setCustomerPhone(user.phone);
+    }
+  }, [user]);
 
   useEffect(() => {
     const fetchServices = async () => {
@@ -104,11 +112,32 @@ export default function ServicesPage() {
     fetchServices();
   }, []);
 
-  const handleSubmitBooking = (e: React.FormEvent) => {
+  const handleSubmitBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    watchAudio.chime();
-    setIsSubmitted(true);
-    showToast("Đã ghi nhận lịch hẹn kiểm định cỗ máy.");
+    if (!customerName || !customerPhone || !preferredDate) {
+      alert("Vui lòng điền đầy đủ Họ tên, Số điện thoại và Ngày hẹn.");
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await apiClient.post("/services/bookings", {
+        customerName,
+        customerPhone,
+        serviceId: bookingServiceId || undefined,
+        watchInfo: watchInfo || "Kiệt tác đồng hồ cao cấp",
+        preferredDate,
+        locationType,
+        timeSlot: "14:00 Chiều",
+        salonBranch: "Showroom BRU_WATCH",
+      });
+      watchAudio.chime();
+      setIsSubmitted(true);
+      showToast("Đã ghi nhận lịch hẹn kiểm định & bảo dưỡng cỗ máy thành công!");
+    } catch (err: any) {
+      alert(err.response?.data?.message || "Không thể đặt lịch hẹn. Vui lòng thử lại sau.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const formatPriceVND = (price: string | number) => {
@@ -372,10 +401,20 @@ export default function ServicesPage() {
 
                 <button
                   type="submit"
-                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#d4af37] via-[#c69f2e] to-[#b38f28] text-black font-mono text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-[#d4af37]/20 hover:scale-101 active:scale-99 transition-all cursor-pointer mt-2"
+                  disabled={submitting}
+                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#d4af37] via-[#c69f2e] to-[#b38f28] text-black font-mono text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-[#d4af37]/20 hover:scale-101 active:scale-99 transition-all cursor-pointer mt-2 disabled:opacity-50"
                 >
-                  <FontAwesomeIcon icon={faCalendarCheck} className="w-3.5 h-3.5" />
-                  <span>Xác Nhận Đặt Lịch Hẹn</span>
+                  {submitting ? (
+                    <>
+                      <FontAwesomeIcon icon={faSpinner} className="w-3.5 h-3.5 animate-spin" />
+                      <span>Đang Gửi Lịch Hẹn...</span>
+                    </>
+                  ) : (
+                    <>
+                      <FontAwesomeIcon icon={faCalendarCheck} className="w-3.5 h-3.5" />
+                      <span>Xác Nhận Đặt Lịch Hẹn</span>
+                    </>
+                  )}
                 </button>
               </form>
             )}

@@ -6,14 +6,28 @@ import {
   getRepairTickets,
   createRepairTicket,
   updateTicketStatus,
+  createBooking,
+  getBookings,
+  updateBookingStatus,
 } from '../controllers/watchService.controller.js';
-import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
+import { verifyToken, optionalToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 import { requireFields } from '../middlewares/validate.middleware.js';
 
 const router = express.Router();
 
 // Bảng giá dịch vụ là công khai
 router.get('/', getServices);
+
+// Quản lý đặt lịch hẹn bảo dưỡng & VIP Salon
+router.post('/bookings', optionalToken, createBooking);
+router.get('/bookings', verifyToken, getBookings);
+router.put(
+  '/bookings/:id/status',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  requireFields('status'),
+  updateBookingStatus
+);
 
 // Quản lý bảng giá (Admin / Manager)
 router.post(

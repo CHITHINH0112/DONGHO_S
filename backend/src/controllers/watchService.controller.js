@@ -78,6 +78,74 @@ export const updateTicketStatus = asyncHandler(async (req, res) => {
   });
 });
 
+export const createBooking = asyncHandler(async (req, res) => {
+  const userId = req.user?.role === 'customer' ? req.user.id : (req.body.userId || null);
+  const {
+    customerName,
+    customerPhone,
+    serviceId,
+    watchInfo,
+    serialNumberId,
+    preferredDate,
+    timeSlot,
+    locationType,
+    salonBranch,
+    note,
+  } = req.body;
+
+  if (!customerName || !customerPhone || !preferredDate) {
+    return errorResponse(res, {
+      statusCode: 400,
+      message: 'Vui lòng cung cấp Họ tên, Số điện thoại và Ngày hẹn mong muốn.',
+    });
+  }
+
+  const booking = await watchServiceService.createServiceBooking({
+    userId,
+    customerName,
+    customerPhone,
+    serviceId: serviceId ? Number(serviceId) : null,
+    watchInfo: watchInfo || null,
+    serialNumberId: serialNumberId ? Number(serialNumberId) : null,
+    preferredDate,
+    timeSlot: timeSlot || '14:00',
+    locationType: locationType || 'salon',
+    salonBranch: salonBranch || 'Hà Nội Metropole',
+    note: note || null,
+  });
+
+  return successResponse(res, {
+    statusCode: 201,
+    message: 'Đặt lịch hẹn kiểm định & bảo dưỡng thành công',
+    data: booking,
+  });
+});
+
+export const getBookings = asyncHandler(async (req, res) => {
+  const bookings = await watchServiceService.getServiceBookings(req.query, req.user);
+  return successResponse(res, {
+    message: 'Lấy danh sách lịch hẹn bảo dưỡng thành công',
+    data: bookings,
+  });
+});
+
+export const updateBookingStatus = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const booking = await watchServiceService.updateServiceBookingStatus(id, req.body);
+
+  if (!booking) {
+    return errorResponse(res, {
+      statusCode: 404,
+      message: `Không tìm thấy lịch hẹn ID '${id}'`,
+    });
+  }
+
+  return successResponse(res, {
+    message: 'Cập nhật trạng thái cuộc hẹn thành công',
+    data: booking,
+  });
+});
+
 export default {
   getServices,
   createService,
@@ -85,4 +153,7 @@ export default {
   getRepairTickets,
   createRepairTicket,
   updateTicketStatus,
+  createBooking,
+  getBookings,
+  updateBookingStatus,
 };

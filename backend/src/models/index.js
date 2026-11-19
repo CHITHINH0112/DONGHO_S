@@ -33,6 +33,7 @@ import WatchService from './watchService.model.js';
 import RepairTicket from './repairTicket.model.js';
 import Warranty from './warranty.model.js';
 import WarrantyClaim from './warrantyClaim.model.js';
+import ServiceBooking from './serviceBooking.model.js';
 
 // 5. Nhóm CRM, Khuyến Mãi & Hạng Thành Viên
 import MemberTier from './memberTier.model.js';
@@ -196,6 +197,13 @@ WarrantyClaim.belongsTo(Admin, { foreignKey: 'staff_id', as: 'staff', onDelete: 
 WarrantyClaim.belongsTo(WatchService, { foreignKey: 'service_id', as: 'service', onDelete: 'SET NULL' });
 WatchService.hasMany(WarrantyClaim, { foreignKey: 'service_id', as: 'claims' });
 
+// --- Service Bookings (Đặt lịch bảo dưỡng & VIP Salon) ---
+ServiceBooking.belongsTo(User, { foreignKey: 'user_id', as: 'user', onDelete: 'SET NULL' });
+User.hasMany(ServiceBooking, { foreignKey: 'user_id', as: 'serviceBookings' });
+ServiceBooking.belongsTo(WatchService, { foreignKey: 'service_id', as: 'service', onDelete: 'SET NULL' });
+WatchService.hasMany(ServiceBooking, { foreignKey: 'service_id', as: 'bookings' });
+ServiceBooking.belongsTo(SerialNumber, { foreignKey: 'serial_number_id', as: 'serialNumber', onDelete: 'SET NULL' });
+
 // Khả năng tương thích ngược
 export const Watch = Product;
 
@@ -227,6 +235,7 @@ export {
   RepairTicket,
   Warranty,
   WarrantyClaim,
+  ServiceBooking,
   MemberTier,
   Voucher,
   UserVoucher,
@@ -262,6 +271,7 @@ export default {
   RepairTicket,
   Warranty,
   WarrantyClaim,
+  ServiceBooking,
   MemberTier,
   Voucher,
   UserVoucher,

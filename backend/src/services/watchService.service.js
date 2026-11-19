@@ -2,6 +2,7 @@ import {
   WatchService,
   RepairTicket,
   SerialNumber,
+  ServiceBooking,
   User,
   Admin,
 } from '../models/index.js';
@@ -84,6 +85,64 @@ export const updateRepairTicketStatus = async (id, { status, note, cost, payment
   return ticket;
 };
 
+/**
+ * Đặt lịch hẹn bảo dưỡng / salon mới
+ */
+export const createServiceBooking = async (data) => {
+  return await ServiceBooking.create(data);
+};
+
+/**
+ * Lấy danh sách lịch hẹn bảo dưỡng
+ * - Khách hàng (customer) chỉ xem các lịch hẹn của chính mình
+ * - Admin/Staff xem toàn bộ danh sách để tiếp đón và xác nhận
+ */
+export const getServiceBookings = async (query = {}, reqUser = null) => {
+  const where = {};
+  if (query.status && query.status !== 'all') {
+    where.status = query.status;
+  }
+  if (reqUser && reqUser.role === 'customer') {
+    where.userId = reqUser.id;
+  }
+
+  return await ServiceBooking.findAll({
+    where,
+    order: [['id', 'DESC']],
+    include: [
+      {
+        model: WatchService,
+        as: 'service',
+        attributes: ['id', 'name', 'serviceType', 'basePrice', 'estimatedDays', 'isWarrantyEligible'],
+      },
+      {
+        model: User,
+        as: 'user',
+        attributes: ['id', 'name', 'phone', 'email'],
+      },
+      {
+        model: SerialNumber,
+        as: 'serialNumber',
+        attributes: ['id', 'serialNumber'],
+      },
+    ],
+  });
+};
+
+/**
+ * Cập nhật trạng thái lịch hẹn (Xác nhận, Hoàn tất, Hủy)
+ */
+export const updateServiceBookingStatus = async (id, { status, note }) => {
+  const booking = await ServiceBooking.findByPk(id);
+  if (!booking) return null;
+
+  if (status) booking.status = status;
+  if (note !== undefined) booking.note = note;
+  await booking.save();
+
+  return booking;
+};
+
 export default {
   getAllServices,
   createService,
@@ -91,4 +150,7 @@ export default {
   createRepairTicket,
   getRepairTickets,
   updateRepairTicketStatus,
+  createServiceBooking,
+  getServiceBookings,
+  updateServiceBookingStatus,
 };

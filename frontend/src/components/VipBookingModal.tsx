@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
+import { apiClient } from "@/lib/axios";
 import { watchAudio } from "@/utils/audio";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -11,16 +13,26 @@ import {
   faShieldHalved,
   faCalendarCheck,
   faCircleCheck,
+  faSpinner,
 } from "@fortawesome/free-solid-svg-icons";
 
 export default function VipBookingModal() {
   const { isVipModalOpen, setIsVipModalOpen } = useCart();
+  const { user } = useAuth();
   const [salon, setSalon] = useState("hanoi");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("14:00");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [name, setName] = useState(user?.name || "");
+  const [phone, setPhone] = useState(user?.phone || "");
   const [isSuccess, setIsSuccess] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      if (user.name) setName(user.name);
+      if (user.phone) setPhone(user.phone);
+    }
+  }, [user]);
 
   if (!isVipModalOpen) return null;
 
@@ -30,10 +42,36 @@ export default function VipBookingModal() {
     setIsSuccess(false);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    watchAudio.chime();
-    setIsSuccess(true);
+    if (!name || !phone || !date) {
+      alert("Vui lòng điền đầy đủ Họ tên, Số điện thoại và Ngày hẹn.");
+      return;
+    }
+    try {
+      setSubmitting(true);
+      const salonNames: Record<string, string> = {
+        hanoi: "Hà Nội Metropole",
+        hcm: "Sài Gòn Opera House",
+        geneva: "Genève Rue du Rhône",
+      };
+      await apiClient.post("/services/bookings", {
+        customerName: name,
+        customerPhone: phone,
+        preferredDate: date,
+        timeSlot: time,
+        salonBranch: salonNames[salon] || salon,
+        locationType: "salon",
+        watchInfo: "Trải nghiệm tiếp đón riêng tư tại phòng khánh tiết VIP Salon",
+        note: `Khách VIP đặt hẹn salon lúc ${time}`,
+      });
+      watchAudio.chime();
+      setIsSuccess(true);
+    } catch (err: any) {
+      alert(err.response?.data?.message || "Không thể đặt lịch hẹn. Vui lòng thử lại sau.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -174,10 +212,20 @@ export default function VipBookingModal() {
 
               <button
                 type="submit"
-                className="w-full mt-4 py-3.5 rounded-xl bg-gradient-to-r from-[#d4af37] via-[#b38f28] to-[#92711d] hover:from-[#e5c158] hover:to-[#a88224] text-black font-serif font-bold text-sm shadow-xl active:scale-98 transition-all flex items-center justify-center gap-2"
+                disabled={submitting}
+                className="w-full mt-4 py-3.5 rounded-xl bg-gradient-to-r from-[#d4af37] via-[#b38f28] to-[#92711d] hover:from-[#e5c158] hover:to-[#a88224] text-black font-serif font-bold text-sm shadow-xl active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
-                <FontAwesomeIcon icon={faCalendarCheck} className="w-4 h-4" />
-                Xác Nhận Giữ Chỗ Khánh Tiết VIP
+                {submitting ? (
+                  <>
+                    <FontAwesomeIcon icon={faSpinner} className="w-4 h-4 animate-spin" />
+                    <span>Đang Ghi Nhận Giữ Chỗ...</span>
+                  </>
+                ) : (
+                  <>
+                    <FontAwesomeIcon icon={faCalendarCheck} className="w-4 h-4" />
+                    <span>Xác Nhận Giữ Chỗ Khánh Tiết VIP</span>
+                  </>
+                )}
               </button>
             </form>
           </div>
