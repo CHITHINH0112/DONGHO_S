@@ -32,6 +32,7 @@ import {
   faXmark,
   faCrown,
   faTag,
+  faSpinner,
 } from "@fortawesome/free-solid-svg-icons";
 
 interface WalletVoucher {
@@ -281,6 +282,8 @@ export default function CheckoutPage() {
   const exchangeRate = subtotalVND > 0 ? subtotalUSD / subtotalVND : 0.00004;
   const finalSubtotalUSD = Math.max(0, finalSubtotalVND * exchangeRate);
 
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -289,7 +292,7 @@ export default function CheckoutPage() {
       return;
     }
 
-    watchAudio.chime();
+    if (isSubmittingOrder) return;
 
     // Determine final address
     let finalAddress: UserAddress;
@@ -301,18 +304,43 @@ export default function CheckoutPage() {
         ? `${customAddress.trim()}, ${effectiveWard}, ${effectiveDistrict}, ${selectedProvince}`
         : customAddress.trim()
           ? `${customAddress.trim()}, ${selectedProvince}`
-          : (deliveryMethod === "salon" ? "Boutique BRU_WATCH - Số 119 Cao Xuân Dục Phường Phú Định" : "Địa chỉ của Quý khách");
+          : (deliveryMethod === "salon" ? "Boutique BRU_WATCH - Số 119 Cao Xuân Dục Phường Phú Định" : "");
+
+      if (deliveryMethod === "armored" && !customAddress.trim()) {
+        showToast("Quý khách vui lòng điền địa chỉ số nhà, tên đường nhận hàng.");
+        return;
+      }
 
       finalAddress = {
         id: `ADDR-${Date.now()}`,
-        receiverName: customReceiverName || user?.name || "Quý khách",
-        phone: customPhone || user?.phone || "0900 000 000",
+        receiverName: customReceiverName.trim() || user?.name || "Quý khách",
+        phone: customPhone.trim() || user?.phone || "",
         address: deliveryMethod === "salon" ? "Boutique BRU_WATCH - Số 119 Cao Xuân Dục Phường Phú Định" : fullAddr,
         city: selectedProvince,
         isDefault: false,
         tag: deliveryMethod === "salon" ? "Boutique" : "Tư gia",
       };
     }
+
+    // Chuẩn hóa và xác thực số điện thoại di động Việt Nam (10 chữ số)
+    const rawPhone = finalAddress.phone || "";
+    let cleanedPhone = rawPhone.replace(/[^\d+]/g, "");
+    if (cleanedPhone.startsWith("+84")) {
+      cleanedPhone = "0" + cleanedPhone.slice(3);
+    } else if (cleanedPhone.startsWith("84") && cleanedPhone.length > 9) {
+      cleanedPhone = "0" + cleanedPhone.slice(2);
+    }
+    cleanedPhone = cleanedPhone.replace(/\D/g, "");
+
+    const vnPhoneRegex = /^(0)(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-9])[0-9]{7}$/;
+    if (!cleanedPhone || !vnPhoneRegex.test(cleanedPhone)) {
+      showToast("Số điện thoại nhận hàng không hợp lệ (yêu cầu 10 chữ số thật của Việt Nam, ví dụ: 0918888888).");
+      return;
+    }
+    finalAddress.phone = cleanedPhone;
+
+    watchAudio.chime();
+    setIsSubmittingOrder(true);
 
     const newOrder = createOrder({
       items: cart.map((c) => ({ watch: c.watch, quantity: c.quantity, variant: c.selectedVariant })),
@@ -333,7 +361,7 @@ export default function CheckoutPage() {
         userId: user ? Number(user.id) || null : null,
         userAddressId: parsedAddressId,
         receiverName: finalAddress.receiverName,
-        receiverPhone: finalAddress.phone,
+        receiverPhone: cleanedPhone,
         shippingAddress: finalAddress.address,
         items: cart.map((c) => ({
           variantId: c.selectedVariant?.id || 1,
@@ -345,15 +373,26 @@ export default function CheckoutPage() {
         shippingFee: 0,
       };
 
-      await apiClient.post("/orders", orderPayload).catch(() => {
-        // Fallback gracefully if mock server or variantId mismatch
-      });
-    } catch (orderErr) {
-      console.warn("Backend order sync error:", orderErr);
+      const res = await apiClient.post("/orders", orderPayload);
+      if (res.data?.success) {
+        clearCart();
+        router.push(`/checkout/success?orderId=${encodeURIComponent(newOrder.id)}`);
+      } else {
+        const errorMsg = res.data?.message || "Không thể khởi tạo đơn hàng. Vui lòng kiểm tra lại.";
+        showToast(errorMsg);
+        alert(errorMsg);
+      }
+    } catch (orderErr: any) {
+      console.error("Backend order submission error:", orderErr);
+      const errorMsg =
+        orderErr.response?.data?.message ||
+        orderErr.message ||
+        "Lỗi khi gửi đơn hàng lên hệ thống. Quý khách vui lòng kiểm tra lại thông tin.";
+      showToast(errorMsg);
+      alert(errorMsg);
+    } finally {
+      setIsSubmittingOrder(false);
     }
-
-    clearCart();
-    router.push(`/checkout/success?orderId=${encodeURIComponent(newOrder.id)}`);
   };
 
   if (cart.length === 0) {
@@ -985,11 +1024,19 @@ export default function CheckoutPage() {
             {/* Submit Button */}
             <button
               type="submit"
-              className="w-full py-4 rounded-2xl bg-gradient-to-r from-[#d4af37] via-[#c69f2e] to-[#b38f28] text-black font-mono text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 shadow-xl shadow-[#d4af37]/25 hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer"
+              disabled={isSubmittingOrder}
+              className="w-full py-4 rounded-2xl bg-gradient-to-r from-[#d4af37] via-[#c69f2e] to-[#b38f28] text-black font-mono text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 shadow-xl shadow-[#d4af37]/25 hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <FontAwesomeIcon icon={faLock} className="w-3.5 h-3.5" />
-              <span>Xác Nhận Đặt Mua & Khởi Tạo Vận Đơn</span>
-              <FontAwesomeIcon icon={faArrowRight} className="w-3.5 h-3.5" />
+              <FontAwesomeIcon
+                icon={isSubmittingOrder ? faSpinner : faLock}
+                className={`w-3.5 h-3.5 ${isSubmittingOrder ? "animate-spin" : ""}`}
+              />
+              <span>
+                {isSubmittingOrder
+                  ? "Đang Khởi Tạo Đơn Hàng..."
+                  : "Xác Nhận Đặt Mua & Khởi Tạo Vận Đơn"}
+              </span>
+              {!isSubmittingOrder && <FontAwesomeIcon icon={faArrowRight} className="w-3.5 h-3.5" />}
             </button>
           </div>
         </div>

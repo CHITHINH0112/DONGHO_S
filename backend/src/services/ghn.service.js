@@ -527,27 +527,47 @@ export const createGHNOrder = async ({
     }
   }
 
-  // Lưu bản ghi vào bảng shipments trong MySQL CSDL
-  const [shipment] = await Shipment.upsert({
-    orderId,
-    warehouseStaffId,
-    approvedByAdminId,
-    tenHangGiao: 'Giao Hàng Nhanh (GHN Express)',
-    trackingCode: ghnTrackingCode,
-    shippingFee: Number(shippingFee || 32000),
-    codAmount: Number(codAmount || 0),
-    status: 'ready_to_pick',
-    shippingAddressJson: {
+  // Lưu bản ghi vào bảng shipments trong MySQL CSDL (Đảm bảo 1 Order = 1 Vận Đơn duy nhất)
+  let shipment = await Shipment.findOne({ where: { orderId } });
+  if (shipment) {
+    if (warehouseStaffId) shipment.warehouseStaffId = warehouseStaffId;
+    if (approvedByAdminId) shipment.approvedByAdminId = approvedByAdminId;
+    shipment.tenHangGiao = 'Giao Hàng Nhanh (GHN Express)';
+    // Giữ nguyên trackingCode nếu đã có (trừ khi có mã GHN live chính thức từ API)
+    if (ghnTrackingCode && !ghnTrackingCode.startsWith('GHN-LUX-')) {
+      shipment.trackingCode = ghnTrackingCode;
+    }
+    shipment.shippingFee = Number(shippingFee || shipment.shippingFee || 32000);
+    shipment.codAmount = Number(codAmount || shipment.codAmount || 0);
+    shipment.shippingAddressJson = {
       receiverName,
       phone: cleanPhone,
       address,
-    },
-    note: note || 'Niêm phong két bảo mật - Hàng đồng hồ Thụy Sĩ giá trị cao',
-  });
+    };
+    if (note) shipment.note = note;
+    await shipment.save();
+  } else {
+    shipment = await Shipment.create({
+      orderId,
+      warehouseStaffId,
+      approvedByAdminId,
+      tenHangGiao: 'Giao Hàng Nhanh (GHN Express)',
+      trackingCode: ghnTrackingCode,
+      shippingFee: Number(shippingFee || 32000),
+      codAmount: Number(codAmount || 0),
+      status: 'ready_to_pick',
+      shippingAddressJson: {
+        receiverName,
+        phone: cleanPhone,
+        address,
+      },
+      note: note || 'Niêm phong két bảo mật - Hàng đồng hồ Thụy Sĩ giá trị cao',
+    });
+  }
 
   return {
     shipment,
-    trackingCode: ghnTrackingCode,
+    trackingCode: shipment.trackingCode || ghnTrackingCode,
     carrier: 'Giao Hàng Nhanh (GHN Express)',
   };
 };
@@ -620,6 +640,30 @@ export const getTrackingTimeline = async (trackingCode, currentOrderStatus = 'pe
  * 7. QUẢN LÝ VẬN ĐƠN DÀNH CHO ADMIN
  */
 export const getAdminShipments = async ({ page = 1, limit = 20, status = '', search = '' }) => {
+  // Tự động dọn dẹp các bản ghi vận đơn trùng lặp cho cùng một orderId (giữ lại 1 bản ghi mới nhất)
+  try {
+    const allDuplicates = await Shipment.findAll({
+      attributes: ['id', 'orderId'],
+      order: [['id', 'DESC']],
+    });
+    const seenOrderIds = new Set();
+    const idsToDelete = [];
+    for (const sh of allDuplicates) {
+      if (sh.orderId) {
+        if (seenOrderIds.has(sh.orderId)) {
+          idsToDelete.push(sh.id);
+        } else {
+          seenOrderIds.add(sh.orderId);
+        }
+      }
+    }
+    if (idsToDelete.length > 0) {
+      await Shipment.destroy({ where: { id: idsToDelete } });
+    }
+  } catch (cleanErr) {
+    console.warn('[Shipment Deduplication Warning]', cleanErr?.message);
+  }
+
   const where = {};
   if (status && status !== 'all') {
     where.status = status;
@@ -720,43 +764,92 @@ export const syncShipmentGHN = async (shipmentId) => {
     throw new Error('Không tìm thấy vận đơn');
   }
 
-  // Nếu vận đơn đang là mã tạm nội bộ GHN-LUX-, thử đẩy lại lên GHN thật
-  if (shipment.trackingCode?.startsWith('GHN-LUX-')) {
-    const order = await Order.findByPk(shipment.orderId);
-    const addrJson = shipment.shippingAddressJson || {};
+  const order = await Order.findByPk(shipment.orderId);
+
+  // 1. Nếu có token và mã vận đơn chính thức từ GHN (không phải mã tạm GHN-LUX-), thử tra cứu live từ GHN API
+  const ghnApiUrl = process.env.GHN_API_URL || 'https://dev-online-gateway.ghn.vn/shiip/public-api';
+  const ghnToken = process.env.GHN_TOKEN;
+  let syncedFromLiveAPI = false;
+
+  if (ghnToken && shipment.trackingCode && !shipment.trackingCode.startsWith('GHN-LUX-')) {
     try {
-      const ghnRes = await createGHNOrder({
-        orderId: shipment.orderId,
-        orderCode: order?.orderCode || `ORD-${shipment.orderId}`,
-        address: addrJson.address || 'Hồ Chí Minh',
-        receiverName: addrJson.receiverName || 'Khách Hàng',
-        phone: addrJson.phone || '0964694715',
-        codAmount: shipment.codAmount,
-        shippingFee: shipment.shippingFee,
-        note: shipment.note,
+      const response = await fetch(`${ghnApiUrl}/v2/shipping-order/detail`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Token: ghnToken,
+        },
+        body: JSON.stringify({ order_code: shipment.trackingCode }),
       });
-      if (ghnRes.trackingCode && !ghnRes.trackingCode.startsWith('GHN-LUX-')) {
-        return {
-          shipment: ghnRes.shipment,
-          message: `Đã cấp vận đơn chính thức từ GHN thành công! Mã vận đơn: ${ghnRes.trackingCode}`,
-        };
+      const resJson = await response.json();
+      if (resJson.code === 200 && resJson.data?.status) {
+        shipment.status = resJson.data.status;
+        await shipment.save();
+        syncedFromLiveAPI = true;
       }
     } catch (err) {
-      console.warn('[GHN Sync] Đẩy đơn lên GHN chưa thành công:', err.message);
+      console.warn('[GHN Live Sync Error]', err.message);
     }
   }
 
-  // Cập nhật trạng thái giả lập mượt mà hoặc từ GHN API
-  const statuses = ['ready_to_pick', 'picking', 'storing', 'delivering', 'delivered'];
-  const currentIndex = statuses.indexOf(shipment.status);
-  const nextStatus = currentIndex >= 0 && currentIndex < statuses.length - 1 ? statuses[currentIndex + 1] : shipment.status;
+  // 2. Môi trường đồ án / kiểm thử (Sandbox):
+  // Nhấn nút Đồng Bộ GHN sẽ tuần tự chuyển tiếp trạng thái tiến trình giao hàng để bạn dễ dàng demo:
+  // ready_to_pick (Chờ lấy) -> picking (Đang lấy) -> storing (Lưu kho phân loại) -> delivering (Đang giao) -> delivered (Đã giao hàng)
+  if (!syncedFromLiveAPI) {
+    const statuses = ['ready_to_pick', 'picking', 'storing', 'delivering', 'delivered'];
+    const currentIndex = statuses.indexOf(shipment.status);
+    const nextStatus = currentIndex >= 0 && currentIndex < statuses.length - 1 ? statuses[currentIndex + 1] : shipment.status;
 
-  shipment.status = nextStatus;
-  await shipment.save();
+    shipment.status = nextStatus;
+    await shipment.save();
+  }
+
+  // 3. Tự động đồng bộ sang Order & Kích hoạt Thẻ Bảo Hành Điện Tử khi giao hàng thành công (delivered)
+  if (order) {
+    if (shipment.status === 'delivering' && order.orderStatus !== 'shipping') {
+      order.orderStatus = 'shipping';
+      await order.save();
+    } else if (shipment.status === 'delivered') {
+      if (order.orderStatus !== 'completed') {
+        order.orderStatus = 'completed';
+        if (order.paymentMethod === 'cod') {
+          order.paymentStatus = 'paid';
+        }
+        await order.save();
+
+        // Kích hoạt thẻ bảo hành điện tử chính hãng tự động
+        try {
+          const { autoActivateOrderWarranties } = await import('./order.service.js');
+          await autoActivateOrderWarranties(order.id);
+        } catch (wrtErr) {
+          console.error('[GHN Delivered - Warranty Auto-Activation Error]', wrtErr?.message);
+        }
+
+        // Tự động thăng hạng khách hàng CRM VIP
+        if (order.userId) {
+          try {
+            const { checkAndRankUpUser } = await import('./crm.service.js');
+            await checkAndRankUpUser(order.userId, order.tongTienDonHang);
+          } catch (crmErr) {
+            console.error('[GHN Delivered - CRM Rank-up Error]', crmErr?.message);
+          }
+        }
+      }
+    }
+  }
+
+  // Định dạng tên tiếng Việt hiển thị
+  const statusLabels = {
+    ready_to_pick: 'Chờ lấy hàng',
+    picking: 'Shipper đang lấy hàng',
+    storing: 'Đang lưu kho phân loại',
+    delivering: 'Đang giao hàng tới khách',
+    delivered: 'Đã giao hàng thành công',
+  };
 
   return {
     shipment,
-    message: `Đã đồng bộ trạng thái mới nhất từ GHN: ${nextStatus}`,
+    message: `Đã đồng bộ trạng thái vận đơn [${shipment.trackingCode}]: ${statusLabels[shipment.status] || shipment.status}`,
   };
 };
 

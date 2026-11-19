@@ -322,10 +322,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const entryId = effectiveVariant ? `${watch.id}-var-${effectiveVariant.id}` : watch.id;
     const existingIndex = cart.findIndex((e) => (e.id || e.watch.id) === entryId);
 
-    // Kiểm tra tồn kho khả dụng
-    const availableStock = effectiveVariant?.stockCount ?? 99;
+    // Kiểm tra tồn kho khả dụng thực tế
+    const availableStock = typeof effectiveVariant?.stockCount === "number" ? effectiveVariant.stockCount : 0;
     const currentQtyInCart = existingIndex > -1 ? cart[existingIndex].quantity : 0;
-    if (availableStock > 0 && currentQtyInCart + qty > availableStock) {
+
+    if (availableStock <= 0) {
+      showToast(`Phiên bản "${effectiveVariant?.mauMatSo || watch.name}" hiện đã hết hàng trong kho.`);
+      return false;
+    }
+
+    if (currentQtyInCart + qty > availableStock) {
       showToast(`Kho chỉ còn ${availableStock} sản phẩm khả dụng cho phiên bản này.`);
       return false;
     }

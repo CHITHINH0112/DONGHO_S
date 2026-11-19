@@ -131,10 +131,10 @@ export function mapDbProductToWatchItem(p: any): WatchItem {
         }
         const vImages = Array.from(new Set(vImagesList.filter(Boolean)));
 
-        // Đếm số lượng serial sẵn sàng giao dịch
+        // Đếm số lượng serial sẵn sàng giao dịch thực tế trong kho (status === 'available')
         const stockCount = Array.isArray(v.serialNumbers)
           ? v.serialNumbers.filter((s: any) => s.status === 'available').length
-          : 5;
+          : (typeof v.stockQuantity === 'number' ? v.stockQuantity : 0);
 
         return {
           id: v.id,

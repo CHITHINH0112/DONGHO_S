@@ -47,16 +47,21 @@ export const createOrder = async ({
   shippingFee = 0,
   ipAddr = '127.0.0.1',
 }) => {
-  // Xác thực số điện thoại nếu là đơn hàng trực tuyến
-  let checkPhone = bodyReceiverPhone;
+  // Xác thực và chuẩn hóa số điện thoại nếu là đơn hàng trực tuyến
+  let checkPhone = bodyReceiverPhone ? normalizeVietnamPhone(bodyReceiverPhone) : '';
   if (!checkPhone && userAddressId) {
     const uAddr = await UserAddress.findByPk(userAddressId);
-    checkPhone = uAddr?.phone;
+    checkPhone = uAddr?.phone ? normalizeVietnamPhone(uAddr.phone) : '';
   }
-  if (banOnlineHoacOffline === 'online' && checkPhone) {
+  if (banOnlineHoacOffline === 'online') {
+    if (!checkPhone) {
+      const error = new Error('Quý khách vui lòng cung cấp số điện thoại liên hệ nhận hàng.');
+      error.statusCode = 400;
+      throw error;
+    }
     if (!isValidVietnamPhone(checkPhone)) {
       const error = new Error(
-        'Số điện thoại nhận hàng không hợp lệ. Quý khách vui lòng cung cấp số điện thoại thật của Việt Nam (10 chữ số).'
+        'Số điện thoại nhận hàng không hợp lệ. Quý khách vui lòng cung cấp số điện thoại thật của Việt Nam (10 chữ số, ví dụ: 0918888888).'
       );
       error.statusCode = 400;
       throw error;
@@ -69,16 +74,62 @@ export const createOrder = async ({
     let tongTienBanDau = 0;
     const validatedItems = [];
 
-    // Kiểm tra và tính giá từng sản phẩm
+    // Kiểm tra và tính giá từng sản phẩm, đồng thời kiểm tra tồn kho serial khả dụng
     if (items && Array.isArray(items) && items.length > 0) {
       for (const item of items) {
-        const variant = await ProductVariant.findByPk(item.variantId, { transaction });
+        const variant = await ProductVariant.findByPk(item.variantId, {
+          include: [{ model: Product, as: 'product' }],
+          transaction,
+        });
         if (!variant || variant.status !== 'active') {
-          throw new Error(`Biến thể sản phẩm #${item.variantId} không hợp lệ hoặc ngừng bán`);
+          const error = new Error(`Biến thể sản phẩm #${item.variantId} không hợp lệ hoặc đã ngừng bán.`);
+          error.statusCode = 400;
+          throw error;
+        }
+
+        const quantity = Number(item.quantity) || 1;
+
+        // KIỂM TRA TỒN KHO SERIAL KHẢ DỤNG:
+        if (banOnlineHoacOffline === 'offline' && item.serialIds && item.serialIds.length > 0) {
+          // Tại quầy POS: Đã chỉ định số Seri (cho phép trạng thái 'available' hoặc 'reserved' do vừa yêu cầu kho đem ra quầy)
+          const validSerials = await SerialNumber.findAll({
+            where: {
+              id: item.serialIds,
+              variantId: variant.id,
+              status: { [Op.in]: ['available', 'reserved'] },
+            },
+            transaction,
+          });
+          if (validSerials.length < item.serialIds.length) {
+            const error = new Error(`Số Seri đã chọn cho mẫu "${variant.sku || variant.id}" không còn khả dụng hoặc đã được bán.`);
+            error.statusCode = 400;
+            throw error;
+          }
+        } else {
+          // Đơn Online: Đếm số lượng serial 'available' thực tế trong kho
+          const availableCount = await SerialNumber.count({
+            where: {
+              variantId: variant.id,
+              status: 'available',
+            },
+            transaction,
+          });
+
+          if (availableCount < quantity) {
+            const productName = variant.product?.name
+              ? `"${variant.product.name}${variant.mauMatSo ? ' - ' + variant.mauMatSo : ''}"`
+              : `Mã SKU ${variant.sku || variant.id}`;
+            const error = new Error(
+              availableCount <= 0
+                ? `Phiên bản sản phẩm ${productName} hiện đã hết hàng trong kho. Quý khách vui lòng chọn phiên bản khác.`
+                : `Phiên bản ${productName} chỉ còn ${availableCount} chiếc khả dụng trong kho (Quý khách đang yêu cầu: ${quantity} chiếc).`
+            );
+            error.statusCode = 400;
+            throw error;
+          }
         }
 
         const itemPrice = Number(item.price || variant.price);
-        const quantity = Number(item.quantity) || 1;
         tongTienBanDau += itemPrice * quantity;
 
         validatedItems.push({
@@ -244,17 +295,21 @@ export const createOrder = async ({
 
     if (!resolvedUserAddressId && userId) {
       if (bodyShippingAddress || bodyReceiverName || checkPhone) {
-        const newAddr = await UserAddress.create(
-          {
-            userId,
-            receiverName: bodyReceiverName || 'Khách Hàng',
-            phone: checkPhone || '0964694715',
-            address: typeof bodyShippingAddress === 'string' ? bodyShippingAddress : 'Showroom BRU WATCH',
-            isDefault: false,
-          },
-          { transaction }
-        );
-        resolvedUserAddressId = newAddr.id;
+        try {
+          const newAddr = await UserAddress.create(
+            {
+              userId,
+              receiverName: bodyReceiverName || 'Khách Hàng',
+              phone: checkPhone || '0964694715',
+              address: typeof bodyShippingAddress === 'string' ? bodyShippingAddress : (bodyShippingAddress?.address || 'Showroom BRU WATCH'),
+              isDefault: false,
+            },
+            { transaction }
+          );
+          resolvedUserAddressId = newAddr.id;
+        } catch (addrErr) {
+          console.warn('[CreateOrder UserAddress Warning]', addrErr?.message);
+        }
       } else {
         const defaultUserAddr = await UserAddress.findOne({
           where: { userId },
@@ -269,14 +324,16 @@ export const createOrder = async ({
 
     // Đóng băng địa chỉ giao hàng lúc đặt đơn (dưới dạng JSON object chuẩn)
     let shippingSnapshot = null;
-    if (bodyShippingAddress) {
-      shippingSnapshot = typeof bodyShippingAddress === 'object'
-        ? bodyShippingAddress
-        : {
-            receiverName: bodyReceiverName || 'Khách Hàng',
-            phone: checkPhone || '0964694715',
-            address: bodyShippingAddress,
-          };
+    if (bodyShippingAddress || bodyReceiverName || checkPhone) {
+      const detailedAddress = typeof bodyShippingAddress === 'object'
+        ? (bodyShippingAddress.address || '')
+        : (bodyShippingAddress || 'Showroom BRU WATCH');
+
+      shippingSnapshot = {
+        receiverName: bodyReceiverName || (typeof bodyShippingAddress === 'object' ? bodyShippingAddress.receiverName : '') || 'Khách Hàng',
+        phone: checkPhone || (typeof bodyShippingAddress === 'object' ? bodyShippingAddress.phone : '') || '0964694715',
+        address: detailedAddress,
+      };
     } else if (resolvedUserAddressId) {
       const addrObj = await UserAddress.findByPk(resolvedUserAddressId, { transaction });
       if (addrObj) {
@@ -353,10 +410,10 @@ export const createOrder = async ({
             serial.note = `[ĐÃ BÁN TẠI QUẦY] Đơn hàng #${order.orderCode} - Thu ngân #${saleStaffId || 'POS'}`;
             await serial.save({ transaction });
 
-            // Tự động tạo Thẻ Bảo Hành Điện Tử cho tài khoản khách hàng (Trạng thái pending_activation)
+            // Tự động tạo và kích hoạt Thẻ Bảo Hành Điện Tử cho tài khoản khách hàng ngay khi thanh toán tại quầy
             if (userId) {
               const prod = serial.variant?.product;
-              const warrantyMonths = prod?.warrantyMonths || 12;
+              const warrantyMonths = prod?.warrantyMonths || 60;
               const startDate = new Date();
               const endDate = new Date(startDate.getTime() + warrantyMonths * 30 * 24 * 60 * 60 * 1000);
               const cardCode = `WRT-${serial.serialNumber}-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -369,7 +426,8 @@ export const createOrder = async ({
                   cardCode,
                   startDate,
                   ngayHetBaoHanh: endDate,
-                  status: 'pending_activation', // Chờ khách hàng vào kiểm tra đúng Seri và bấm Active!
+                  status: 'active', // Tự động active luôn ngay khi thanh toán thành công tại quầy
+                  activatedAt: new Date(),
                 },
                 { transaction }
               );
@@ -931,9 +989,22 @@ export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus },
   const order = await Order.findByPk(orderId);
   if (!order) return null;
 
+  // PHÂN QUYỀN DUYỆT ĐƠN: Thủ kho KHÔNG được duyệt đơn tiếp nhận (confirmed)
+  if (orderStatus === 'confirmed' && reqUser?.position === 'warehouse') {
+    const error = new Error('Nhân viên kho không có thẩm quyền duyệt đơn. Vui lòng để Quản lý hoặc Thu ngân/Sales duyệt tiếp nhận.');
+    error.statusCode = 403;
+    throw error;
+  }
+
   const previousStatus = order.orderStatus;
 
-  if (orderStatus) order.orderStatus = orderStatus;
+  if (orderStatus) {
+    order.orderStatus = orderStatus;
+    // Ghi lại ID của nhân viên duyệt đơn (Quản lý hoặc Thu ngân/Sales)
+    if (orderStatus === 'confirmed' && reqUser?.id) {
+      if (!order.saleStaffId) order.saleStaffId = reqUser.id;
+    }
+  }
   if (paymentStatus) order.paymentStatus = paymentStatus;
 
   await order.save();

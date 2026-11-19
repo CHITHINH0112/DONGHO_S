@@ -44,6 +44,7 @@ import {
   faTag,
   faDroplet,
   faSliders,
+  faCircleXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { faHeart as faHeartRegular } from "@fortawesome/free-regular-svg-icons";
 
@@ -96,7 +97,11 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
   const currentSku = selectedVariant ? selectedVariant.sku : `BRU-${watch.id}`;
   const currentStrap = watch.specs.strap;
   const currentDial = selectedVariant?.mauMatSo || 'Mặt Số Cổ Điển';
-  const currentStock = selectedVariant ? selectedVariant.stockCount : 5;
+  const currentStock = selectedVariant
+    ? typeof selectedVariant.stockCount === "number"
+      ? selectedVariant.stockCount
+      : 0
+    : 0;
 
   const handleSelectVariant = (v: WatchVariant) => {
     watchAudio.tick();
@@ -387,15 +392,15 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
               </div>
               <div className="text-right text-xs font-mono text-muted-foreground">
                 {currentStock > 0 ? (
-                  <span className="text-emerald-500 dark:text-emerald-400 flex items-center sm:justify-end gap-1.5 font-semibold">
+                  <span className="text-emerald-500 dark:text-emerald-400 inline-flex items-center gap-1.5 font-semibold bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-xl">
                     <FontAwesomeIcon icon={faCircleCheck} className="w-3.5 h-3.5" /> Sẵn Sàng Bàn Giao ({currentStock} chiếc)
                   </span>
                 ) : (
-                  <span className="text-amber-500 dark:text-amber-400 flex items-center sm:justify-end gap-1.5 font-semibold">
-                    <FontAwesomeIcon icon={faClock} className="w-3.5 h-3.5" /> Chế Tác Theo Đơn Đặt Hàng
+                  <span className="text-red-400 inline-flex items-center gap-1.5 font-semibold bg-red-500/10 border border-red-500/25 px-2.5 py-1 rounded-xl">
+                    <FontAwesomeIcon icon={faCircleXmark} className="w-3.5 h-3.5 text-red-400" /> Tạm Hết Hàng Trong Kho
                   </span>
                 )}
-                <span className="text-[11px] block mt-0.5">
+                <span className="text-[11px] block mt-1">
                   Mã SKU: <span className="text-foreground font-semibold">{currentSku}</span>
                 </span>
               </div>
@@ -457,8 +462,19 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
                           <p className="text-[11px] text-muted-foreground truncate font-sans">
                             {v.sku}
                           </p>
-                          <div className="text-xs font-mono font-bold text-[#d4af37] mt-0.5">
-                            {formatPrice(v.priceUSD, v.priceVND)}
+                          <div className="flex items-center justify-between gap-1 mt-1">
+                            <span className="text-xs font-mono font-bold text-[#d4af37]">
+                              {formatPrice(v.priceUSD, v.priceVND)}
+                            </span>
+                            {typeof v.stockCount === "number" && v.stockCount <= 0 ? (
+                              <span className="text-[9px] font-mono text-red-400 bg-red-500/10 border border-red-500/25 px-1.5 py-0.5 rounded">
+                                Hết hàng
+                              </span>
+                            ) : (
+                              <span className="text-[9px] font-mono text-emerald-400/90">
+                                Còn {v.stockCount} chiếc
+                              </span>
+                            )}
                           </div>
                         </div>
                       </button>
@@ -595,26 +611,28 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
             <div className="pt-4 border-t border-border space-y-3.5">
               <div className="flex items-center gap-3">
                 {/* Quantity Stepper */}
-                <div className="flex items-center border border-[#d4af37]/30 rounded-2xl p-1 bg-black/[0.03] dark:bg-white/[0.03]">
+                <div className={`flex items-center border border-[#d4af37]/30 rounded-2xl p-1 bg-black/[0.03] dark:bg-white/[0.03] ${currentStock <= 0 ? "opacity-50 pointer-events-none" : ""}`}>
                   <button
+                    disabled={currentStock <= 0 || quantity <= 1}
                     onClick={() => {
                       watchAudio.tick();
                       setQuantity(Math.max(1, quantity - 1));
                     }}
-                    className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 text-foreground transition-colors cursor-pointer"
+                    className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 text-foreground transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                     aria-label="Giảm số lượng"
                   >
                     <FontAwesomeIcon icon={faMinus} className="w-3 h-3" />
                   </button>
                   <span className="w-12 text-center font-mono font-bold text-sm text-foreground">
-                    {quantity}
+                    {currentStock <= 0 ? 0 : quantity}
                   </span>
                   <button
+                    disabled={currentStock <= 0 || quantity >= currentStock}
                     onClick={() => {
                       watchAudio.tick();
                       setQuantity(quantity + 1);
                     }}
-                    className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 text-foreground transition-colors cursor-pointer"
+                    className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 text-foreground transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                     aria-label="Tăng số lượng"
                   >
                     <FontAwesomeIcon icon={faPlus} className="w-3 h-3" />
@@ -623,11 +641,17 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
 
                 {/* Add to Cart Button */}
                 <button
+                  type="button"
                   onClick={handleAddToCart}
-                  className="flex-1 py-4 px-6 rounded-2xl bg-gradient-to-r from-[#d4af37] via-[#c69f2e] to-[#b38f28] hover:from-[#e5c158] hover:to-[#c49f32] text-black font-semibold text-sm flex items-center justify-center gap-2 shadow-xl shadow-[#d4af37]/25 active:scale-98 transition-all cursor-pointer"
+                  disabled={currentStock <= 0}
+                  className={`flex-1 py-4 px-6 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 shadow-xl transition-all ${
+                    currentStock <= 0
+                      ? "bg-stone-800 text-stone-500 border border-white/[0.08] cursor-not-allowed opacity-60"
+                      : "bg-gradient-to-r from-[#d4af37] via-[#c69f2e] to-[#b38f28] hover:from-[#e5c158] hover:to-[#c49f32] text-black shadow-[#d4af37]/25 active:scale-98 cursor-pointer"
+                  }`}
                 >
                   <FontAwesomeIcon icon={faBagShopping} className="w-4 h-4" />
-                  <span>Thêm Vào Giỏ Hàng & Đặt Mua</span>
+                  <span>{currentStock <= 0 ? "Phiên Bản Tạm Hết Hàng" : "Thêm Vào Giỏ Hàng & Đặt Mua"}</span>
                 </button>
               </div>
             </div>
@@ -722,11 +746,17 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
             </div>
 
             <button
+              type="button"
               onClick={handleAddToCart}
-              className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#d4af37] to-[#b38f28] hover:from-[#e5c158] hover:to-[#c49f32] text-black font-semibold text-xs font-mono uppercase tracking-wider flex items-center gap-2 shadow-md cursor-pointer transition-all"
+              disabled={currentStock <= 0}
+              className={`px-5 py-2.5 rounded-full font-semibold text-xs font-mono uppercase tracking-wider flex items-center gap-2 shadow-md transition-all ${
+                currentStock <= 0
+                  ? "bg-stone-800 text-stone-500 border border-white/[0.08] cursor-not-allowed opacity-60"
+                  : "bg-gradient-to-r from-[#d4af37] to-[#b38f28] hover:from-[#e5c158] hover:to-[#c49f32] text-black cursor-pointer"
+              }`}
             >
               <FontAwesomeIcon icon={faBagShopping} className="w-3.5 h-3.5" />
-              <span>Mua Ngay</span>
+              <span>{currentStock <= 0 ? "Hết Hàng" : "Mua Ngay"}</span>
             </button>
 
 

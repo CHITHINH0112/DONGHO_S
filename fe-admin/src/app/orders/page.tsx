@@ -430,6 +430,9 @@ export default function OrdersPage() {
       }
     } catch (err: any) {
       alert(err.response?.data?.message || 'Lỗi khi cập nhật trạng thái đơn hàng');
+      if (err.response?.status === 404) {
+        fetchOrders();
+      }
     } finally {
       setUpdatingOrderId(null);
     }
@@ -944,6 +947,9 @@ export default function OrdersPage() {
 
       await apiClient.post('/orders', {
         userId: selectedCustomer.id,
+        receiverName: selectedCustomer.name,
+        receiverPhone: selectedCustomer.phone || '',
+        shippingAddress: 'Showroom BRU_WATCH - Số 119 Cao Xuân Dục, Phường Phú Định, Quận 8, TP.HCM',
         banOnlineHoacOffline: 'offline',
         items: itemsPayload,
         voucherId: selectedVoucherId || undefined,
@@ -958,8 +964,8 @@ export default function OrdersPage() {
         `✓ ĐÃ THANH TOÁN VÀ XUẤT ĐƠN HÀNG THÀNH CÔNG!\n\n` +
         `• Khách hàng: ${selectedCustomer.name} (${selectedCustomer.phone || 'SĐT'})\n` +
         `• Tiền đã ghi nhận vào két ca trực hiện tại.\n` +
-        `• Thẻ bảo hành điện tử chính hãng đã được tạo tự động cho tài khoản khách hàng.\n` +
-        `• Khách hàng có thể đăng nhập bằng SĐT để bấm "KÍCH HOẠT (ACTIVE)" thẻ bảo hành online.`
+        `• Thẻ bảo hành điện tử chính hãng đã ĐƯỢC TỰ ĐỘNG KÍCH HOẠT (ACTIVE) NGAY LẬP TỨC cho tài khoản khách hàng.\n` +
+        `• Khách hàng có thể tra cứu và quản lý thẻ bảo hành trên hệ thống ngay bây giờ.`
       );
       setIsPosModalOpen(false);
       setCartItems([]);
@@ -1355,7 +1361,7 @@ export default function OrdersPage() {
                         <td className="py-3 px-4 whitespace-nowrap text-right">
                           <div className="flex items-center justify-end gap-1.5">
                             {/* Quick Next Lifecycle Action */}
-                            {order.orderStatus === 'pending' && (
+                            {order.orderStatus === 'pending' && admin?.position !== 'warehouse' && (
                               <button
                                 onClick={() => handleUpdateOrderStatus(order.id, 'confirmed')}
                                 disabled={updatingOrderId === order.id}
@@ -2265,7 +2271,7 @@ export default function OrdersPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06] text-xs">
                       <span className="text-stone-400 text-[11px]">Chuyển nhanh trạng thái tiếp theo:</span>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {selectedOrderForView.orderStatus === 'pending' && (
+                        {selectedOrderForView.orderStatus === 'pending' && admin?.position !== 'warehouse' && (
                           <button
                             type="button"
                             disabled={updatingOrderId === selectedOrderForView.id}

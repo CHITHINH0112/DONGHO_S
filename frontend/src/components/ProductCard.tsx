@@ -44,6 +44,10 @@ export default function ProductCard({
 
   const isFavorited = isInWishlist(watch.id);
   const isCompared = compareList.some((w) => w.id === watch.id);
+  const isAllOutOfStock =
+    Array.isArray(watch.variants) &&
+    watch.variants.length > 0 &&
+    watch.variants.every((v) => (typeof v.stockCount === "number" ? v.stockCount <= 0 : false));
 
   const router = useRouter();
   const handleQuickView = (e: React.MouseEvent) => {
@@ -207,11 +211,20 @@ export default function ProductCard({
           <div className="space-y-2.5">
             {/* Primary Add to Cart */}
             <button
+              type="button"
+              disabled={isAllOutOfStock}
               onClick={() => addToCart(watch)}
-              className="w-full py-3 rounded-xl bg-[#006039] hover:bg-[#007847] text-white font-mono text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer"
+              className={`w-full py-3 rounded-xl font-mono text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-all ${
+                isAllOutOfStock
+                  ? "bg-stone-800 text-stone-500 border border-white/[0.08] cursor-not-allowed opacity-60"
+                  : "bg-[#006039] hover:bg-[#007847] text-white active:scale-95 cursor-pointer"
+              }`}
             >
-              <FontAwesomeIcon icon={faBagShopping} className="w-3.5 h-3.5 text-[#d4af37]" />
-              <span>Mua Ngay</span>
+              <FontAwesomeIcon
+                icon={faBagShopping}
+                className={`w-3.5 h-3.5 ${isAllOutOfStock ? "text-stone-500" : "text-[#d4af37]"}`}
+              />
+              <span>{isAllOutOfStock ? "Tạm Hết Hàng" : "Mua Ngay"}</span>
             </button>
 
             {/* Secondary Buttons Row */}
@@ -380,11 +393,20 @@ export default function ProductCard({
 
             {/* Add to Cart / Purchase Button */}
             <button
+              type="button"
+              disabled={isAllOutOfStock}
               onClick={() => addToCart(watch)}
-              className="flex-1 py-2.5 px-3 rounded-xl bg-[#006039] hover:bg-[#007345] text-white font-mono text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+              className={`flex-1 py-2.5 px-3 rounded-xl font-mono text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md transition-all whitespace-nowrap ${
+                isAllOutOfStock
+                  ? "bg-stone-800 text-stone-500 border border-white/[0.08] cursor-not-allowed opacity-60"
+                  : "bg-[#006039] hover:bg-[#007345] text-white active:scale-95 cursor-pointer"
+              }`}
             >
-              <FontAwesomeIcon icon={faBagShopping} className="w-3 h-3 text-[#d4af37]" />
-              <span>Mua Ngay</span>
+              <FontAwesomeIcon
+                icon={faBagShopping}
+                className={`w-3 h-3 ${isAllOutOfStock ? "text-stone-500" : "text-[#d4af37]"}`}
+              />
+              <span>{isAllOutOfStock ? "Hết Hàng" : "Mua Ngay"}</span>
             </button>
           </div>
         </div>

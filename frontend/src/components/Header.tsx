@@ -29,6 +29,7 @@ import {
   faBuildingColumns,
   faChevronDown,
   faTicket,
+  faShieldHalved,
 } from "@fortawesome/free-solid-svg-icons";
 
 export default function Header() {
@@ -294,6 +295,15 @@ export default function Header() {
                       >
                         <FontAwesomeIcon icon={faTicket} className="w-3.5 h-3.5 text-[#d4af37]" />
                         <span>Ví Voucher & Săn Mã</span>
+                      </Link>
+
+                      <Link
+                        href="/account/warranties"
+                        onClick={() => setUserDropdownOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-white/80 hover:text-white hover:bg-white/[0.06] transition-colors"
+                      >
+                        <FontAwesomeIcon icon={faShieldHalved} className="w-3.5 h-3.5 text-[#d4af37]" />
+                        <span>Thẻ Bảo Hành Điện Tử</span>
                       </Link>
 
                       

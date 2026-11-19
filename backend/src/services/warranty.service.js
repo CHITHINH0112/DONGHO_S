@@ -6,46 +6,126 @@ import {
   SerialNumber,
   ProductVariant,
   Product,
+  Brand,
   User,
   Admin,
 } from '../models/index.js';
 
-export const checkWarranty = async (identifier) => {
-  // Tìm kiếm theo mã thẻ bảo hành hoặc số serial máy
-  const warranty = await Warranty.findOne({
+export const checkWarranty = async (rawIdentifier) => {
+  if (!rawIdentifier || typeof rawIdentifier !== 'string') return null;
+  const identifier = rawIdentifier.trim();
+  if (!identifier) return null;
+
+  const defaultIncludes = [
+    {
+      model: SerialNumber,
+      as: 'serialNumber',
+      include: [
+        {
+          model: ProductVariant,
+          as: 'variant',
+          include: [
+            {
+              model: Product,
+              as: 'product',
+              attributes: ['id', 'name', 'slug', 'imageUrl', 'warrantyMonths', 'chatLieuKinh', 'khaNangChongNuoc'],
+              include: [{ model: Brand, as: 'brand', attributes: ['id', 'name'] }],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      model: User,
+      as: 'user',
+      attributes: ['id', 'name', 'phone'],
+    },
+  ];
+
+  // 1. Tìm chính xác hoặc gần đúng theo mã thẻ bảo hành (cardCode)
+  let warranty = await Warranty.findOne({
     where: {
       [Op.or]: [
         { cardCode: identifier },
-        { '$serialNumber.serial_number$': identifier },
+        { cardCode: { [Op.like]: `%${identifier}%` } },
       ],
     },
-    include: [
-      {
-        model: SerialNumber,
-        as: 'serialNumber',
-        include: [
-          {
-            model: ProductVariant,
-            as: 'variant',
-            include: [
-              {
-                model: Product,
-                as: 'product',
-                attributes: ['id', 'name', 'slug', 'imageUrl', 'warrantyMonths'],
-              },
-            ],
-          },
-        ],
-      },
-      {
-        model: User,
-        as: 'user',
-        attributes: ['id', 'name', 'phone'],
-      },
-    ],
+    order: [['id', 'DESC']],
+    include: defaultIncludes,
   });
 
-  return warranty;
+  if (warranty) return warranty;
+
+  // 2. Tìm theo số Serial máy (SerialNumber) - Tìm chính xác hoặc chứa chuỗi (Fuzzy / Partial match)
+  const matchedSerial = await SerialNumber.findOne({
+    where: {
+      [Op.or]: [
+        { serialNumber: identifier },
+        { serialNumber: { [Op.like]: `%${identifier}%` } },
+      ],
+    },
+    order: [['id', 'DESC']],
+  });
+
+  if (matchedSerial) {
+    warranty = await Warranty.findOne({
+      where: { serialNumberId: matchedSerial.id },
+      order: [['id', 'DESC']],
+      include: defaultIncludes,
+    });
+    if (warranty) return warranty;
+  }
+
+  // 3. Tìm theo Mã Đơn Hàng (orderCode - VD: ORD-2026-4998)
+  try {
+    const { Order } = await import('../models/index.js');
+    const matchedOrder = await Order.findOne({
+      where: {
+        [Op.or]: [
+          { orderCode: identifier },
+          { orderCode: { [Op.like]: `%${identifier}%` } },
+        ],
+      },
+      order: [['id', 'DESC']],
+    });
+
+    if (matchedOrder) {
+      warranty = await Warranty.findOne({
+        where: { orderId: matchedOrder.id },
+        order: [['id', 'DESC']],
+        include: defaultIncludes,
+      });
+      if (warranty) return warranty;
+    }
+  } catch (err) {
+    console.warn('[CheckWarranty Order Lookup Warning]:', err.message);
+  }
+
+  // 4. Tìm theo Số Điện Thoại khách hàng nếu là chuỗi số (VD: 0964694715)
+  if (/^[0-9]{9,11}$/.test(identifier)) {
+    try {
+      let matchedUser = await User.findOne({ where: { phone: identifier } });
+      if (!matchedUser) {
+        const { UserAddress } = await import('../models/index.js');
+        const addr = await UserAddress.findOne({ where: { phone: identifier } });
+        if (addr?.userId) {
+          matchedUser = await User.findByPk(addr.userId);
+        }
+      }
+      if (matchedUser) {
+        warranty = await Warranty.findOne({
+          where: { userId: matchedUser.id },
+          order: [['id', 'DESC']],
+          include: defaultIncludes,
+        });
+        if (warranty) return warranty;
+      }
+    } catch (err) {
+      console.warn('[CheckWarranty Phone Lookup Warning]:', err.message);
+    }
+  }
+
+  return null;
 };
 
 export const getAllWarranties = async (query = {}) => {
@@ -160,6 +240,7 @@ export const getUserWarranties = async (userId) => {
                 model: Product,
                 as: 'product',
                 attributes: ['id', 'name', 'slug', 'imageUrl', 'warrantyMonths', 'chatLieuKinh', 'khaNangChongNuoc'],
+              include: [{ model: Brand, as: 'brand', attributes: ['id', 'name'] }],
               },
             ],
           },
