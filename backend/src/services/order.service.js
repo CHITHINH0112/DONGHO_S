@@ -321,6 +321,37 @@ export const createOrder = async ({
           }
         }
       }
+      // Đơn hàng Online: Tự động gắp số Seri khả dụng theo cơ chế FIFO (nhập trước xuất trước) & giữ chỗ (reserved)
+      else if (banOnlineHoacOffline === 'online') {
+        const availableSerials = await SerialNumber.findAll({
+          where: {
+            variantId: item.variantId,
+            status: 'available',
+          },
+          order: [['createdAt', 'ASC']],
+          limit: item.quantity,
+          transaction,
+        });
+
+        for (const serial of availableSerials) {
+          await OrderItemSerial.create(
+            {
+              orderItemId: createdItem.id,
+              serialNumberId: serial.id,
+              serialNumberSnapshot: serial.serialNumber,
+              warehouseStaffId: null,
+              handoverToSaleAt: null,
+              saleConfirmedReceived: false,
+              itemStatus: 'normal',
+            },
+            { transaction }
+          );
+
+          serial.status = 'reserved';
+          serial.note = `[GIỮ CHỖ ONLINE FIFO] Đơn #${order.orderCode} - Chờ thủ kho đối chiếu nắp lưng`;
+          await serial.save({ transaction });
+        }
+      }
     }
 
     // Nếu có mã giảm giá được áp dụng: ghi order_vouchers, tăng used_count, cập nhật user_vouchers
@@ -436,6 +467,59 @@ export const createOrder = async ({
   }
 };
 
+/**
+ * Tự động gắp số Seri khả dụng trong tủ Vault theo cơ chế FIFO (nhập trước xuất trước)
+ * và giữ chỗ (reserved) cho các sản phẩm trong đơn hàng online chưa có Seri
+ */
+export const allocateSerialsForOrder = async (orderId) => {
+  try {
+    const order = await Order.findByPk(orderId, {
+      include: [
+        {
+          model: OrderItem,
+          as: 'items',
+          include: [{ model: SerialNumber, as: 'serials' }],
+        },
+      ],
+    });
+
+    if (!order || ['cancelled', 'completed', 'delivered'].includes(order.orderStatus)) return;
+
+    for (const item of order.items || []) {
+      const currentSerialsCount = (item.serials || []).length;
+      const needed = (item.quantity || 1) - currentSerialsCount;
+      if (needed > 0) {
+        const availableSerials = await SerialNumber.findAll({
+          where: {
+            variantId: item.variantId,
+            status: 'available',
+          },
+          order: [['createdAt', 'ASC']],
+          limit: needed,
+        });
+
+        for (const serial of availableSerials) {
+          await OrderItemSerial.create({
+            orderItemId: item.id,
+            serialNumberId: serial.id,
+            serialNumberSnapshot: serial.serialNumber,
+            warehouseStaffId: null,
+            handoverToSaleAt: null,
+            saleConfirmedReceived: false,
+            itemStatus: 'normal',
+          });
+
+          serial.status = 'reserved';
+          serial.note = `[GIỮ CHỖ ONLINE FIFO] Đơn #${order.orderCode} - Chờ thủ kho đối chiếu nắp lưng`;
+          await serial.save();
+        }
+      }
+    }
+  } catch (err) {
+    console.error(`[Allocate Serials Error] Đơn #${orderId}:`, err);
+  }
+};
+
 export const getOrders = async (query = {}, reqUser = null) => {
   const {
     page = 1,
@@ -529,7 +613,7 @@ export const getOrders = async (query = {}, reqUser = null) => {
           {
             model: SerialNumber,
             as: 'serials',
-            attributes: ['id', 'serialNumber', 'status'],
+            attributes: ['id', 'serialNumber', 'status', 'location'],
           },
         ],
       },
@@ -658,6 +742,89 @@ export const getOrderById = async (orderId, reqUser = null) => {
       },
     ],
   });
+
+  // Tự động kiểm tra và gán số Seri giữ chỗ cho các đơn hàng chưa có Seri
+  if (order && ['pending', 'confirmed', 'packing'].includes(order.orderStatus)) {
+    let hasMissingSerial = false;
+    for (const item of order.items || []) {
+      if (!item.serials || item.serials.length < (item.quantity || 1)) {
+        hasMissingSerial = true;
+        break;
+      }
+    }
+    if (hasMissingSerial) {
+      await allocateSerialsForOrder(order.id);
+      return await Order.findOne({
+        where,
+        include: [
+          {
+            model: User,
+            as: 'user',
+            attributes: ['id', 'name', 'email', 'phone', 'tierId', 'totalSpending'],
+            include: [{ model: MemberTier, as: 'tier' }],
+          },
+          {
+            model: UserAddress,
+            as: 'address',
+          },
+          {
+            model: Admin,
+            as: 'saleStaff',
+            attributes: ['id', 'staffCode', 'name', 'email'],
+          },
+          {
+            model: OrderItem,
+            as: 'items',
+            include: [
+              {
+                model: ProductVariant,
+                as: 'variant',
+                include: [
+                  {
+                    model: Product,
+                    as: 'product',
+                    attributes: ['id', 'name', 'slug', 'imageUrl'],
+                  },
+                ],
+              },
+              {
+                model: SerialNumber,
+                as: 'serials',
+                attributes: ['id', 'serialNumber', 'status', 'location'],
+              },
+            ],
+          },
+          {
+            model: OrderVoucher,
+            as: 'orderVouchers',
+            include: [
+              {
+                model: Voucher,
+                as: 'voucher',
+                attributes: ['id', 'code', 'discountType', 'discountValue', 'applicableChannel'],
+              },
+            ],
+          },
+          {
+            model: PaymentTransaction,
+            as: 'paymentTransactions',
+          },
+          {
+            model: Shipment,
+            as: 'shipment',
+          },
+          {
+            model: Warranty,
+            as: 'warranties',
+          },
+          {
+            model: OrderReturn,
+            as: 'returns',
+          },
+        ],
+      });
+    }
+  }
 
   return order;
 };
@@ -814,6 +981,21 @@ export const cancelOrder = async (orderId, { reason = '' } = {}, reqUser = null)
   // Cập nhật shipment status sang cancelled nếu có
   await Shipment.update({ status: 'cancelled' }, { where: { orderId: order.id } });
 
+  // Giải phóng số Seri đang giữ chỗ (reserved) nếu đơn hàng bị hủy
+  const cancelledItems = await OrderItem.findAll({
+    where: { orderId: order.id },
+    include: [{ model: SerialNumber, as: 'serials' }],
+  });
+  for (const itm of cancelledItems) {
+    for (const s of itm.serials || []) {
+      if (s.status === 'reserved') {
+        s.status = 'available';
+        s.note = `[GIẢI PHÓNG HÀNG] Đơn #${order.orderCode} bị hủy`;
+        await s.save();
+      }
+    }
+  }
+
   return order;
 };
 
@@ -930,8 +1112,24 @@ export const warehousePackOrder = async (orderId, { itemSerials }, warehouseStaf
       throw error;
     }
 
-    // Gắn vào OrderItemSerial
-    await OrderItemSerial.findOrCreate({
+    // Nếu trước đó món hàng này đang được gán giữ chỗ (reserved) cho số Seri khác, giải phóng số Seri cũ
+    const existingSerials = await OrderItemSerial.findAll({
+      where: { orderItemId: orderItem.id },
+    });
+    for (const es of existingSerials) {
+      if (es.serialNumberId !== serial.id) {
+        const oldSerial = await SerialNumber.findByPk(es.serialNumberId);
+        if (oldSerial && oldSerial.status === 'reserved') {
+          oldSerial.status = 'available';
+          oldSerial.note = `[HỦY GIỮ CHỖ] Đổi sang Seri #${serial.serialNumber} cho đơn #${order.orderCode}`;
+          await oldSerial.save();
+        }
+        await es.destroy();
+      }
+    }
+
+    // Gắn vào OrderItemSerial hoặc cập nhật
+    const [itemSerial] = await OrderItemSerial.findOrCreate({
       where: {
         orderItemId: orderItem.id,
         serialNumberId: serial.id,
@@ -947,12 +1145,17 @@ export const warehousePackOrder = async (orderId, { itemSerials }, warehouseStaf
       },
     });
 
+    itemSerial.warehouseStaffId = warehouseStaffId;
+    itemSerial.handoverToSaleAt = new Date();
+    itemSerial.saleConfirmedReceived = true;
+    await itemSerial.save();
+
     // Cập nhật trạng thái Serial
     serial.status = 'sold';
     serial.location = 'warehouse';
     serial.warehouseConfirmedById = warehouseStaffId;
     serial.warehouseConfirmedAt = new Date();
-    serial.note = `[ĐÃ ĐÓNG GÓI XUẤT KHO] Đơn #${order.orderCode} - Kho #${warehouseStaffId || 'Vault'}`;
+    serial.note = `[ĐÃ ĐÓNG GÓI NIÊM PHONG XUẤT KHO] Đơn #${order.orderCode} - Thủ kho #${warehouseStaffId || 'Vault'}`;
     await serial.save();
 
     // Tạo sẵn thẻ bảo hành ở trạng thái pending_activation (sẽ tự active khi giao hàng thành công)
@@ -1017,17 +1220,20 @@ export const dispatchOrderToGHN = async (orderId, warehouseStaffId = null) => {
     throw error;
   }
 
-  // Kiểm tra số serial đã được gắn đủ cho các món hàng chưa
+  // Kiểm tra số serial đã được gắn đủ cho các món hàng và ĐÃ ĐƯỢC THỦ KHO XÁC NHẬN CHƯA (status === 'sold')
   let totalRequiredQty = 0;
-  let totalAssignedSerials = 0;
+  let totalConfirmedSerials = 0;
   for (const item of order.items || []) {
     totalRequiredQty += item.quantity || 1;
-    totalAssignedSerials += (item.serials || []).length;
+    const confirmedList = (item.serials || []).filter(
+      (s) => s.status === 'sold'
+    );
+    totalConfirmedSerials += confirmedList.length;
   }
 
-  if (totalAssignedSerials < totalRequiredQty) {
+  if (totalConfirmedSerials < totalRequiredQty) {
     const error = new Error(
-      `Đơn hàng chưa được đóng gói đủ số Serial máy (${totalAssignedSerials}/${totalRequiredQty}). Vui lòng xác nhận đúng số Seri trước khi xuất GHN.`
+      `Đơn hàng chưa được thủ kho kiểm tra & xác nhận đúng số Seri máy (${totalConfirmedSerials}/${totalRequiredQty}). Vui lòng bấm "Xác Nhận Đúng Seri" trước khi xuất sang bưu cục GHN.`
     );
     error.statusCode = 400;
     throw error;

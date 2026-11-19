@@ -44,6 +44,7 @@ import {
   faCircleXmark,
   faCircleExclamation,
   faPenToSquare,
+  faLock,
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
 import { useAdminAuth } from '@/context/AdminAuthContext';
@@ -73,6 +74,13 @@ interface OrderItemData {
     id: number;
     serialNumber: string;
     status: string;
+    location?: string;
+    OrderItemSerial?: {
+      id?: number;
+      warehouseStaffId?: number | null;
+      saleConfirmedReceived?: boolean;
+      handoverToSaleAt?: string | null;
+    };
   }>;
 }
 
@@ -1235,6 +1243,25 @@ export default function OrdersPage() {
                                   </span>
                                 )}
                               </div>
+                              {/* Số Seri máy được chỉ định / đã niêm phong */}
+                              {firstItem?.serials && firstItem.serials.length > 0 && (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {firstItem.serials.map((s: any) => (
+                                    <span
+                                      key={s.id}
+                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono border ${
+                                        s.status === 'sold'
+                                          ? 'bg-emerald-950/40 text-emerald-300 border-emerald-500/40'
+                                          : 'bg-purple-950/40 text-purple-300 border-purple-500/30'
+                                      }`}
+                                      title={s.status === 'sold' ? 'Đã niêm phong xuất kho' : 'Seri hệ thống chỉ định (Giữ chỗ FIFO)'}
+                                    >
+                                      <FontAwesomeIcon icon={faBarcode} className="text-[9px] text-[#d4af37]" />
+                                      {s.status === 'sold' ? '✓ ' : '🎯 '}#{s.serialNumber}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                           ) : (
                             <span className="text-stone-400 italic">Đơn hàng {itemCount} sản phẩm</span>
@@ -2478,6 +2505,24 @@ export default function OrdersPage() {
                             {formatVND(item.giaSanPhamTaiLucDo)}
                           </span>
                         </div>
+                        {/* Hiển thị số Seri máy */}
+                        {item.serials && item.serials.length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {item.serials.map((s: any) => (
+                              <span
+                                key={s.id}
+                                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono border ${
+                                  s.status === 'sold'
+                                    ? 'bg-emerald-950/50 text-emerald-300 border-emerald-500/40'
+                                    : 'bg-purple-950/50 text-purple-300 border-purple-500/40'
+                                }`}
+                              >
+                                <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
+                                {s.status === 'sold' ? '✓ Đã niêm phong: ' : '🎯 Seri chỉ định: '}#{s.serialNumber} ({s.location === 'showroom' ? 'Showroom' : 'Tủ Vault'})
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <div className="text-right">
                         <span className="font-mono text-stone-300 text-xs">x{item.quantity}</span>
@@ -2813,12 +2858,13 @@ export default function OrdersPage() {
                   {packingModalOrder.items?.map((item) => {
                     const availableList = variantAvailableSerials[item.variantId] || [];
                     const assignedSerial = item.serials && item.serials.length > 0 ? item.serials[0] : null;
+                    const isConfirmed = assignedSerial && (assignedSerial.status === 'sold' || assignedSerial.OrderItemSerial?.saleConfirmedReceived);
                     const chosenId = selectedPackingSerials[item.id] || (assignedSerial ? assignedSerial.id : '');
 
                     return (
                       <div
                         key={item.id}
-                        className="p-3 bg-black/60 rounded-xl border border-white/[0.08] space-y-2"
+                        className="p-3.5 bg-black/60 rounded-xl border border-white/[0.08] space-y-2.5"
                       >
                         <div className="flex items-start justify-between">
                           <div>
@@ -2834,40 +2880,68 @@ export default function OrdersPage() {
                           </span>
                         </div>
 
-                        {/* Chọn Serial */}
-                        <div className="pt-2 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <label className="text-[11px] text-stone-300 flex items-center gap-1.5">
-                            <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
-                            Mã Số Seri Đáy Máy:
-                          </label>
+                        {/* Nếu đã xác nhận đúng Seri */}
+                        {isConfirmed ? (
+                          <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between">
+                            <span className="text-[11px] text-stone-300 flex items-center gap-1.5">
+                              <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
+                              Số Seri Máy Niêm Phong:
+                            </span>
+                            <span className="px-3 py-1 rounded bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 font-mono text-xs font-bold flex items-center gap-1.5">
+                              <FontAwesomeIcon icon={faCheck} className="text-emerald-400" />
+                              #{assignedSerial.serialNumber} (Đã đối chiếu chuẩn)
+                            </span>
+                          </div>
+                        ) : (
+                          /* Chưa xác nhận: Hiển thị Seri chỉ định và đối chiếu */
+                          <div className="pt-2 border-t border-white/[0.06] space-y-2">
+                            {assignedSerial && (
+                              <div className="flex items-center justify-between p-2 rounded-lg bg-purple-950/30 border border-purple-500/30 text-xs">
+                                <div className="flex items-center gap-1.5 text-purple-300">
+                                  <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
+                                  <span>🎯 Seri hệ thống chỉ định:</span>
+                                  <strong className="font-mono text-white bg-purple-900/60 px-2 py-0.5 rounded border border-purple-500/40">
+                                    #{assignedSerial.serialNumber}
+                                  </strong>
+                                </div>
+                                <span className="text-[10px] text-stone-400">
+                                  Vị trí: {assignedSerial.location === 'showroom' ? 'Showroom' : 'Tủ Vault'}
+                                </span>
+                              </div>
+                            )}
 
-                          {assignedSerial ? (
-                            <div className="flex items-center gap-2">
-                              <span className="px-2.5 py-1 rounded bg-emerald-950/60 text-emerald-300 border border-emerald-500/40 font-mono text-xs font-bold">
-                                ✓ #{assignedSerial.serialNumber} (Đã đóng gói)
-                              </span>
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <label className="text-[11px] text-stone-300 flex items-center gap-1.5 shrink-0">
+                                <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
+                                {assignedSerial ? 'Thủ kho đối chiếu nắp lưng máy:' : 'Chọn mã số Seri máy:'}
+                              </label>
+
+                              <select
+                                value={chosenId}
+                                onChange={(e) =>
+                                  setSelectedPackingSerials({
+                                    ...selectedPackingSerials,
+                                    [item.id]: Number(e.target.value),
+                                  })
+                                }
+                                disabled={loadingPackingSerials}
+                                className="px-3 py-1.5 rounded-lg bg-black/80 border border-white/[0.15] text-white font-mono text-xs focus:outline-none focus:border-[#d4af37] w-full sm:w-64"
+                              >
+                                {assignedSerial && (
+                                  <option value={assignedSerial.id}>
+                                    ✓ Khớp Seri: #{assignedSerial.serialNumber}
+                                  </option>
+                                )}
+                                {!assignedSerial && <option value="">-- Chọn Mã Số Seri Kho --</option>}
+                                {availableList.filter((s) => !assignedSerial || s.id !== assignedSerial.id).map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {assignedSerial ? 'Đổi sang: ' : ''}#{s.serialNumber} ({s.location === 'showroom' ? 'Showroom' : 'Kho Vault'})
+                                  </option>
+                                ))}
+                              </select>
                             </div>
-                          ) : (
-                            <select
-                              value={chosenId}
-                              onChange={(e) =>
-                                setSelectedPackingSerials({
-                                  ...selectedPackingSerials,
-                                  [item.id]: Number(e.target.value),
-                                })
-                              }
-                              disabled={loadingPackingSerials}
-                              className="px-3 py-1.5 rounded-lg bg-black/80 border border-white/[0.15] text-white font-mono text-xs focus:outline-none focus:border-[#d4af37] w-full sm:w-64"
-                            >
-                              <option value="">-- Chọn Mã Số Seri Kho --</option>
-                              {availableList.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                  #{s.serialNumber} ({s.location === 'showroom' ? 'Showroom' : 'Kho Vault'})
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                        </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -2884,27 +2958,53 @@ export default function OrdersPage() {
                   Đóng
                 </button>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={isSubmittingPack}
-                    onClick={handleConfirmPackSerials}
-                    className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white font-semibold rounded-lg text-xs flex items-center gap-1.5 shadow transition-all disabled:opacity-40"
-                  >
-                    <FontAwesomeIcon icon={isSubmittingPack ? faSpinner : faCheck} className={isSubmittingPack ? 'animate-spin' : ''} />
-                    {isSubmittingPack ? 'Đang Lưu...' : '✓ Xác Nhận Đã Đóng Gói Đúng Seri'}
-                  </button>
+                {/* Tính toán xem toàn bộ món hàng đã được xác nhận đúng Seri chưa */}
+                {(() => {
+                  const allItemsConfirmed = Boolean(
+                    packingModalOrder.items &&
+                    packingModalOrder.items.length > 0 &&
+                    packingModalOrder.items.every((itm) => {
+                      const serial = itm.serials && itm.serials.length > 0 ? itm.serials[0] : null;
+                      return serial && (serial.status === 'sold' || serial.OrderItemSerial?.saleConfirmedReceived);
+                    })
+                  );
 
-                  <button
-                    type="button"
-                    disabled={isDispatchingGHN}
-                    onClick={() => handleDispatchGHN(packingModalOrder.id)}
-                    className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-lg text-xs flex items-center gap-1.5 shadow-lg transition-all disabled:opacity-40"
-                  >
-                    <FontAwesomeIcon icon={isDispatchingGHN ? faSpinner : faTruckFast} className={isDispatchingGHN ? 'animate-spin' : ''} />
-                    {isDispatchingGHN ? 'Đang Đẩy Sang GHN...' : '🚀 Xuất Sang GHN Express'}
-                  </button>
-                </div>
+                  return (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isSubmittingPack}
+                        onClick={handleConfirmPackSerials}
+                        className={`px-4 py-2 font-semibold rounded-lg text-xs flex items-center gap-1.5 shadow transition-all disabled:opacity-40 cursor-pointer ${
+                          allItemsConfirmed
+                            ? 'bg-purple-950/40 text-purple-300 border border-purple-500/30'
+                            : 'bg-purple-600 hover:bg-purple-500 text-white'
+                        }`}
+                      >
+                        <FontAwesomeIcon icon={isSubmittingPack ? faSpinner : faCheck} className={isSubmittingPack ? 'animate-spin' : ''} />
+                        {isSubmittingPack ? 'Đang Lưu...' : allItemsConfirmed ? '✓ Đã Xác Nhận Seri (Bấm Để Cập Nhật Lại)' : '✓ 1. Xác Nhận Đã Chọn Đúng Seri'}
+                      </button>
+
+                      {/* CHỈ XUẤT HIỆN NÚT XUẤT SANG GHN KHI ĐÃ XÁC NHẬN ĐÚNG SERI */}
+                      {allItemsConfirmed ? (
+                        <button
+                          type="button"
+                          disabled={isDispatchingGHN}
+                          onClick={() => handleDispatchGHN(packingModalOrder.id)}
+                          className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-lg text-xs flex items-center gap-1.5 shadow-lg transition-all disabled:opacity-40 cursor-pointer animate-fadeIn"
+                        >
+                          <FontAwesomeIcon icon={isDispatchingGHN ? faSpinner : faTruckFast} className={isDispatchingGHN ? 'animate-spin' : ''} />
+                          {isDispatchingGHN ? 'Đang Đẩy Sang GHN...' : '🚀 2. Xuất Sang GHN Express'}
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-amber-300 bg-amber-950/40 px-3 py-2 rounded-lg border border-amber-500/30 flex items-center gap-1.5">
+                          <FontAwesomeIcon icon={faLock} className="text-amber-400" />
+                          Chờ kho bấm xác nhận Seri để mở khóa xuất GHN
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           </div>
