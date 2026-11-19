@@ -173,6 +173,8 @@ OrderReturn.belongsTo(SerialNumber, { as: 'newSerial', foreignKey: 'new_serial_n
 // --- Shipments ---
 Order.hasOne(Shipment, { foreignKey: 'order_id', as: 'shipment', onDelete: 'CASCADE' });
 Shipment.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
+Shipment.belongsTo(Admin, { foreignKey: 'warehouse_staff_id', as: 'warehouseStaff' });
+Shipment.belongsTo(Admin, { foreignKey: 'approved_by_admin_id', as: 'approvedByAdmin' });
 
 // --- Repair Tickets ---
 RepairTicket.belongsTo(SerialNumber, { foreignKey: 'serial_number_id', as: 'serialNumber' });

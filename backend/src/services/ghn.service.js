@@ -449,6 +449,8 @@ export const createGHNOrder = async ({
   shippingFee = 0,
   weight = 500,
   note = '',
+  warehouseStaffId = null,
+  approvedByAdminId = null,
 }) => {
   const ghnApiUrl = process.env.GHN_API_URL || 'https://dev-online-gateway.ghn.vn/shiip/public-api';
   const ghnToken = process.env.GHN_TOKEN;
@@ -528,6 +530,8 @@ export const createGHNOrder = async ({
   // Lưu bản ghi vào bảng shipments trong MySQL CSDL
   const [shipment] = await Shipment.upsert({
     orderId,
+    warehouseStaffId,
+    approvedByAdminId,
     tenHangGiao: 'Giao Hàng Nhanh (GHN Express)',
     trackingCode: ghnTrackingCode,
     shippingFee: Number(shippingFee || 32000),

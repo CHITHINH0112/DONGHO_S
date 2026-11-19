@@ -1292,7 +1292,7 @@ export const warehousePackOrder = async (orderId, { itemSerials }, warehouseStaf
 /**
  * Kho bấm "Xuất Sang GHN Express" (Tự động lấy thông tin địa chỉ & tiền COD đẩy sang GHN API)
  */
-export const dispatchOrderToGHN = async (orderId, warehouseStaffId = null) => {
+export const dispatchOrderToGHN = async (orderId, warehouseStaffId = null, approvedByAdminId = null) => {
   const order = await Order.findByPk(orderId, {
     include: [
       {
@@ -1387,6 +1387,25 @@ export const dispatchOrderToGHN = async (orderId, warehouseStaffId = null) => {
   const isCod = order.paymentMethod === 'cod' && order.paymentStatus !== 'paid';
   const codAmount = isCod ? Number(order.tongTienDonHang) : 0;
 
+  // Xác định nhân viên kho đóng gói & admin duyệt lệnh xuất
+  let resolvedWarehouseStaffId = warehouseStaffId;
+  if (!resolvedWarehouseStaffId) {
+    for (const item of order.items || []) {
+      for (const s of item.serials || []) {
+        if (s.OrderItemSerial?.warehouseStaffId) {
+          resolvedWarehouseStaffId = s.OrderItemSerial.warehouseStaffId;
+          break;
+        }
+      }
+    }
+  }
+  if (!resolvedWarehouseStaffId) {
+    const warehouseAdmin = await Admin.findOne({ where: { position: 'warehouse' } });
+    resolvedWarehouseStaffId = warehouseAdmin?.id || 15;
+  }
+
+  const resolvedApprovedByAdminId = approvedByAdminId || order.saleStaffId || 1;
+
   // Gọi ghnService.createGHNOrder để tự động chuẩn hóa địa chỉ và đẩy sang GHN
   const ghnResult = await ghnService.createGHNOrder({
     orderId: order.id,
@@ -1397,6 +1416,8 @@ export const dispatchOrderToGHN = async (orderId, warehouseStaffId = null) => {
     codAmount,
     shippingFee: 32000,
     note: `[BRU_WATCH KẸP CHÌ NIÊM PHONG] Đồng hồ Thụy Sĩ bảo hiểm 100% - Đơn #${order.orderCode}`,
+    warehouseStaffId: resolvedWarehouseStaffId,
+    approvedByAdminId: resolvedApprovedByAdminId,
   });
 
   // Cập nhật trạng thái đơn sang shipping

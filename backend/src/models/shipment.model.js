@@ -12,6 +12,18 @@ export const Shipment = sequelize.define('Shipment', {
     allowNull: false,
     field: 'order_id',
   },
+  warehouseStaffId: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    field: 'warehouse_staff_id',
+    comment: 'Nhân viên kho xuất hàng',
+  },
+  approvedByAdminId: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    field: 'approved_by_admin_id',
+    comment: 'Admin kiểm tra và phê duyệt lệnh xuất kho',
+  },
   tenHangGiao: {
     type: DataTypes.STRING(50),
     allowNull: false,

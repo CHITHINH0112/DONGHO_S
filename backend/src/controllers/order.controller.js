@@ -165,7 +165,7 @@ export const dispatchOrderToGHN = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const staffId = req.user?.id || null;
 
-  const result = await orderService.dispatchOrderToGHN(id, staffId);
+  const result = await orderService.dispatchOrderToGHN(id, staffId, staffId);
 
   return successResponse(res, {
     message: `Đã xuất đơn sang GHN Express thành công! Mã vận đơn: ${result.trackingCode}`,
