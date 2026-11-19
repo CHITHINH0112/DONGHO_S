@@ -86,7 +86,10 @@ function WarrantyLookupContent() {
             data.serialNumber?.serialNumber ||
             target,
           watchName: productInfo.name || "Kiệt Tác Đồng Hồ Chính Hãng",
-          brand: productInfo.brand || "Swiss Manufacture",
+          brand:
+            (typeof productInfo.brand === "object"
+              ? productInfo.brand?.name
+              : productInfo.brand) || "Swiss Manufacture",
           image:
             variantInfo.imageUrl ||
             productInfo.imageUrl ||
