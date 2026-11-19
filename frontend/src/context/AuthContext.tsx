@@ -103,14 +103,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           tag: item.address?.includes("Công ty") || item.address?.includes("Tòa nhà") || item.address?.includes("Bitexco")
             ? "Văn phòng VIP"
             : item.address?.includes("Nhà riêng")
-            ? "Tư gia"
-            : "Dinh thự",
+              ? "Tư gia"
+              : "Dinh thự",
         }));
         setAddresses(mapped);
         if (userId) {
           try {
             localStorage.setItem(`mdm_user_addresses_${userId}`, JSON.stringify(mapped));
-          } catch {}
+          } catch { }
         }
         return mapped;
       }
@@ -123,7 +123,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setAddresses(JSON.parse(cached));
             return JSON.parse(cached);
           }
-        } catch {}
+        } catch { }
       }
       setAddresses([]);
     }
@@ -180,14 +180,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } else {
         localStorage.removeItem("mdm_auth_user");
       }
-    } catch {}
+    } catch { }
   };
 
   const saveOrders = (list: UserOrder[]) => {
     setOrders(list);
     try {
       localStorage.setItem("mdm_user_orders", JSON.stringify(list));
-    } catch {}
+    } catch { }
   };
 
   const openAuthModal = (mode: "login" | "register" = "login") => {
@@ -436,7 +436,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem("customer_refresh_token");
       localStorage.removeItem("mdm_auth_user");
       localStorage.removeItem("mdm_user_addresses");
-    } catch {}
+    } catch { }
     saveUser(null);
     // RESET HOÀN TOÀN ĐỊA CHỈ VÀ ĐƠN HÀNG TRÁNH LƯU VẾT CHO TÀI KHOẢN SAU
     setAddresses([]);
@@ -484,7 +484,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (user) {
       try {
         localStorage.setItem(`mdm_user_addresses_${user.id}`, JSON.stringify(newAddresses));
-      } catch {}
+      } catch { }
     }
   };
 
@@ -522,7 +522,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (user) {
       try {
         localStorage.setItem(`mdm_user_addresses_${user.id}`, JSON.stringify(newAddresses));
-      } catch {}
+      } catch { }
     }
   };
 
@@ -550,7 +550,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (user) {
       try {
         localStorage.setItem(`mdm_user_addresses_${user.id}`, JSON.stringify(filtered));
-      } catch {}
+      } catch { }
     }
   };
 
@@ -580,7 +580,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (user) {
       try {
         localStorage.setItem(`mdm_user_addresses_${user.id}`, JSON.stringify(newAddresses));
-      } catch {}
+      } catch { }
     }
   };
 
