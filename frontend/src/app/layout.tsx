@@ -19,15 +19,13 @@ import LuxuryToast from "@/components/LuxuryToast";
 
 const playfair = Playfair_Display({
   variable: "--font-serif",
-  subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600", "700", "800", "900"],
+  subsets: ["latin"],
   display: "swap",
 });
 
 const jakarta = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
-  subsets: ["latin", "vietnamese"],
-  weight: ["300", "400", "500", "600", "700", "800"],
+  subsets: ["latin"],
   display: "swap",
 });
 
