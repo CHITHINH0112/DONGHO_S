@@ -6,6 +6,7 @@ import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { apiClient } from "@/lib/axios";
 import { watchAudio } from "@/utils/audio";
+import { isValidVietnamPhone, normalizeVietnamPhone } from "@/utils/phoneValidator";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faWrench,
@@ -114,15 +115,20 @@ export default function ServicesPage() {
 
   const handleSubmitBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerName || !customerPhone || !preferredDate) {
+    if (!customerName.trim() || !customerPhone.trim() || !preferredDate) {
       alert("Vui lòng điền đầy đủ Họ tên, Số điện thoại và Ngày hẹn.");
+      return;
+    }
+    const cleanPhone = normalizeVietnamPhone(customerPhone);
+    if (!isValidVietnamPhone(cleanPhone)) {
+      alert("Số điện thoại không hợp lệ. Quý khách vui lòng nhập 10 chữ số di động thật của Việt Nam (ví dụ: 0918888888).");
       return;
     }
     try {
       setSubmitting(true);
       await apiClient.post("/services/bookings", {
-        customerName,
-        customerPhone,
+        customerName: customerName.trim(),
+        customerPhone: cleanPhone,
         serviceId: bookingServiceId || undefined,
         watchInfo: watchInfo || "Kiệt tác đồng hồ cao cấp",
         preferredDate,

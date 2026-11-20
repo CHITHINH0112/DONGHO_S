@@ -48,6 +48,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { isValidVietnamPhone, normalizeVietnamPhone } from '@/utils/phoneValidator';
 
 // =========================================================================
 // INTERFACES FOR REAL DATABASE MODELS
@@ -653,11 +654,16 @@ export default function OrdersPage() {
       alert('Vui lòng nhập số điện thoại khách hàng (được dùng làm mật khẩu đăng nhập mặc định).');
       return;
     }
+    const cleanPhone = normalizeVietnamPhone(quickPhone);
+    if (!isValidVietnamPhone(cleanPhone)) {
+      alert('Số điện thoại không hợp lệ. Vui lòng nhập đúng 10 chữ số di động thật của Việt Nam (ví dụ: 0918888888).');
+      return;
+    }
     setQuickCustomerSubmitting(true);
     try {
       const res = await apiClient.post('/users/quick-create', {
         name: quickName.trim(),
-        phone: quickPhone.trim(),
+        phone: cleanPhone,
         email: quickEmail.trim() || undefined,
         address: quickAddress.trim() || undefined,
       });

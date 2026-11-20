@@ -6,6 +6,7 @@ import {
   User,
   Admin,
 } from '../models/index.js';
+import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
 
 export const getAllServices = async (options = {}) => {
   const where = {};
@@ -89,7 +90,21 @@ export const updateRepairTicketStatus = async (id, { status, note, cost, payment
  * Đặt lịch hẹn bảo dưỡng / salon mới
  */
 export const createServiceBooking = async (data) => {
-  return await ServiceBooking.create(data);
+  const payload = { ...data };
+  if (!payload.customerPhone || !payload.customerPhone.trim()) {
+    const error = new Error('Vui lòng cung cấp số điện thoại liên hệ để salon xác nhận lịch hẹn.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const cleanPhone = normalizeVietnamPhone(payload.customerPhone);
+  if (!isValidVietnamPhone(cleanPhone)) {
+    const error = new Error('Số điện thoại không hợp lệ (yêu cầu 10 chữ số di động thật của Việt Nam, ví dụ: 0918888888).');
+    error.statusCode = 400;
+    throw error;
+  }
+  payload.customerPhone = cleanPhone;
+
+  return await ServiceBooking.create(payload);
 };
 
 /**

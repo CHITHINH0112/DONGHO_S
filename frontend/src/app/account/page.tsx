@@ -5,6 +5,7 @@ import AccountNav from "@/components/AccountNav";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { watchAudio } from "@/utils/audio";
+import { isValidVietnamPhone, normalizeVietnamPhone } from "@/utils/phoneValidator";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faUser,
@@ -36,11 +37,21 @@ export default function AccountProfilePage() {
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.name.trim()) {
+      showToast("Vui lòng nhập họ và tên.");
+      return;
+    }
+    const cleanPhone = normalizeVietnamPhone(formData.phone);
+    if (!isValidVietnamPhone(cleanPhone)) {
+      showToast("Số điện thoại không hợp lệ (yêu cầu 10 chữ số thật của Việt Nam, ví dụ: 0918888888).");
+      return;
+    }
     watchAudio.chime();
     updateProfile({
-      name: formData.name,
-      phone: formData.phone,
+      name: formData.name.trim(),
+      phone: cleanPhone,
     });
+    setFormData((prev) => ({ ...prev, name: formData.name.trim(), phone: cleanPhone }));
     setIsEditing(false);
     showToast("Cập nhật hồ sơ tài khoản thành công.");
   };

@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { Op } from 'sequelize';
 import { User, Admin } from '../models/index.js';
+import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'super_luxury_watch_secret_key_2026';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '1h'; // Access token ngắn hạn (1 giờ)
@@ -50,7 +51,14 @@ export const register = async ({ name, fullName, email, password, phone }) => {
   const displayName = (name || fullName || '').trim();
   const trimmedEmail = (email || '').trim().toLowerCase();
   const trimmedPassword = (password || '').trim();
-  const normalizedPhone = phone && phone.trim() ? phone.trim() : null;
+  let normalizedPhone = phone && phone.trim() ? normalizeVietnamPhone(phone) : null;
+  if (normalizedPhone) {
+    if (!isValidVietnamPhone(normalizedPhone)) {
+      const error = new Error('Số điện thoại không hợp lệ (yêu cầu 10 chữ số thật của Việt Nam, ví dụ: 0918888888)');
+      error.statusCode = 400;
+      throw error;
+    }
+  }
 
   if (!displayName) {
     const error = new Error('Vui lòng nhập họ và tên');

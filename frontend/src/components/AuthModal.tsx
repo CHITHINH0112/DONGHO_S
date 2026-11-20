@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { watchAudio } from "@/utils/audio";
+import { isValidVietnamPhone, normalizeVietnamPhone } from "@/utils/phoneValidator";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faXmark,
@@ -131,6 +132,12 @@ export default function AuthModal() {
       return;
     }
 
+    let cleanPhone = trimmedPhone ? normalizeVietnamPhone(trimmedPhone) : "";
+    if (cleanPhone && !isValidVietnamPhone(cleanPhone)) {
+      setErrorMessage("Số điện thoại không hợp lệ (yêu cầu 10 chữ số thật của Việt Nam, ví dụ: 0918888888).");
+      return;
+    }
+
     if (password.length < 6) {
       setErrorMessage("Mật khẩu bảo mật phải có ít nhất 6 ký tự.");
       return;
@@ -138,7 +145,7 @@ export default function AuthModal() {
 
     setIsLoading(true);
     try {
-      const res = await register(trimmedName, trimmedEmail, trimmedPhone, password);
+      const res = await register(trimmedName, trimmedEmail, cleanPhone || "", password);
       if (!res.success) {
         setErrorMessage(res.message || "Đăng ký không thành công. Vui lòng kiểm tra lại thông tin.");
         watchAudio.tick();

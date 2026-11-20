@@ -1,5 +1,6 @@
 import { Op } from 'sequelize';
 import { User, UserAddress, MemberTier } from '../models/index.js';
+import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
 
 /**
  * Lấy toàn bộ danh sách khách hàng kèm địa chỉ giao hàng và hạng thành viên
@@ -79,9 +80,15 @@ export const quickCreateCustomerService = async ({ name, phone, email, address }
     throw error;
   }
 
-  const cleanPhone = phone ? phone.trim() : null;
-  if (!cleanPhone) {
+  const rawPhone = phone ? phone.trim() : null;
+  if (!rawPhone) {
     const error = new Error('Vui lòng nhập số điện thoại khách hàng (dùng làm tài khoản và mật khẩu bảo hành online)');
+    error.statusCode = 400;
+    throw error;
+  }
+  const cleanPhone = normalizeVietnamPhone(rawPhone);
+  if (!isValidVietnamPhone(cleanPhone)) {
+    const error = new Error('Số điện thoại khách hàng không hợp lệ theo chuẩn di động Việt Nam (10 chữ số, ví dụ: 0918888888)');
     error.statusCode = 400;
     throw error;
   }

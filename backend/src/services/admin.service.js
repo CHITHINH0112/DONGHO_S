@@ -4,6 +4,7 @@ import {
   ApprovalRequest,
   AuditLog,
 } from '../models/index.js';
+import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
 
 // --- Quản lý nhân sự ---
 export const getStaffList = async () => {
@@ -14,6 +15,15 @@ export const getStaffList = async () => {
 
 export const createStaff = async (data) => {
   const payload = { ...data };
+  if (payload.phone && payload.phone.trim()) {
+    payload.phone = normalizeVietnamPhone(payload.phone);
+    if (!isValidVietnamPhone(payload.phone)) {
+      const error = new Error('Số điện thoại nhân viên không hợp lệ (yêu cầu 10 chữ số di động thật của Việt Nam)');
+      error.statusCode = 400;
+      throw error;
+    }
+  }
+
   if (payload.password && !payload.passwordHash) {
     payload.passwordHash = payload.password;
     delete payload.password;
@@ -25,6 +35,15 @@ export const updateStaff = async (id, data) => {
   const staff = await Admin.findByPk(id);
   if (!staff) return null;
   const payload = { ...data };
+  if (payload.phone && payload.phone.trim()) {
+    payload.phone = normalizeVietnamPhone(payload.phone);
+    if (!isValidVietnamPhone(payload.phone)) {
+      const error = new Error('Số điện thoại nhân viên không hợp lệ (yêu cầu 10 chữ số di động thật của Việt Nam)');
+      error.statusCode = 400;
+      throw error;
+    }
+  }
+
   if (payload.password) {
     payload.passwordHash = payload.password;
     delete payload.password;

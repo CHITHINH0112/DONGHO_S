@@ -29,6 +29,7 @@ import {
   faPenToSquare,
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
+import { isValidVietnamPhone, normalizeVietnamPhone } from '@/utils/phoneValidator';
 
 interface UserAddress {
   id: number;
@@ -131,12 +132,21 @@ export default function AccountManagementPage() {
       return;
     }
 
+    let cleanPhone = editStaffForm.phone.trim();
+    if (cleanPhone) {
+      cleanPhone = normalizeVietnamPhone(cleanPhone);
+      if (!isValidVietnamPhone(cleanPhone)) {
+        showToast('error', 'Số điện thoại không hợp lệ (yêu cầu 10 chữ số di động thật của Việt Nam, ví dụ: 0918888888).');
+        return;
+      }
+    }
+
     try {
       setSubmittingEditStaff(true);
       const payload: any = {
         name: editStaffForm.name.trim(),
         email: editStaffForm.email.trim(),
-        phone: editStaffForm.phone.trim(),
+        phone: cleanPhone || undefined,
         position: editStaffForm.position,
         role: editStaffForm.role,
         isActive: editStaffForm.isActive,
@@ -212,9 +222,24 @@ export default function AccountManagementPage() {
       return;
     }
 
+    let cleanPhone = staffForm.phone.trim();
+    if (cleanPhone) {
+      cleanPhone = normalizeVietnamPhone(cleanPhone);
+      if (!isValidVietnamPhone(cleanPhone)) {
+        showToast('error', 'Số điện thoại không hợp lệ (yêu cầu 10 chữ số di động thật của Việt Nam, ví dụ: 0918888888).');
+        return;
+      }
+    }
+
     try {
       setSubmittingStaff(true);
-      const res = await apiClient.post('/admin/staff', staffForm);
+      const res = await apiClient.post('/admin/staff', {
+        ...staffForm,
+        name: staffForm.name.trim(),
+        email: staffForm.email.trim(),
+        staffCode: staffForm.staffCode.trim(),
+        phone: cleanPhone || undefined,
+      });
       if (res.data?.success) {
         showToast('success', `Đã tạo tài khoản nhân sự: ${staffForm.name} (#${staffForm.staffCode})`);
         setShowCreateStaffModal(false);

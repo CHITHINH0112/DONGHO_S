@@ -5,6 +5,7 @@ import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { apiClient } from "@/lib/axios";
 import { watchAudio } from "@/utils/audio";
+import { isValidVietnamPhone, normalizeVietnamPhone } from "@/utils/phoneValidator";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faXmark,
@@ -44,8 +45,13 @@ export default function VipBookingModal() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !phone || !date) {
+    if (!name.trim() || !phone.trim() || !date) {
       alert("Vui lòng điền đầy đủ Họ tên, Số điện thoại và Ngày hẹn.");
+      return;
+    }
+    const cleanPhone = normalizeVietnamPhone(phone);
+    if (!isValidVietnamPhone(cleanPhone)) {
+      alert("Số điện thoại không hợp lệ. Quý khách vui lòng nhập 10 chữ số di động thật của Việt Nam (ví dụ: 0918888888).");
       return;
     }
     try {
@@ -56,8 +62,8 @@ export default function VipBookingModal() {
         geneva: "Genève Rue du Rhône",
       };
       await apiClient.post("/services/bookings", {
-        customerName: name,
-        customerPhone: phone,
+        customerName: name.trim(),
+        customerPhone: cleanPhone,
         preferredDate: date,
         timeSlot: time,
         salonBranch: salonNames[salon] || salon,

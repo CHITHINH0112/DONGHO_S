@@ -66,6 +66,12 @@ export const createOrder = async ({
       error.statusCode = 400;
       throw error;
     }
+  } else if (checkPhone && !isValidVietnamPhone(checkPhone)) {
+    const error = new Error(
+      'Số điện thoại khách hàng không hợp lệ. Vui lòng nhập đúng 10 chữ số di động của Việt Nam (ví dụ: 0918888888).'
+    );
+    error.statusCode = 400;
+    throw error;
   }
 
   const transaction = await sequelize.transaction();

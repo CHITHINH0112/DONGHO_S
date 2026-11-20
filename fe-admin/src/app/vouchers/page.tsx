@@ -29,6 +29,7 @@ import {
   faCalendarDays,
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
+import { normalizeVietnamPhone } from '@/utils/phoneValidator';
 
 interface MemberTier {
   id: number;
@@ -428,8 +429,9 @@ export default function VouchersManagementPage() {
     setPosLoading(true);
     setPosAppliedVoucher(null);
     try {
+      const cleanPhone = normalizeVietnamPhone(posPhone.trim());
       const res = await apiClient.post('/vouchers/pos/suggest', {
-        phone: posPhone.trim(),
+        phone: cleanPhone,
         subtotal: Number(posSubtotal) || 0,
       });
 
