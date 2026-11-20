@@ -122,14 +122,33 @@ interface Category {
 
 function formatCurrencyInput(val: string | number | undefined | null): string {
   if (val === undefined || val === null || val === '') return '';
-  const cleanDigits = String(val).replace(/\D/g, '');
-  if (!cleanDigits) return '';
-  return cleanDigits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  if (typeof val === 'number') {
+    return Math.round(val).toLocaleString('vi-VN');
+  }
+  const str = String(val).trim();
+  if (!str) return '';
+
+  let cleanStr = str;
+  if (/^\d+\.\d+$/.test(cleanStr)) {
+    // Giá trị dạng số thập phân từ MySQL DECIMAL(15,2) e.g. "388000000.00"
+    cleanStr = String(Math.round(parseFloat(cleanStr)));
+  } else {
+    // Giá trị người dùng gõ có chứa dấu chấm phân tách e.g. "388.000.000"
+    cleanStr = cleanStr.replace(/\D/g, '');
+  }
+
+  if (!cleanStr) return '';
+  return cleanStr.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
 function parseCurrencyInput(formatted: string | number | undefined | null): number {
   if (formatted === undefined || formatted === null || formatted === '') return 0;
-  const cleanDigits = String(formatted).replace(/\D/g, '');
+  if (typeof formatted === 'number') return Math.round(formatted);
+  const str = String(formatted).trim();
+  if (/^\d+\.\d+$/.test(str)) {
+    return Math.round(parseFloat(str)) || 0;
+  }
+  const cleanDigits = str.replace(/\D/g, '');
   return cleanDigits ? Number(cleanDigits) : 0;
 }
 
@@ -440,12 +459,13 @@ export default function ProductsPage() {
   const openEditProductModal = (product: Product) => {
     setEditingProduct(product);
     setImagePreview(product.imageUrl || null);
+    const cleanBasePrice = product.basePrice ? Math.round(Number(product.basePrice) || 0) : '';
     setProductForm({
       name: product.name || '',
       slug: product.slug || '',
       brandId: product.brandId ? String(product.brandId) : '',
       categoryId: product.categoryId ? String(product.categoryId) : '',
-      basePrice: product.basePrice ? String(product.basePrice) : '',
+      basePrice: cleanBasePrice !== '' && cleanBasePrice > 0 ? String(cleanBasePrice) : '',
       gender: product.gender || 'unisex',
       loaiBoMay: (product.loaiBoMay as any) || 'automatic',
       chatLieuKinh: product.chatLieuKinh || '',
@@ -557,10 +577,11 @@ export default function ProductsPage() {
     setVariantImages([]);
     const brandPrefix = product.brand?.name?.substring(0, 3)?.toUpperCase() || 'WT';
     const randomSuffix = Math.floor(100 + Math.random() * 900);
+    const cleanBasePrice = product.basePrice ? Math.round(Number(product.basePrice) || 0) : 0;
     setVariantForm({
       sku: `${brandPrefix}-${product.id}-${randomSuffix}`,
-      price: product.basePrice ? String(product.basePrice) : '',
-      costPrice: product.basePrice ? String(Math.round(Number(product.basePrice) * 0.75)) : '',
+      price: cleanBasePrice > 0 ? String(cleanBasePrice) : '',
+      costPrice: cleanBasePrice > 0 ? String(Math.round(cleanBasePrice * 0.75)) : '',
       mauMatSo: 'Đen Sunray',
       mauDayDeo: 'Dây Thép Bạc',
       mauNieng: 'Bạc Silver',
@@ -575,10 +596,14 @@ export default function ProductsPage() {
     setEditingVariant(variant);
     const existingImages = (variant.images || []).map((img) => img.imageUrl);
     setVariantImages(existingImages);
+    const cleanPrice = Math.round(Number(variant.price) || 0);
+    const cleanCostPrice = variant.costPrice !== undefined && variant.costPrice !== null
+      ? Math.round(Number(variant.costPrice) || 0)
+      : '';
     setVariantForm({
       sku: variant.sku,
-      price: String(variant.price),
-      costPrice: variant.costPrice ? String(variant.costPrice) : '',
+      price: cleanPrice > 0 ? String(cleanPrice) : '',
+      costPrice: cleanCostPrice !== '' && cleanCostPrice > 0 ? String(cleanCostPrice) : '',
       mauMatSo: variant.mauMatSo || '',
       mauDayDeo: variant.mauDayDeo || '',
       mauNieng: variant.mauNieng || '',
@@ -1114,27 +1139,24 @@ export default function ProductsPage() {
                                 key={v.id}
                                 className="p-2.5 rounded-lg bg-[#070e0a] border border-white/[0.06] hover:border-[#d4af37]/25 flex flex-col gap-1.5 text-[11px] transition-colors group/item"
                               >
-                                <div className="flex items-center justify-between">
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-mono font-semibold text-emerald-400">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                    <span className="font-mono font-semibold text-emerald-400 text-xs truncate">
                                       {v.sku}
                                     </span>
                                     <span
-                                      className={`px-1.5 py-0.2 rounded text-[9px] font-medium ${
+                                      className={`px-1.5 py-0.5 rounded text-[9px] font-medium shrink-0 ${
                                         v.status === 'active'
-                                          ? 'text-emerald-400/90'
-                                          : 'text-stone-500'
+                                          ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20'
+                                          : 'text-stone-400 bg-stone-500/10 border border-stone-500/20'
                                       }`}
                                     >
                                       {v.status === 'active' ? '• Mở bán' : '• Ẩn'}
                                     </span>
-                                    <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                                      Sẵn bán: {v.serialNumbers?.filter((s: any) => s.status === 'available').length || 0} seri
-                                    </span>
                                   </div>
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-mono text-stone-200 font-medium">
-                                      {Number(v.price).toLocaleString('vi-VN')} ₫
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
+                                      Sẵn bán: {v.serialNumbers?.filter((s: any) => s.status === 'available').length || 0} seri
                                     </span>
                                     {canManageProducts && (
                                       <div className="flex items-center gap-1 opacity-80 group-hover/item:opacity-100 transition-opacity">
@@ -1156,11 +1178,15 @@ export default function ProductsPage() {
                                     )}
                                   </div>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-stone-400">
-                                  <span>Mặt: <strong className="text-stone-300 font-normal">{v.mauMatSo || 'Mặt tiêu chuẩn'}</strong></span>
-                                  {v.mauNieng && <span>Niềng: <strong className="text-[#d4af37] font-normal">{v.mauNieng}</strong></span>}
-                                  {v.mauDayDeo && <span>Dây: <strong className="text-stone-300 font-normal">{v.mauDayDeo}</strong></span>}
-                                  <span>Giá: <strong className="text-amber-200/90 font-medium">{Number(v.price).toLocaleString('vi-VN')} ₫</strong></span>
+                                <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.04] text-[10px]">
+                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-stone-400 min-w-0">
+                                    <span>Mặt: <strong className="text-stone-300 font-normal">{v.mauMatSo || 'Mặt tiêu chuẩn'}</strong></span>
+                                    {v.mauNieng && <span>Niềng: <strong className="text-[#d4af37] font-normal">{v.mauNieng}</strong></span>}
+                                    {v.mauDayDeo && <span>Dây: <strong className="text-stone-300 font-normal">{v.mauDayDeo}</strong></span>}
+                                  </div>
+                                  <div className="shrink-0 font-mono font-bold text-amber-200 text-xs whitespace-nowrap">
+                                    {Number(v.price).toLocaleString('vi-VN')} ₫
+                                  </div>
                                 </div>
                                 {v.images && v.images.length > 0 && (
                                   <div className="flex items-center gap-1.5 pt-1.5 border-t border-white/[0.04]">
