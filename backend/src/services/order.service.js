@@ -270,16 +270,38 @@ export const createOrder = async ({
     const tongTienDonHang = Math.max(0, tongTienBanDau - discountAmount + finalShippingFee);
     const finalOrderCode = orderCode || `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
-    // Tự động tìm ca đang mở nếu đơn tại quầy chưa truyền shiftId
-    let resolvedShiftId = shiftId;
-    if (!resolvedShiftId && banOnlineHoacOffline === 'offline') {
-      const currentOpenShift = await CashierShift.findOne({
-        where: { status: 'open' },
-        transaction,
-      });
-      if (currentOpenShift) {
-        resolvedShiftId = currentOpenShift.id;
+    // RÀNG BUỘC CHẶT CHẼ CA LÀM VIỆC (CASHIER SHIFT):
+    // Đối với đơn hàng bán trực tiếp tại quầy Showroom (offline):
+    // BẮT BUỘC phải có một ca làm việc đang mở (status: 'open').
+    let resolvedShiftId = null;
+    if (banOnlineHoacOffline === 'offline') {
+      let openShift = null;
+      if (shiftId) {
+        openShift = await CashierShift.findOne({
+          where: { id: Number(shiftId), status: 'open' },
+          transaction,
+        });
       }
+      if (!openShift) {
+        // Tự động tìm ca làm việc đang mở duy nhất trên hệ thống
+        openShift = await CashierShift.findOne({
+          where: { status: 'open' },
+          transaction,
+        });
+      }
+
+      if (!openShift) {
+        const error = new Error(
+          'Không thể lập đơn hàng tại quầy vì hiện tại không có Ca Làm Việc nào đang mở. Vui lòng mở ca trực và xác nhận quỹ két trước khi bán hàng.'
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
+      resolvedShiftId = openShift.id;
+    } else {
+      // Đơn hàng online: Không bắt buộc ca showroom trực tiếp
+      resolvedShiftId = shiftId ? Number(shiftId) : null;
     }
 
     // Xác định hình thức thanh toán (Hỗ trợ split / mixed payment)

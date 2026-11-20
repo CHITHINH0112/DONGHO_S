@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import AdminShell from '@/components/layout/AdminShell';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faReceipt,
   faPlus,
+  faArrowRight,
   faDownload,
   faMagnifyingGlass,
   faUser,
@@ -297,6 +299,7 @@ export default function OrdersPage() {
   // State: POS Create Order Modal
   const [isPosModalOpen, setIsPosModalOpen] = useState<boolean>(false);
   const [activeShift, setActiveShift] = useState<any>(null);
+  const [showNoShiftAlertModal, setShowNoShiftAlertModal] = useState<boolean>(false);
   const [submittingOrder, setSubmittingOrder] = useState<boolean>(false);
 
   // POS State: Customer Selection
@@ -358,6 +361,23 @@ export default function OrdersPage() {
       setActiveShift(res.data?.data?.shift || null);
     } catch (err) {
       setActiveShift(null);
+    }
+  };
+
+  // Guard mở POS: Bắt buộc phải có Ca Làm Việc đang mở (activeShift)
+  const handleOpenPosModal = async () => {
+    try {
+      const res = await apiClient.get('/shifts/active-shift');
+      const currentShift = res.data?.data?.shift || null;
+      setActiveShift(currentShift);
+      if (!currentShift) {
+        setShowNoShiftAlertModal(true);
+        return;
+      }
+      setIsPosModalOpen(true);
+    } catch (err) {
+      setActiveShift(null);
+      setShowNoShiftAlertModal(true);
     }
   };
 
@@ -896,6 +916,13 @@ export default function OrdersPage() {
   // Handle Submit Order
   const handleSubmitPOSOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!activeShift) {
+      alert('Không thể thanh toán: Hiện tại không có ca làm việc nào đang mở. Vui lòng mở ca trước.');
+      setIsPosModalOpen(false);
+      setShowNoShiftAlertModal(true);
+      return;
+    }
+
     if (!selectedCustomer) {
       alert('Vui lòng chọn hoặc bấm Tạo Nhanh tài khoản khách hàng trước khi tạo đơn.');
       return;
@@ -1037,24 +1064,34 @@ export default function OrdersPage() {
           </div>
 
           <div className="flex items-center gap-2.5 w-full sm:w-auto">
+            {/* Live shift indicator badge */}
+            {activeShift ? (
+              <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-mono font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                <FontAwesomeIcon icon={faCashRegister} className="text-emerald-400 text-[11px]" />
+                <span>Ca trực #{activeShift.id}: {activeShift.cashier?.name || 'Đang mở'}</span>
+              </span>
+            ) : (
+              <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-mono font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                <FontAwesomeIcon icon={faTriangleExclamation} className="text-amber-400 text-[11px]" />
+                <span>Chưa có ca làm việc</span>
+              </span>
+            )}
+
             <button
               onClick={() => {
                 fetchOrders();
                 fetchActiveShift();
               }}
               disabled={loading}
-              className="px-3 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-xs text-stone-300 border border-white/[0.08] flex items-center justify-center gap-1.5 transition-colors"
+              className="px-3 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-xs text-stone-300 border border-white/[0.08] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <FontAwesomeIcon icon={faArrowsRotate} className={loading ? 'animate-spin' : ''} />
               Cập Nhật
             </button>
 
             <button
-              onClick={() => {
-                setIsPosModalOpen(true);
-                fetchActiveShift();
-              }}
-              className="px-4 py-2 rounded-lg bg-[#00844e] hover:bg-[#009b5c] text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/40 transition-all"
+              onClick={handleOpenPosModal}
+              className="px-4 py-2 rounded-lg bg-[#00844e] hover:bg-[#009b5c] text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/40 transition-all cursor-pointer"
             >
               <FontAwesomeIcon icon={faPlus} />
               Lập Đơn Mới Tại Quầy (POS)
@@ -1196,8 +1233,8 @@ export default function OrdersPage() {
                           Chưa có đơn hàng nào trong hệ thống.
                         </p>
                         <button
-                          onClick={() => setIsPosModalOpen(true)}
-                          className="px-4 py-1.5 bg-[#d4af37] text-black font-semibold rounded text-xs inline-flex items-center gap-1.5 hover:bg-[#c29f2f]"
+                          onClick={handleOpenPosModal}
+                          className="px-4 py-1.5 bg-[#d4af37] text-black font-semibold rounded text-xs inline-flex items-center gap-1.5 hover:bg-[#c29f2f] cursor-pointer"
                         >
                           <FontAwesomeIcon icon={faPlus} />
                           Lập Đơn Đầu Tiên Tại Quầy
@@ -1475,6 +1512,56 @@ export default function OrdersPage() {
             </table>
           </div>
         </div>
+
+        {/* =========================================================================
+            MODAL CẢNH BÁO: CHƯA CÓ CA LÀM VIỆC ĐANG MỞ (SHIFT REQUIRED GUARD)
+        ========================================================================= */}
+        {showNoShiftAlertModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
+            <div className="luxury-card w-full max-w-md p-6 rounded-2xl border border-amber-500/30 bg-[#0c130e] text-stone-200 shadow-2xl space-y-4">
+              <div className="flex items-start gap-3.5">
+                <div className="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0 text-lg">
+                  <FontAwesomeIcon icon={faCashRegister} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wide">
+                    Chưa Có Ca Làm Việc Nào Đang Mở
+                  </h3>
+                  <p className="text-xs text-stone-300 mt-1.5 leading-relaxed">
+                    Để đảm bảo tính chính xác cho quỹ két boutique, đối soát tiền mặt và chuyển khoản VietQR, nhân viên thu ngân bắt buộc phải <strong className="text-amber-300">Mở Ca & Xác Nhận Tiền Đầu Ca</strong> trước khi lập đơn bán lẻ tại quầy.
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-black/40 border border-white/[0.06] text-[11px] text-stone-400 space-y-1">
+                <p className="flex items-center gap-2 text-stone-300 font-medium">
+                  <FontAwesomeIcon icon={faCircleExclamation} className="text-amber-400" />
+                  Quy định kiểm soát doanh thu POS:
+                </p>
+                <p>• Mọi đơn bán tại Showroom phải được hạch toán vào mã ca làm việc cụ thể.</p>
+                <p>• Tránh thất thoát và đảm bảo bàn giao tiền két ăn khớp khi chốt ca.</p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setShowNoShiftAlertModal(false)}
+                  className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs font-medium transition-colors cursor-pointer"
+                >
+                  Để Sau
+                </button>
+                <Link
+                  href="/shifts"
+                  onClick={() => setShowNoShiftAlertModal(false)}
+                  className="px-4 py-2 rounded-lg bg-gradient-to-r from-amber-600 to-[#d4af37] hover:from-amber-500 hover:to-amber-400 text-black font-semibold text-xs flex items-center gap-2 shadow-lg shadow-amber-950/40 transition-all cursor-pointer"
+                >
+                  <FontAwesomeIcon icon={faArrowRight} />
+                  <span>Đến Trang Mở Ca Làm Việc</span>
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* =========================================================================
             MODAL 1: POS - TẠO ĐƠN HÀNG BÁN LẺ TẠI QUẦY
@@ -1921,8 +2008,9 @@ export default function OrdersPage() {
                           Két ca trực #{activeShift.id} ({activeShift.cashier?.name || 'Đang mở'})
                         </span>
                       ) : (
-                        <span className="text-[11px] text-amber-400 font-mono bg-amber-950/20 px-2 py-0.5 rounded border border-amber-500/20">
-                          ⚠️ Chưa có ca mở - Tiền sẽ ghi nhận hệ thống
+                        <span className="text-[11px] text-red-400 font-mono bg-red-950/20 px-2 py-0.5 rounded border border-red-500/30 flex items-center gap-1">
+                          <FontAwesomeIcon icon={faTriangleExclamation} />
+                          Chưa có ca mở - Bắt buộc mở ca trước khi thanh toán
                         </span>
                       )}
                     </div>
@@ -2032,6 +2120,24 @@ export default function OrdersPage() {
                   </div>
                 )}
 
+                {/* Cảnh báo nếu chưa có ca làm việc */}
+                {!activeShift && (
+                  <div className="p-3 rounded-xl bg-red-950/30 border border-red-500/30 text-xs text-red-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2">
+                      <FontAwesomeIcon icon={faTriangleExclamation} className="text-red-400 shrink-0 text-sm" />
+                      <span>Chưa có Ca Làm Việc nào đang mở. Bắt buộc phải mở ca để hạch toán vào quỹ két trước khi thanh toán.</span>
+                    </div>
+                    <Link
+                      href="/shifts"
+                      onClick={() => setIsPosModalOpen(false)}
+                      className="px-3 py-1.5 bg-red-500/20 hover:bg-red-500/30 text-red-200 border border-red-500/40 rounded text-xs shrink-0 flex items-center gap-1.5 font-medium transition-colors"
+                    >
+                      <span>Mở Ca Ngay</span>
+                      <FontAwesomeIcon icon={faArrowRight} className="text-[10px]" />
+                    </Link>
+                  </div>
+                )}
+
                 {/* Cảnh báo nếu còn đồng hồ chưa được thu ngân kiểm đúng Seri */}
                 {cartItems.length > 0 && cartItems.some((item) => item.handoverStatus !== 'sale_confirmed') && (
                   <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-xs text-amber-300 flex items-center gap-2.5">
@@ -2047,7 +2153,7 @@ export default function OrdersPage() {
                   <button
                     type="button"
                     onClick={() => setIsPosModalOpen(false)}
-                    className="px-4 py-2 bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 rounded-lg text-xs"
+                    className="px-4 py-2 bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 rounded-lg text-xs cursor-pointer"
                   >
                     Đóng
                   </button>
@@ -2056,10 +2162,11 @@ export default function OrdersPage() {
                     type="submit"
                     disabled={
                       submittingOrder ||
+                      !activeShift ||
                       cartItems.length === 0 ||
                       cartItems.some((item) => item.handoverStatus !== 'sale_confirmed')
                     }
-                    className="px-6 py-2.5 bg-[#d4af37] hover:bg-[#c29f2f] text-black font-bold text-xs rounded-lg flex items-center gap-2 shadow-lg disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                    className="px-6 py-2.5 bg-[#d4af37] hover:bg-[#c29f2f] text-black font-bold text-xs rounded-lg flex items-center gap-2 shadow-lg disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
                   >
                     <FontAwesomeIcon icon={faCheck} />
                     {submittingOrder ? 'Đang Tạo Đơn...' : 'Khách Ưng Ý - Tiến Hành Thanh Toán'}
