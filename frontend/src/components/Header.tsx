@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useTheme } from "@/context/ThemeContext";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
+import { useStoreSettings } from "@/context/StoreSettingsContext";
 import { watchAudio } from "@/utils/audio";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -34,6 +35,7 @@ import {
 
 export default function Header() {
   const { theme, toggleTheme, soundEnabled, toggleSound } = useTheme();
+  const { settings } = useStoreSettings();
   const {
     totalItems,
     setIsCartOpen,
@@ -85,17 +87,41 @@ export default function Header() {
   };
 
   const getVipBadgeColor = (tier?: string) => {
-    if (tier?.includes("Platinum")) return "text-slate-300 bg-slate-400/10 border-slate-400/30";
-    if (tier?.includes("Diamond")) return "text-[#d4af37] bg-[#d4af37]/10 border-[#d4af37]/30";
-    return "text-emerald-400 bg-emerald-500/10 border-emerald-500/30";
+    if (!tier) return "text-emerald-400 bg-emerald-500/15 border-emerald-500/35";
+    if (tier.includes("VIP") || tier.includes("Diamond")) {
+      return "text-[#d4af37] bg-[#d4af37]/15 border-[#d4af37]/40 shadow-sm";
+    }
+    if (tier.includes("Vàng") || tier.includes("Gold")) {
+      return "text-amber-300 bg-amber-500/15 border-amber-500/35";
+    }
+    if (tier.includes("Bạc") || tier.includes("Silver") || tier.includes("Platinum")) {
+      return "text-slate-200 bg-slate-400/15 border-slate-400/35";
+    }
+    return "text-emerald-400 bg-emerald-500/15 border-emerald-500/35";
+  };
+
+  const getTierIcon = (tier?: string) => {
+    if (!tier) return faCertificate;
+    if (tier.includes("VIP") || tier.includes("Diamond")) return faCrown;
+    if (tier.includes("Vàng") || tier.includes("Gold")) return faGem;
+    if (tier.includes("Bạc") || tier.includes("Silver")) return faShieldHalved;
+    return faCertificate;
+  };
+
+  const getFormattedTierName = (tier?: string) => {
+    if (!tier) return "HỘI VIÊN MỚI";
+    if (tier.includes("VIP")) return "HẠNG VIP";
+    if (tier.includes("Vàng")) return "HẠNG VÀNG";
+    if (tier.includes("Bạc")) return "HẠNG BẠC";
+    if (tier.includes("Mới")) return "HỘI VIÊN MỚI";
+    return tier.toUpperCase();
   };
 
   return (
     <>
       <header
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 px-4 sm:px-8 ${
-          scrolled ? "py-2" : "py-3.5"
-        }`}
+        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 px-4 sm:px-8 ${scrolled ? "py-2" : "py-3.5"
+          }`}
       >
         <div
           className={`max-w-7xl mx-auto px-5 sm:px-7 py-2.5 rounded-full transition-all duration-500 flex items-center justify-between border bg-card/90 backdrop-blur-2xl border-[#d4af37]/30 shadow-[0_12px_40px_rgba(0,0,0,0.15)] dark:shadow-[0_15px_40px_rgba(0,0,0,0.7)] text-foreground`}
@@ -110,7 +136,7 @@ export default function Header() {
             </div>
             <div className="flex flex-col">
               <span className="font-serif font-medium tracking-[0.16em] text-sm sm:text-base text-foreground group-hover:text-[#d4af37] transition-colors leading-none">
-                BRU_WATCH
+                {settings.storeName}
               </span>
               <span className="text-[7px] font-mono tracking-[0.25em] uppercase text-muted-foreground mt-0.5">
                 BRU_WATCH • GENÈVE
@@ -176,7 +202,7 @@ export default function Header() {
               </button>
             )}
 
-            
+
 
             {/* Giỏ Voucher Button */}
             <button
@@ -232,9 +258,8 @@ export default function Header() {
                     </span>
                     <FontAwesomeIcon
                       icon={faChevronDown}
-                      className={`w-2.5 h-2.5 text-muted-foreground transition-transform duration-200 ${
-                        userDropdownOpen ? "rotate-180 text-[#d4af37]" : ""
-                      }`}
+                      className={`w-2.5 h-2.5 text-muted-foreground transition-transform duration-200 ${userDropdownOpen ? "rotate-180 text-[#d4af37]" : ""
+                        }`}
                     />
                   </button>
 
@@ -243,20 +268,24 @@ export default function Header() {
                     <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#09130e]/95 border border-[#d4af37]/30 shadow-2xl p-2.5 text-white backdrop-blur-2xl z-50 animate-fadeIn space-y-1">
                       {/* User Info Bar */}
                       <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.06] mb-1">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-serif font-normal text-white truncate max-w-[140px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-serif font-normal text-white truncate max-w-[130px]">
                             {user.name}
                           </span>
                           <span
-                            className={`text-[9px] font-mono px-2 py-0.5 rounded-full border uppercase tracking-wider font-semibold ${getVipBadgeColor(
-                              user.vipTier
+                            className={`text-[9px] font-mono px-2 py-0.5 rounded-full border uppercase tracking-wider font-semibold inline-flex items-center gap-1 shrink-0 ${getVipBadgeColor(
+                              user.tierName || user.vipTier
                             )}`}
                           >
-                            {user.vipTier.split(" ")[0]}
+                            <FontAwesomeIcon icon={getTierIcon(user.tierName || user.vipTier)} className="text-[8px]" />
+                            <span>{getFormattedTierName(user.tierName || user.vipTier)}</span>
                           </span>
                         </div>
-                        <div className="text-[10px] font-mono text-white/50 truncate mt-0.5">
-                          {user.email}
+                        <div className="text-[10px] font-mono text-white/50 truncate mt-0.5 flex items-center justify-between">
+                          <span className="truncate">{user.email}</span>
+                          {user.discountPercent && user.discountPercent > 0 ? (
+                            <span className="text-[#d4af37] font-semibold text-[9px] shrink-0 ml-1">Giảm {user.discountPercent}%</span>
+                          ) : null}
                         </div>
                       </div>
 
@@ -306,7 +335,7 @@ export default function Header() {
                         <span>Thẻ Bảo Hành Điện Tử</span>
                       </Link>
 
-                      
+
 
                       <div className="pt-1 border-t border-white/[0.06]">
                         <button

@@ -9,6 +9,8 @@ import {
   retryOrderPayment,
   cancelOrder,
   warehousePackOrder,
+  confirmSingleSerial,
+  finalizeOrderPacking,
   dispatchOrderToGHN,
 } from '../controllers/order.controller.js';
 import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
@@ -36,16 +38,33 @@ router.post(
 router.post(
   '/:id/warehouse-pack',
   authorizeRoles('admin', 'staff'),
-  authorizePositions('manager', 'warehouse', 'sales'),
+  authorizePositions('manager', 'warehouse'),
   requireFields('itemSerials'),
   warehousePackOrder
+);
+
+// Kho xác nhận nắp lưng số Seri cho 1 chiếc máy đơn lẻ
+router.post(
+  '/:id/confirm-single-serial',
+  authorizeRoles('admin', 'staff'),
+  authorizePositions('manager', 'warehouse'),
+  requireFields('orderItemId', 'serialId'),
+  confirmSingleSerial
+);
+
+// Kho xác nhận tổng kết niêm phong toàn bộ đơn hàng
+router.post(
+  '/:id/finalize-packing',
+  authorizeRoles('admin', 'staff'),
+  authorizePositions('manager', 'warehouse'),
+  finalizeOrderPacking
 );
 
 // Kho xuất đơn sang GHN Express 1-chạm (tự động đẩy thông tin địa chỉ khách sang GHN)
 router.post(
   '/:id/dispatch-ghn',
   authorizeRoles('admin', 'staff'),
-  authorizePositions('manager', 'warehouse', 'sales'),
+  authorizePositions('manager', 'warehouse'),
   dispatchOrderToGHN
 );
 

@@ -139,11 +139,21 @@ export const getProvinces = async () => {
       });
       const resJson = await response.json();
       if (resJson.code === 200 && Array.isArray(resJson.data) && resJson.data.length > 0) {
-        cachedProvinces = resJson.data.map((p) => ({
-          ProvinceID: p.ProvinceID,
-          ProvinceName: p.ProvinceName,
-          Code: p.Code,
-        }));
+        cachedProvinces = resJson.data
+          .filter((p) => p.ProvinceID !== 2002 && !p.ProvinceName.includes('02') && !p.ProvinceName.toLowerCase().includes('test'))
+          .map((p) => ({
+            ProvinceID: p.ProvinceID,
+            ProvinceName: p.ProvinceName,
+            Code: p.Code,
+          }));
+        // Đặt TP. Hồ Chí Minh và Hà Nội lên đầu để người dùng dễ chọn
+        cachedProvinces.sort((a, b) => {
+          if (a.ProvinceID === 202) return -1;
+          if (b.ProvinceID === 202) return 1;
+          if (a.ProvinceID === 201) return -1;
+          if (b.ProvinceID === 201) return 1;
+          return a.ProvinceName.localeCompare(b.ProvinceName, 'vi');
+        });
         return cachedProvinces;
       }
     } catch (err) {
@@ -265,7 +275,7 @@ export const calculateShippingFee = async ({
   const ghnApiUrl = process.env.GHN_API_URL || 'https://dev-online-gateway.ghn.vn/shiip/public-api';
   const ghnToken = process.env.GHN_TOKEN;
   const ghnShopId = process.env.GHN_SHOP_ID;
-  const fromDistrictId = Number(process.env.GHN_SHOP_DISTRICT_ID || 1442);
+  const fromDistrictId = Number(process.env.GHN_SHOP_DISTRICT_ID || 1450);
 
   // Xác định toDistrictId và toWardCode tự động nếu chưa truyền
   const { resolvedDistrictId, resolvedWardCode } = await resolveDestinationLocation({

@@ -35,6 +35,7 @@ router.post('/validate', optionalToken, validateVoucher);
 // POS BÁN HÀNG TẠI QUẦY (OFFLINE SALE)
 // ==========================================
 router.post('/pos/suggest', verifyToken, authorizeRoles('admin', 'staff'), suggestPOS);
+router.post('/suggest-pos', verifyToken, authorizeRoles('admin', 'staff'), suggestPOS);
 
 // ==========================================
 // QUẢN TRỊ VIÊN (ADMIN PORTAL)

@@ -23,6 +23,10 @@ import tierRouter from './tier.route.js';
 import shiftRouter from './shift.route.js';
 import paymentRouter from './payment.route.js';
 import shipmentRouter from './shipment.route.js';
+import serviceTicketRouter from './serviceTicket.route.js';
+import reportRouter from './report.route.js';
+import orderReturnRouter from './orderReturn.route.js';
+import systemSettingRouter from './systemSetting.route.js';
 
 const router = express.Router();
 
@@ -92,5 +96,11 @@ router.use('/member-tiers', tierRouter);
 router.use('/shifts', shiftRouter);
 router.use('/payment', paymentRouter);
 router.use('/shipments', shipmentRouter);
+router.use('/service-tickets', serviceTicketRouter);
+router.use('/reports', reportRouter);
+router.use('/analytics', reportRouter);
+router.use('/returns', orderReturnRouter);
+router.use('/order-returns', orderReturnRouter);
+router.use('/settings', systemSettingRouter);
 
 export default router;

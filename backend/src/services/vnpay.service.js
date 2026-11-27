@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import querystring from 'qs';
-import { Order } from '../models/index.js';
+import { Op } from 'sequelize';
+import { Order, PaymentTransaction } from '../models/index.js';
 
 function sortObject(obj) {
   const sorted = {};
@@ -25,22 +26,40 @@ export const createPaymentUrl = ({
   ipAddr = '127.0.0.1',
   bankCode = '',
 }) => {
-  const tmnCode = process.env.VNP_TMN_CODE || '2QXUI4J4';
-  const secretKey = process.env.VNP_HASH_SECRET || 'RAHGSWHCWYXPZGWWPTGVRQOEBETVKSWE';
+  const tmnCode = process.env.VNP_TMN_CODE || 'FLGXK8RF';
+  const secretKey = process.env.VNP_HASH_SECRET || 'TQCQZKDOGQLPMFDLSOHTGZYDZXXPGHNT';
   let vnpUrl = process.env.VNP_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
   const returnUrl = process.env.VNP_RETURN_URL || 'http://localhost:3000/checkout/success';
 
   const date = new Date();
-  const createDate =
-    date.getFullYear().toString() +
-    (date.getMonth() + 1).toString().padStart(2, '0') +
-    date.getDate().toString().padStart(2, '0') +
-    date.getHours().toString().padStart(2, '0') +
-    date.getMinutes().toString().padStart(2, '0') +
-    date.getSeconds().toString().padStart(2, '0');
+  const formatVNPayDate = (d) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const hours = String(d.getHours()).padStart(2, '0');
+    const minutes = String(d.getMinutes()).padStart(2, '0');
+    const seconds = String(d.getSeconds()).padStart(2, '0');
+    return `${year}${month}${day}${hours}${minutes}${seconds}`;
+  };
+
+  const createDate = formatVNPayDate(date);
+  const expireDate = formatVNPayDate(new Date(date.getTime() + 15 * 60 * 1000));
 
   const locale = 'vn';
   const currCode = 'VND';
+
+  // vnp_TxnRef bắt buộc phải DUY NHẤT trong ngày cho mỗi lần tạo phiên trên VNPay.
+  // Gắn thêm timestamp để mỗi lần bấm thanh toán/thanh toán lại đều không bị VNPay báo lỗi code=01 (đã quá thời gian hoặc đang xử lý).
+  const txnRef = `${orderId}_${Date.now()}`;
+
+  // Chuẩn hóa orderInfo thành ASCII không dấu để tránh sai lệch ký tự đặc biệt
+  const cleanOrderInfo = (orderInfo || `Thanh toan don hang ${orderId}`)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .replace(/[^a-zA-Z0-9\s#_-]/g, '')
+    .trim();
 
   let vnp_Params = {};
   vnp_Params['vnp_Version'] = '2.1.0';
@@ -48,15 +67,16 @@ export const createPaymentUrl = ({
   vnp_Params['vnp_TmnCode'] = tmnCode;
   vnp_Params['vnp_Locale'] = locale;
   vnp_Params['vnp_CurrCode'] = currCode;
-  vnp_Params['vnp_TxnRef'] = String(orderId);
-  vnp_Params['vnp_OrderInfo'] = orderInfo;
+  vnp_Params['vnp_TxnRef'] = txnRef;
+  vnp_Params['vnp_OrderInfo'] = cleanOrderInfo;
   vnp_Params['vnp_OrderType'] = 'other';
   vnp_Params['vnp_Amount'] = Math.round(Number(amount) * 100);
   vnp_Params['vnp_ReturnUrl'] = returnUrl;
   vnp_Params['vnp_IpAddr'] = ipAddr;
   vnp_Params['vnp_CreateDate'] = createDate;
+  vnp_Params['vnp_ExpireDate'] = expireDate;
 
-  if (bankCode && bankCode.trim() !== '') {
+  if (bankCode && bankCode.trim() !== '' && bankCode !== 'VNBANK') {
     vnp_Params['vnp_BankCode'] = bankCode;
   }
 
@@ -72,7 +92,7 @@ export const createPaymentUrl = ({
 };
 
 export const verifyReturnUrl = async (vnp_Params) => {
-  const secretKey = process.env.VNP_HASH_SECRET || 'RAHGSWHCWYXPZGWWPTGVRQOEBETVKSWE';
+  const secretKey = process.env.VNP_HASH_SECRET || 'TQCQZKDOGQLPMFDLSOHTGZYDZXXPGHNT';
   const secureHash = vnp_Params['vnp_SecureHash'];
 
   const verifyParams = { ...vnp_Params };
@@ -85,27 +105,52 @@ export const verifyReturnUrl = async (vnp_Params) => {
   const signed = hmac.update(Buffer.from(signData, 'utf-8')).digest('hex');
 
   const isSuccess = secureHash === signed && vnp_Params['vnp_ResponseCode'] === '00';
-  const orderId = vnp_Params['vnp_TxnRef'];
+  const rawTxnRef = String(vnp_Params['vnp_TxnRef'] || '');
+  const orderId = rawTxnRef.includes('_') ? rawTxnRef.split('_')[0] : rawTxnRef;
   const paidAmountVND = Number(vnp_Params['vnp_Amount'] || 0) / 100;
 
+  let matchedOrder = null;
   if (isSuccess && orderId) {
-    const order = await Order.findOne({
-      where: {
-        id: isNaN(Number(orderId)) ? 0 : Number(orderId),
-      },
+    matchedOrder = await Order.findOne({
+      where: isNaN(Number(orderId))
+        ? { orderCode: orderId }
+        : {
+            [Op.or]: [
+              { id: Number(orderId) },
+              { orderCode: String(orderId) },
+            ],
+          },
     });
 
-    if (order) {
-      const expectedAmount = Number(order.tongTienDonHang);
+    if (matchedOrder) {
+      const expectedAmount = Number(matchedOrder.tongTienDonHang);
       // KIỂM TRA ĐỐI SOÁT SỐ TIỀN VNPAY
       if (paidAmountVND >= expectedAmount) {
-        order.paymentStatus = 'paid';
-        // Lưu ý: Giữ nguyên orderStatus (pending) để Admin kiểm duyệt thông tin & tồn kho trước khi tự tay bấm "Duyệt Đơn"
-        await order.save();
+        matchedOrder.paymentStatus = 'paid';
+        await matchedOrder.save();
+
+        // Ghi nhận giao dịch vào bảng payment_transactions
+        try {
+          await PaymentTransaction.findOrCreate({
+            where: {
+              orderId: matchedOrder.id,
+              referenceCode: vnp_Params['vnp_TransactionNo'] || `VNP-${Date.now()}`,
+            },
+            defaults: {
+              orderId: matchedOrder.id,
+              transactionType: 'in',
+              paymentMethod: 'vnpay',
+              amount: paidAmountVND,
+              note: `Thanh toán thành công qua Cổng VNPay Sandbox - Mã GD: ${vnp_Params['vnp_TransactionNo']}`,
+            },
+          });
+        } catch (txErr) {
+          console.warn('[VNPay Service] Ghi transaction cảnh báo:', txErr.message);
+        }
       } else {
-        order.paymentStatus = 'partially_paid';
-        await order.save();
-        console.warn(`[VNPay Warning] Đơn hàng #${order.id} thanh toán thiếu: Nhận ${paidAmountVND}₫ / Cần ${expectedAmount}₫`);
+        matchedOrder.paymentStatus = 'partially_paid';
+        await matchedOrder.save();
+        console.warn(`[VNPay Warning] Đơn hàng #${matchedOrder.id} thanh toán thiếu: Nhận ${paidAmountVND}₫ / Cần ${expectedAmount}₫`);
       }
     }
   }
@@ -113,11 +158,13 @@ export const verifyReturnUrl = async (vnp_Params) => {
   return {
     isSuccess,
     orderId,
+    orderCode: matchedOrder?.orderCode || orderId,
+    order: matchedOrder,
     responseCode: vnp_Params['vnp_ResponseCode'],
     transactionNo: vnp_Params['vnp_TransactionNo'],
     bankCode: vnp_Params['vnp_BankCode'],
     cardType: vnp_Params['vnp_CardType'],
-    amount: Number(vnp_Params['vnp_Amount'] || 0) / 100,
+    amount: paidAmountVND,
   };
 };
 

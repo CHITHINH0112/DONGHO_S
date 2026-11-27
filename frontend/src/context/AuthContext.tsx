@@ -1,11 +1,18 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { WatchItem, WatchVariant, WATCHES } from "@/data/watches";
 import { watchAudio } from "@/utils/audio";
 import apiClient from "@/lib/axios";
 
-export type VipTier = "Emerald VIP" | "Platinum Elite" | "Diamond Solitaire";
+export type VipTier = "Emerald VIP" | "Platinum Elite" | "Diamond Solitaire" | string;
+
+export interface UserTierInfo {
+  id: number;
+  name: string;
+  minSpending: number;
+  discountPercent: number;
+}
 
 export interface UserAddress {
   id: string;
@@ -29,7 +36,7 @@ export interface UserOrder {
   totalVND: number;
   totalUSD: number;
   status: "pending" | "confirmed" | "armored_transit" | "delivered" | "cancelled";
-  paymentMethod: "bank_transfer" | "bank_transfer_qr" | "armored_cod" | "credit_card";
+  paymentMethod: "vnpay" | "bank_transfer" | "bank_transfer_qr" | "armored_cod" | "credit_card";
   paymentStatus: "paid" | "pending";
   shippingAddress: UserAddress;
   armoredTrackingCode: string;
@@ -41,7 +48,11 @@ export interface UserProfile {
   name: string;
   email: string;
   phone: string;
-  vipTier: VipTier;
+  vipTier: string;
+  tierId?: number;
+  tierName?: string;
+  discountPercent?: number;
+  tier?: UserTierInfo;
   privilegeCardNumber: string;
   memberSince: string;
   spendingTotalVND: number;
@@ -63,6 +74,7 @@ interface AuthContextType {
   openGoogleOAuthPopup: () => Promise<{ success: boolean; message?: string }>;
   logout: () => void;
   updateProfile: (profile: Partial<UserProfile>) => void;
+  refreshProfile: () => Promise<void>;
   addAddress: (addr: Omit<UserAddress, "id">) => Promise<void> | void;
   updateAddress: (id: string, addr: Partial<UserAddress>) => Promise<void> | void;
   deleteAddress: (id: string) => Promise<void> | void;
@@ -72,7 +84,7 @@ interface AuthContextType {
     items: { watch: WatchItem; quantity: number }[];
     totalVND: number;
     totalUSD: number;
-    paymentMethod: "bank_transfer" | "bank_transfer_qr" | "armored_cod" | "credit_card";
+    paymentMethod: "vnpay" | "bank_transfer" | "bank_transfer_qr" | "armored_cod" | "credit_card";
     shippingAddress: UserAddress;
   }) => UserOrder;
   markOrderAsPaid?: (orderId: string) => void;
@@ -154,6 +166,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(parsed);
           // Tải địa chỉ chính chủ từ MySQL theo token của người dùng hiện tại
           fetchUserAddresses(parsed.id);
+          // Tự động đồng bộ Hạng thành viên & Chi tiêu mới nhất từ MySQL
+          apiClient.get("/auth/me").then((res) => {
+            if (res.data?.success && res.data?.data) {
+              const account = res.data.data;
+              const tierName = account.tier?.name || parsed.tierName || parsed.vipTier || "Thành viên Mới";
+              const updatedUser: UserProfile = {
+                ...parsed,
+                name: account.name || parsed.name,
+                email: account.email || parsed.email,
+                phone: account.phone || parsed.phone,
+                tierId: account.tierId || account.tier?.id || parsed.tierId || 1,
+                tierName: tierName,
+                vipTier: tierName,
+                discountPercent: Number(account.tier?.discountPercent ?? parsed.discountPercent ?? 0),
+                spendingTotalVND: Number(account.totalSpending ?? parsed.spendingTotalVND ?? 0),
+                tier: account.tier || parsed.tier,
+              };
+              saveUser(updatedUser);
+            }
+          }).catch(() => {});
           try {
             const userOrdersKey = `mdm_user_orders_${parsed.id}`;
             const savedOrders = localStorage.getItem(userOrdersKey);
@@ -232,17 +264,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           localStorage.setItem("customer_refresh_token", refreshToken);
         }
         const account = data.account || {};
+        const tierName = account.tier?.name || "Thành viên Mới";
         const loggedUser: UserProfile = {
           id: String(account.id || Date.now()),
           name: account.name || email.split("@")[0],
           email: account.email || email,
           phone: account.phone || "",
-          vipTier: "Emerald VIP",
-          privilegeCardNumber: `MDM-EME-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+          tierId: account.tierId || account.tier?.id || 1,
+          tierName: tierName,
+          vipTier: tierName,
+          discountPercent: Number(account.tier?.discountPercent || 0),
+          tier: account.tier || { id: 1, name: "Thành viên Mới", minSpending: 0, discountPercent: 0 },
+          privilegeCardNumber: `MDM-${tierName.includes("VIP") ? "VIP" : tierName.includes("Vàng") ? "GLD" : tierName.includes("Bạc") ? "SLV" : "NEW"}-2026-${Math.floor(1000 + Math.random() * 9000)}`,
           memberSince: account.createdAt
             ? new Date(account.createdAt).toLocaleDateString("vi-VN", { month: "long", year: "numeric" })
             : "Hôm nay",
-          spendingTotalVND: 0,
+          spendingTotalVND: Number(account.totalSpending || 0),
         };
         saveUser(loggedUser);
 
@@ -295,13 +332,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           localStorage.setItem("customer_refresh_token", refreshToken);
         }
         const userItem = data.user || {};
+        const tierName = userItem.tier?.name || "Thành viên Mới";
         const newUser: UserProfile = {
           id: String(userItem.id || Date.now()),
           name: userItem.name || name.trim(),
           email: userItem.email || email.trim(),
           phone: userItem.phone || phone.trim() || "",
-          vipTier: "Emerald VIP",
-          privilegeCardNumber: `MDM-EME-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+          tierId: userItem.tierId || 1,
+          tierName: tierName,
+          vipTier: tierName,
+          discountPercent: Number(userItem.tier?.discountPercent || 0),
+          tier: userItem.tier || { id: 1, name: "Thành viên Mới", minSpending: 0, discountPercent: 0 },
+          privilegeCardNumber: `MDM-NEW-2026-${Math.floor(1000 + Math.random() * 9000)}`,
           memberSince: "Hôm nay",
           spendingTotalVND: 0,
         };
@@ -341,17 +383,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           localStorage.setItem("customer_refresh_token", refreshToken);
         }
         const account = data.account || data.user || {};
+        const tierName = account.tier?.name || "Thành viên Mới";
         const loggedUser: UserProfile = {
           id: String(account.id || Date.now()),
           name: account.name || googleData.name || "Quý Khách Google VIP",
           email: account.email || googleData.email || "",
           phone: account.phone || "",
-          vipTier: "Emerald VIP",
-          privilegeCardNumber: `MDM-EME-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+          tierId: account.tierId || account.tier?.id || 1,
+          tierName: tierName,
+          vipTier: tierName,
+          discountPercent: Number(account.tier?.discountPercent || 0),
+          tier: account.tier || { id: 1, name: "Thành viên Mới", minSpending: 0, discountPercent: 0 },
+          privilegeCardNumber: `MDM-${tierName.includes("VIP") ? "VIP" : tierName.includes("Vàng") ? "GLD" : tierName.includes("Bạc") ? "SLV" : "NEW"}-2026-${Math.floor(1000 + Math.random() * 9000)}`,
           memberSince: account.createdAt
             ? new Date(account.createdAt).toLocaleDateString("vi-VN", { month: "long", year: "numeric" })
             : "Hôm nay",
-          spendingTotalVND: 0,
+          spendingTotalVND: Number(account.totalSpending || 0),
         };
         saveUser(loggedUser);
 
@@ -622,7 +669,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     items: { watch: WatchItem; quantity: number }[];
     totalVND: number;
     totalUSD: number;
-    paymentMethod: "bank_transfer" | "bank_transfer_qr" | "armored_cod" | "credit_card";
+    paymentMethod: "vnpay" | "bank_transfer" | "bank_transfer_qr" | "armored_cod" | "credit_card";
     shippingAddress: UserAddress;
   }): UserOrder => {
     watchAudio.chime();
@@ -679,6 +726,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const refreshProfile = useCallback(async () => {
+    try {
+      const res = await apiClient.get("/auth/me");
+      if (res.data?.success && res.data?.data) {
+        const account = res.data.data;
+        const tierName = account.tier?.name || "Thành viên Mới";
+        setUser((prev) => {
+          if (!prev) return null;
+          const updated: UserProfile = {
+            ...prev,
+            name: account.name || prev.name,
+            email: account.email || prev.email,
+            phone: account.phone || prev.phone,
+            tierId: account.tierId || account.tier?.id || prev.tierId || 1,
+            tierName: tierName,
+            vipTier: tierName,
+            discountPercent: Number(account.tier?.discountPercent ?? prev.discountPercent ?? 0),
+            spendingTotalVND: Number(account.totalSpending ?? prev.spendingTotalVND ?? 0),
+            tier: account.tier || prev.tier,
+          };
+          saveUser(updated);
+          return updated;
+        });
+      }
+    } catch { }
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -697,6 +771,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         openGoogleOAuthPopup,
         logout,
         updateProfile,
+        refreshProfile,
         addAddress,
         updateAddress,
         deleteAddress,

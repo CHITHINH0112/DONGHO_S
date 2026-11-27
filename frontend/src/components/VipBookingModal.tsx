@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { apiClient } from "@/lib/axios";
@@ -13,6 +13,7 @@ import {
   faWineGlass,
   faShieldHalved,
   faCalendarCheck,
+  faCalendarDays,
   faCircleCheck,
   faSpinner,
 } from "@fortawesome/free-solid-svg-icons";
@@ -27,6 +28,7 @@ export default function VipBookingModal() {
   const [phone, setPhone] = useState(user?.phone || "");
   const [isSuccess, setIsSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const dateInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (user) {
@@ -159,16 +161,41 @@ export default function VipBookingModal() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-mono uppercase text-zinc-400 text-[11px] mb-1">
-                    Ngày Hẹn
-                  </label>
-                  <input
-                    required
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl bg-white/[0.04] border border-[#d4af37]/25 text-white focus:outline-none focus:border-[#d4af37]"
-                  />
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-mono uppercase text-zinc-400 text-[11px] flex items-center gap-1">
+                      <FontAwesomeIcon icon={faCalendarDays} className="text-[#d4af37]" />
+                      <span>Ngày Hẹn</span>
+                    </label>
+                  </div>
+                  <div className="relative">
+                    <input
+                      ref={dateInputRef}
+                      required
+                      type="date"
+                      min={new Date().toISOString().split("T")[0]}
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                      onClick={(e) => {
+                        try {
+                          e.currentTarget.showPicker?.();
+                        } catch {}
+                      }}
+                      style={{ colorScheme: "dark" }}
+                      className="w-full pl-3 pr-9 py-2.5 rounded-xl bg-white/[0.04] border border-[#d4af37]/35 text-white focus:outline-none focus:border-[#d4af37] font-mono cursor-pointer [color-scheme:dark]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          dateInputRef.current?.showPicker?.();
+                        } catch {}
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#d4af37] hover:text-white transition-colors cursor-pointer"
+                      title="Mở lịch chọn ngày"
+                    >
+                      <FontAwesomeIcon icon={faCalendarDays} className="text-xs" />
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="block font-mono uppercase text-zinc-400 text-[11px] mb-1">
@@ -177,7 +204,7 @@ export default function VipBookingModal() {
                   <select
                     value={time}
                     onChange={(e) => setTime(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#0d1217] border border-[#d4af37]/25 text-white cursor-pointer focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#0d1217] border border-[#d4af37]/25 text-white cursor-pointer focus:outline-none focus:border-[#d4af37] font-mono"
                   >
                     <option value="10:00">10:00 Sáng - Buổi Sáng</option>
                     <option value="14:00">14:00 Chiều - Trà Chiều</option>

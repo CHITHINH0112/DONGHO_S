@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { watchAudio } from "@/utils/audio";
+import { useStoreSettings } from "@/context/StoreSettingsContext";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPhone,
@@ -15,6 +16,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 
 export default function Footer() {
+  const { settings } = useStoreSettings();
   const [email, setEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
 
@@ -37,11 +39,11 @@ export default function Footer() {
                 B
               </div>
               <span className="font-serif font-medium text-lg tracking-[0.15em] text-foreground dark:text-white">
-                BRU_WATCH
+                {settings.storeName}
               </span>
             </div>
             <p className="text-muted-foreground dark:text-white/55 leading-relaxed text-xs font-sans font-light">
-              Cửa hàng bán lẻ và dịch vụ đồng hồ cao cấp.
+              {settings.storeDescription}
             </p>
           </div>
 
@@ -53,7 +55,7 @@ export default function Footer() {
             <div className="space-y-2.5 text-muted-foreground dark:text-white/60">
               <div className="flex items-start gap-2">
                 <FontAwesomeIcon icon={faLocationDot} className="w-3 h-3 text-[#9a741e] dark:text-[#d4af37] shrink-0 mt-0.5" />
-                <span>119 Cao Xuân Dục, Phường 12, Quận 8, TP. Hồ Chí Minh</span>
+                <span>{settings.storeAddress}</span>
               </div>
             </div>
           </div>
@@ -79,7 +81,15 @@ export default function Footer() {
             <div className="space-y-2.5 text-muted-foreground dark:text-white/60">
               <div className="flex items-center gap-2">
                 <FontAwesomeIcon icon={faPhone} className="w-3 h-3 text-[#9a741e] dark:text-[#d4af37] shrink-0" />
-                <span className="font-bold text-foreground dark:text-white">1800 8899 (Hotline 24/7)</span>
+                <a href={`tel:${settings.storeHotline}`} className="font-bold text-foreground dark:text-white hover:text-[#d4af37] transition-colors">
+                  {settings.storeHotline} (Hotline 24/7)
+                </a>
+              </div>
+              <div className="flex items-center gap-2">
+                <FontAwesomeIcon icon={faEnvelope} className="w-3 h-3 text-[#9a741e] dark:text-[#d4af37] shrink-0" />
+                <a href={`mailto:${settings.storeEmail}`} className="text-muted-foreground dark:text-white/70 hover:text-[#d4af37] transition-colors text-[11px] truncate">
+                  {settings.storeEmail}
+                </a>
               </div>
               <p className="text-[11px] text-muted-foreground dark:text-white/50 font-sans font-light leading-relaxed">
                 Đường dây nóng hỗ trợ tư vấn khách hàng và tiếp nhận dịch vụ kỹ thuật đồng hồ.
@@ -91,7 +101,7 @@ export default function Footer() {
         {/* Bottom Legal */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-muted-foreground dark:text-white/40 text-[11px] font-mono">
           <div>
-            © 2026 BRU_WATCH Genève. Tất cả các quyền được bảo lưu.
+            © 2026 {settings.storeName}. Tất cả các quyền được bảo lưu.
           </div>
           <div className="flex items-center gap-6">
             <span className="hover:text-foreground dark:hover:text-white cursor-pointer transition-colors">Chính Sách Bảo Mật</span>

@@ -289,6 +289,7 @@ export const getSerialNumbers = async (query = {}) => {
     available: 0,
     defective: 0,
     missing: 0,
+    returned: 0,
     total: 0,
   };
   statusCounts.forEach((sc) => {
@@ -298,6 +299,7 @@ export const getSerialNumbers = async (query = {}) => {
     if (sc.status === 'available') stats.available += totalNum;
     if (sc.status === 'defective') stats.defective += totalNum;
     if (sc.status === 'missing_on_import') stats.missing += totalNum;
+    if (sc.status === 'returned_to_warehouse') stats.returned += totalNum;
   });
 
   return {
@@ -359,7 +361,7 @@ export const confirmWarehouseSerials = async (serialIds, warehouseStaffId) => {
     {
       where: {
         id: serialIds,
-        status: 'pending_warehouse_check',
+        status: { [Op.in]: ['pending_warehouse_check', 'returned_to_warehouse'] },
       },
     }
   );
@@ -416,6 +418,9 @@ export const requestPosHandover = async ({ serialId, cashierId, cashierName }) =
   }
 
   serial.status = 'reserved';
+  serial.location = 'warehouse'; // Đặt vị trí về warehouse để hiển thị trong hàng đợi xuất kho của Thủ kho
+  serial.warehouseConfirmedById = null; // Reset xác nhận kho cũ
+  serial.warehouseConfirmedAt = null; // Reset mốc thời gian kho cũ
   serial.note = `[YÊU CẦU QUẦY POS lúc ${new Date().toLocaleTimeString('vi-VN')}]: Thu ngân ${cashierName || '#' + cashierId} yêu cầu lấy ra quầy`;
   await serial.save();
   return serial;
@@ -447,6 +452,8 @@ export const saleConfirmPosSerial = async ({ serialId, cashierId, isMatched, rej
     // Thu ngân báo sai -> Trả đồng hồ về kho để kho kiểm tra lại
     serial.location = 'warehouse';
     serial.status = 'available';
+    serial.warehouseConfirmedById = null;
+    serial.warehouseConfirmedAt = null;
     serial.note = `[THU NGÂN BÁO SAI SERI lúc ${new Date().toLocaleTimeString('vi-VN')}]: Thu ngân ${cashierName || '#' + cashierId} báo sai mã máy. Lý do: "${rejectReason || 'Không đúng mã'}"`;
     await serial.save();
     return { serial, verified: false, message: 'Đã báo sai Seri và hoàn trạng thái máy về kho kiểm tra lại.' };

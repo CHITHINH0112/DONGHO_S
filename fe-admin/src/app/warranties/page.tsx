@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import AdminShell from '@/components/layout/AdminShell';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -26,91 +27,99 @@ import {
   faSliders,
   faMoneyBillWave,
   faCircleExclamation,
+  faBuildingColumns,
+  faCreditCard,
+  faTrash,
+  faReceipt,
+  faPrint,
+  faArrowsRotate,
+  faFilter,
+  faUserTie,
+  faCircleDot,
+  faBarcode,
+  faArrowRight,
+  faBolt,
+  faCashRegister,
+  faRotateLeft,
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { hasPermission } from '@/utils/permissions';
 
 // --- INTERFACES ---
-interface WarrantyClaim {
-  id: number;
-  serialNumberId: number;
-  serialNumber?: {
-    id: number;
-    serial_number?: string;
-    serialNumber?: string;
-  };
+interface ServiceTicketItemData {
+  id?: number;
+  ticketId?: number;
   serviceId?: number | null;
+  serviceName: string;
+  itemType: 'warranty' | 'paid_service';
+  price: number;
+  warrantyCoverage: number;
+  finalAmount: number;
+  technicianNote?: string | null;
   service?: {
     id: number;
     name: string;
     serviceType: string;
     basePrice: number | string;
-    isWarrantyEligible?: boolean;
   } | null;
-  customerId?: number | null;
-  customer?: {
-    id: number;
-    name: string;
-    phone?: string;
-  } | null;
-  staffId?: number | null;
-  staff?: {
-    id: number;
-    name: string;
-    staffCode: string;
-  } | null;
-  issueDescription: string;
-  status: 'received' | 'processing' | 'resolved' | 'returned' | 'cancelled' | string;
-  note?: string | null;
-  thoiDiemBaoHanh?: string;
-  ngayDuKienTraMay?: string | null;
-  returnedDate?: string | null;
-  createdAt?: string;
 }
 
-interface RepairTicket {
+interface ServiceTicketData {
   id: number;
-  serviceId: number;
-  service?: {
-    id: number;
-    name: string;
-    basePrice: number | string;
-    estimatedDays: number;
-    isWarrantyEligible?: boolean;
-  };
+  ticketCode: string;
+  customerId?: number | null;
+  customerName: string;
+  customerPhone: string;
   serialNumberId?: number | null;
+  warrantyId?: number | null;
+  isExternalWatch: boolean;
+  externalBrand?: string | null;
+  externalModel?: string | null;
+  externalSerial?: string | null;
+  visualConditionDescription?: string | null;
+  visualConditionImages?: string[] | null;
+  assignedTechnicianId?: number | null;
+  status: 'received' | 'repairing' | 'ready_for_pickup' | 'completed' | 'cancelled' | string;
+  totalCost: number;
+  warrantyCoverageAmount: number;
+  finalAmount: number;
+  paymentStatus: 'unpaid' | 'paid';
+  paymentMethod?: 'cash' | 'bank' | 'card' | null;
+  paidAt?: string | null;
+  cashierShiftId?: number | null;
+  cashierAdminId?: number | null;
+  receivedDate: string;
+  appointmentDate?: string | null;
+  deliveredDate?: string | null;
+  note?: string | null;
+  items?: ServiceTicketItemData[];
+  customer?: { id: number; name: string; phone?: string; email?: string } | null;
+  technician?: { id: number; name: string; staffCode: string } | null;
+  cashierAdmin?: { id: number; name: string; staffCode: string } | null;
   serialNumber?: {
     id: number;
-    serial_number?: string;
-    serialNumber?: string;
+    serialNumber: string;
+    variant?: {
+      product?: { name: string };
+    };
   } | null;
-  customerId?: number | null;
-  customer?: {
+  warranty?: {
     id: number;
-    name: string;
-    phone?: string;
+    cardCode: string;
+    ngayHetBaoHanh: string;
+    status: string;
   } | null;
-  staffId?: number | null;
-  staff?: {
+  shift?: {
     id: number;
-    name: string;
-    staffCode: string;
+    status: string;
   } | null;
-  issueDescription: string;
-  cost?: number | string | null;
-  paymentStatus?: 'unpaid' | 'paid' | string;
-  status: 'received' | 'inspecting' | 'in_progress' | 'completed' | 'delivered' | 'cancelled' | string;
-  receivedDate?: string;
-  appointmentDate?: string | null;
-  note?: string | null;
-  createdAt?: string;
 }
 
 interface WatchServiceItem {
   id: number;
   name: string;
-  serviceType: 'service' | 'polish' | 'waterproof' | 'repair' | 'battery' | 'strap' | 'resize' | string;
+  serviceType: string;
   basePrice: number | string;
   estimatedDays: number;
   isActive: boolean;
@@ -127,9 +136,9 @@ interface ServiceBookingItem {
   serialNumberId?: number | null;
   preferredDate: string;
   timeSlot?: string | null;
-  locationType: 'salon' | 'home' | string;
+  locationType: string;
   salonBranch?: string | null;
-  status: 'pending' | 'confirmed' | 'completed' | 'cancelled' | string;
+  status: string;
   note?: string | null;
   createdAt: string;
   service?: {
@@ -137,31 +146,53 @@ interface ServiceBookingItem {
     name: string;
     basePrice: number | string;
   };
-  user?: {
-    id: number;
-    name: string;
-    phone?: string;
-  };
-  serialNumber?: {
-    id: number;
-    serialNumber: string;
-  };
+}
+
+interface StaffMember {
+  id: number;
+  name: string;
+  staffCode: string;
+  position: string;
+  role: string;
 }
 
 export default function WarrantiesPage() {
   const { admin } = useAdminAuth();
   const canManage = hasPermission(admin, 'WARRANTIES_MANAGE');
+  // Phân quyền thu tiền: Chỉ Thu Ngân (sales, cashier) hoặc Quản lý/Admin (manager, admin). Kỹ thuật viên (technician) tuyệt đối KHÔNG có quyền.
+  const canCollectMoney =
+    admin?.role === 'admin' ||
+    admin?.position === 'manager' ||
+    admin?.position === 'sales' ||
+    admin?.position === 'cashier';
+  const isTechnician = admin?.position === 'technician';
 
-  const [activeTab, setActiveTab] = useState<'claims' | 'repairs' | 'bookings' | 'services'>('claims');
+  const [activeTab, setActiveTab] = useState<'tickets' | 'lookup' | 'bookings' | 'services'>('tickets');
   const [loading, setLoading] = useState<boolean>(true);
+
+  // Filters for Tickets
   const [search, setSearch] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [ticketTypeFilter, setTicketTypeFilter] = useState<string>('all');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState<string>('all');
 
-  // Dữ liệu từ API
-  const [claims, setClaims] = useState<WarrantyClaim[]>([]);
-  const [repairs, setRepairs] = useState<RepairTicket[]>([]);
+  // --- SERIAL WARRANTY QUICK LOOKUP TAB STATE ---
+  const [lookupInput, setLookupInput] = useState<string>('');
+  const [lookupLoading, setLookupLoading] = useState<boolean>(false);
+  const [lookupResults, setLookupResults] = useState<any[]>([]);
+  const [activatingId, setActivatingId] = useState<number | null>(null);
+  const [hasSearchedLookup, setHasSearchedLookup] = useState<boolean>(false);
+
+  // --- SERIAL VALIDATION INSIDE CREATE TICKET MODAL ---
+  const [modalSerialInput, setModalSerialInput] = useState<string>('');
+  const [modalSerialChecking, setModalSerialChecking] = useState<boolean>(false);
+  const [modalSerialInfo, setModalSerialInfo] = useState<any | null>(null);
+
+  // Data State
+  const [tickets, setTickets] = useState<ServiceTicketData[]>([]);
   const [services, setServices] = useState<WatchServiceItem[]>([]);
   const [bookings, setBookings] = useState<ServiceBookingItem[]>([]);
+  const [staffList, setStaffList] = useState<StaffMember[]>([]);
 
   // Toast
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -170,77 +201,81 @@ export default function WarrantiesPage() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  // --- MODALS STATE ---
-  // 1. Tạo Phiếu Tiếp Nhận Bảo Hành
-  const [showCreateClaimModal, setShowCreateClaimModal] = useState<boolean>(false);
-  const [submittingClaim, setSubmittingClaim] = useState<boolean>(false);
-  const [claimForm, setClaimForm] = useState({
-    serialNumberId: '',
-    serviceId: '',
+  // --- MODAL: CREATE TICKET ---
+  const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
+  const [submittingTicket, setSubmittingTicket] = useState<boolean>(false);
+  const [intakeBookingId, setIntakeBookingId] = useState<number | null>(null);
+  const [ticketForm, setTicketForm] = useState({
     customerName: '',
     customerPhone: '',
-    issueDescription: '',
-    note: '',
-  });
-
-  // 2. Cập nhật trạng thái phiếu bảo hành
-  const [updatingClaim, setUpdatingClaim] = useState<WarrantyClaim | null>(null);
-  const [claimStatusForm, setClaimStatusForm] = useState({
-    status: 'processing',
-    note: '',
-  });
-
-  // 3. Lập Phiếu Sửa Chữa Mới
-  const [showCreateRepairModal, setShowCreateRepairModal] = useState<boolean>(false);
-  const [submittingRepair, setSubmittingRepair] = useState<boolean>(false);
-  const [repairForm, setRepairForm] = useState({
-    serviceId: '',
+    isExternalWatch: false,
     serialNumberId: '',
-    customerName: '',
-    customerPhone: '',
-    issueDescription: '',
-    cost: '',
-    paymentStatus: 'unpaid',
+    externalBrand: '',
+    externalModel: '',
+    externalSerial: '',
+    visualConditionDescription: '',
+    assignedTechnicianId: admin ? String(admin.id) : '',
+    appointmentDate: '',
+    note: '',
+    items: [
+      {
+        serviceId: '',
+        serviceName: '',
+        itemType: 'paid_service' as 'warranty' | 'paid_service',
+        price: 0,
+        warrantyCoverage: 0,
+        finalAmount: 0,
+        technicianNote: '',
+      },
+    ],
   });
 
-  // 4. Cập nhật trạng thái phiếu sửa chữa
-  const [updatingRepair, setUpdatingRepair] = useState<RepairTicket | null>(null);
-  const [repairStatusForm, setRepairStatusForm] = useState({
-    status: 'in_progress',
-    cost: '',
-    paymentStatus: 'unpaid',
+  // --- MODAL: PAY TICKET ---
+  const [payingTicket, setPayingTicket] = useState<ServiceTicketData | null>(null);
+  const [payMethod, setPayMethod] = useState<'cash' | 'bank' | 'card'>('cash');
+  const [payNote, setPayNote] = useState<string>('');
+  const [payCompleteAndDeliver, setPayCompleteAndDeliver] = useState<boolean>(true);
+  const [submittingPay, setSubmittingPay] = useState<boolean>(false);
+
+
+  // --- MODAL: UPDATE STATUS ---
+  const [updatingTicket, setUpdatingTicket] = useState<ServiceTicketData | null>(null);
+  const [statusForm, setStatusForm] = useState({
+    status: 'repairing',
+    assignedTechnicianId: '',
+    appointmentDate: '',
     note: '',
   });
+  const [submittingStatus, setSubmittingStatus] = useState<boolean>(false);
 
-  // 5. Thêm / Sửa Gói Dịch Vụ Sửa Chữa (Watch Services)
-  const [showServiceModal, setShowServiceModal] = useState<boolean>(false);
+  // --- MODAL: TICKET DETAIL ---
+  const [detailTicket, setDetailTicket] = useState<ServiceTicketData | null>(null);
+
+  // --- MODAL: CREATE/EDIT SERVICE ITEM ---
   const [editingService, setEditingService] = useState<WatchServiceItem | null>(null);
-  const [submittingService, setSubmittingService] = useState<boolean>(false);
   const [serviceForm, setServiceForm] = useState({
     name: '',
     serviceType: 'service',
-    basePrice: '500000',
-    estimatedDays: 3,
+    basePrice: '',
+    estimatedDays: '1',
     isActive: true,
     isWarrantyEligible: false,
   });
+  const [savingService, setSavingService] = useState<boolean>(false);
 
-  // --- FETCH DỮ LIỆU ---
+  // Fetch Data
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [claimsRes, repairsRes, servicesRes, bookingsRes] = await Promise.allSettled([
-        apiClient.get('/warranties/claims'),
-        apiClient.get('/services/repairs/tickets'),
+      const [ticketsRes, servicesRes, bookingsRes, staffRes] = await Promise.allSettled([
+        apiClient.get('/service-tickets'),
         apiClient.get('/services?all=true'),
         apiClient.get('/services/bookings'),
+        apiClient.get('/staff').catch(() => apiClient.get('/admin/staff')),
       ]);
 
-      if (claimsRes.status === 'fulfilled' && claimsRes.value.data?.success) {
-        setClaims(claimsRes.value.data.data || []);
-      }
-      if (repairsRes.status === 'fulfilled' && repairsRes.value.data?.success) {
-        setRepairs(repairsRes.value.data.data || []);
+      if (ticketsRes.status === 'fulfilled' && ticketsRes.value.data?.success) {
+        setTickets(ticketsRes.value.data.data || []);
       }
       if (servicesRes.status === 'fulfilled' && servicesRes.value.data?.success) {
         setServices(servicesRes.value.data.data || []);
@@ -248,8 +283,11 @@ export default function WarrantiesPage() {
       if (bookingsRes.status === 'fulfilled' && bookingsRes.value.data?.success) {
         setBookings(bookingsRes.value.data.data || []);
       }
+      if (staffRes.status === 'fulfilled' && staffRes.value.data?.success) {
+        setStaffList(staffRes.value.data.data || []);
+      }
     } catch {
-      showToast('error', 'Chưa thể tải toàn bộ dữ liệu bảo hành & dịch vụ.');
+      showToast('error', 'Chưa thể tải dữ liệu dịch vụ & bảo hành.');
     } finally {
       setLoading(false);
     }
@@ -257,12 +295,32 @@ export default function WarrantiesPage() {
 
   useEffect(() => {
     fetchData();
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get('tab');
+      const paymentParam = params.get('paymentStatus');
+      if (tabParam === 'tickets' || tabParam === 'lookup' || tabParam === 'bookings' || tabParam === 'services') {
+        setActiveTab(tabParam as any);
+      }
+      if (paymentParam === 'unpaid' || paymentParam === 'paid') {
+        setPaymentStatusFilter(paymentParam);
+      }
+    }
   }, []);
 
-  // --- FORMATTERS ---
+  useEffect(() => {
+    if (admin?.id && !ticketForm.assignedTechnicianId) {
+      setTicketForm((prev) => ({
+        ...prev,
+        assignedTechnicianId: String(admin.id),
+      }));
+    }
+  }, [admin]);
+
+  // Formatters
   const formatVND = (amount: number | string | null | undefined) => {
     const num = Number(amount || 0);
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num);
+    return num.toLocaleString('vi-VN') + ' ₫';
   };
 
   const formatDate = (dateStr?: string | null) => {
@@ -278,1644 +336,2636 @@ export default function WarrantiesPage() {
     }
   };
 
-  // Trạng thái phiếu tiếp nhận bảo hành (chuẩn enum: received, processing, resolved, returned, cancelled)
-  const getClaimStatusBadge = (status: string) => {
+  const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'returned':
-        return { label: 'Đã Bàn Giao Khách', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
-      case 'resolved':
-        return { label: 'Đã Khắc Phục Xong', cls: 'bg-sky-500/15 text-sky-400 border-sky-500/30' };
-      case 'processing':
-        return { label: 'Đang Xử Lý & Đo Kiểm', cls: 'bg-amber-500/15 text-amber-400 border-amber-500/30' };
       case 'received':
-        return { label: 'Đã Tiếp Nhận Máy', cls: 'bg-purple-500/15 text-purple-400 border-purple-500/30' };
-      case 'cancelled':
-        return { label: 'Từ Chối / Đã Hủy', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30' };
-      default:
-        return { label: 'Đã Tiếp Nhận', cls: 'bg-stone-500/15 text-stone-400 border-stone-500/30' };
-    }
-  };
-
-  // Trạng thái phiếu sửa chữa (chuẩn enum: received, inspecting, in_progress, completed, delivered, cancelled)
-  const getRepairStatusBadge = (status: string) => {
-    switch (status) {
-      case 'delivered':
-        return { label: 'Đã Giao Trả Khách', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
-      case 'completed':
-        return { label: 'Đã Hoàn Thành Sửa', cls: 'bg-sky-500/15 text-sky-400 border-sky-500/30' };
+        return { label: '1. Mới Tiếp Nhận Máy', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/30' };
+      case 'repairing':
       case 'in_progress':
-        return { label: 'Đang Gia Công & Sửa', cls: 'bg-amber-500/15 text-amber-400 border-amber-500/30' };
       case 'inspecting':
-        return { label: 'Đang Đo Kiểm Định Máy', cls: 'bg-blue-500/15 text-blue-400 border-blue-500/30' };
-      case 'received':
-        return { label: 'Đã Tiếp Nhận Máy', cls: 'bg-purple-500/15 text-purple-400 border-purple-500/30' };
+        return { label: '2. Đang Sửa Chữa / Bảo Dưỡng', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+      case 'ready_for_pickup':
+        return { label: '3. Chờ Khách Lấy (Két Quầy Thu Ngân)', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
+      case 'completed':
+        return { label: '4. Đã Bàn Giao Khách', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
       case 'cancelled':
         return { label: 'Đã Hủy Phiếu', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30' };
       default:
-        return { label: 'Đã Tiếp Nhận', cls: 'bg-stone-500/15 text-stone-400 border-stone-500/30' };
+        return { label: status, cls: 'bg-stone-500/15 text-stone-400 border-stone-500/30' };
     }
   };
 
-  // --- HANDLERS: PHIẾU BẢO HÀNH ---
-  const handleCreateClaim = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!claimForm.serialNumberId || !claimForm.issueDescription) {
-      showToast('error', 'Vui lòng nhập ID Serial máy và mô tả lỗi đồng hồ.');
-      return;
-    }
-    try {
-      setSubmittingClaim(true);
-      const res = await apiClient.post('/warranties/claims', {
-        serialNumberId: Number(claimForm.serialNumberId),
-        serviceId: claimForm.serviceId ? Number(claimForm.serviceId) : null,
-        issueDescription: claimForm.issueDescription,
-        note: claimForm.note || null,
-      });
-      if (res.data?.success) {
-        showToast('success', 'Đã tiếp nhận yêu cầu bảo hành thành công.');
-        setShowCreateClaimModal(false);
-        setClaimForm({
-          serialNumberId: '',
-          serviceId: '',
-          customerName: '',
-          customerPhone: '',
-          issueDescription: '',
-          note: '',
-        });
-        fetchData();
+  // Filtered Tickets
+  const filteredTickets = useMemo(() => {
+    return tickets.filter((t) => {
+      // Search
+      if (search.trim()) {
+        const q = search.toLowerCase().trim();
+        const codeMatch = t.ticketCode.toLowerCase().includes(q);
+        const nameMatch = t.customerName.toLowerCase().includes(q);
+        const phoneMatch = t.customerPhone.toLowerCase().includes(q);
+        const brandMatch = t.externalBrand?.toLowerCase().includes(q);
+        const modelMatch = t.externalModel?.toLowerCase().includes(q);
+        const serialMatch = t.serialNumber?.serialNumber?.toLowerCase().includes(q) || t.externalSerial?.toLowerCase().includes(q);
+        if (!codeMatch && !nameMatch && !phoneMatch && !brandMatch && !modelMatch && !serialMatch) {
+          return false;
+        }
       }
-    } catch (err: any) {
-      showToast('error', err.response?.data?.message || 'Không thể tạo phiếu tiếp nhận bảo hành.');
-    } finally {
-      setSubmittingClaim(false);
-    }
-  };
 
-  const handleUpdateClaimStatus = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!updatingClaim) return;
-    try {
-      const res = await apiClient.put(`/warranties/claims/${updatingClaim.id}/status`, {
-        status: claimStatusForm.status,
-        note: claimStatusForm.note,
-        returnedDate: claimStatusForm.status === 'returned' ? new Date().toISOString() : null,
-      });
-      if (res.data?.success) {
-        showToast('success', 'Đã cập nhật tiến độ bảo hành thành công.');
-        setUpdatingClaim(null);
-        fetchData();
+      // Status
+      if (statusFilter !== 'all' && t.status !== statusFilter) {
+        return false;
       }
-    } catch (err: any) {
-      showToast('error', err.response?.data?.message || 'Không thể cập nhật phiếu bảo hành.');
-    }
-  };
 
-  // --- HANDLERS: PHIẾU SỬA CHỮA ---
-  const handleCreateRepair = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!repairForm.serviceId || !repairForm.serialNumberId || !repairForm.issueDescription) {
-      showToast('error', 'Vui lòng chọn gói dịch vụ, ID Serial đồng hồ và mô tả lỗi.');
-      return;
-    }
-    try {
-      setSubmittingRepair(true);
-      const res = await apiClient.post('/services/repairs/tickets', {
-        serviceId: Number(repairForm.serviceId),
-        serialNumberId: Number(repairForm.serialNumberId),
-        issueDescription: repairForm.issueDescription,
-        cost: repairForm.cost ? Number(repairForm.cost) : 0,
-        paymentStatus: repairForm.paymentStatus,
-      });
-      if (res.data?.success) {
-        showToast('success', 'Đã lập phiếu sửa chữa thành công.');
-        setShowCreateRepairModal(false);
-        setRepairForm({
-          serviceId: '',
-          serialNumberId: '',
-          customerName: '',
-          customerPhone: '',
-          issueDescription: '',
-          cost: '',
-          paymentStatus: 'unpaid',
-        });
-        fetchData();
+      // Payment Status
+      if (paymentStatusFilter !== 'all' && t.paymentStatus !== paymentStatusFilter) {
+        return false;
       }
-    } catch (err: any) {
-      showToast('error', err.response?.data?.message || 'Không thể lập phiếu sửa chữa.');
-    } finally {
-      setSubmittingRepair(false);
-    }
-  };
 
-  const handleUpdateRepairStatus = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!updatingRepair) return;
-    try {
-      const res = await apiClient.put(`/services/repairs/tickets/${updatingRepair.id}/status`, {
-        status: repairStatusForm.status,
-        note: repairStatusForm.note,
-        cost: repairStatusForm.cost ? Number(repairStatusForm.cost) : undefined,
-        paymentStatus: repairStatusForm.paymentStatus,
-      });
-      if (res.data?.success) {
-        showToast('success', 'Đã cập nhật trạng thái phiếu sửa chữa.');
-        setUpdatingRepair(null);
-        fetchData();
+      // Ticket Type
+      if (ticketTypeFilter !== 'all') {
+        const hasWarranty = Number(t.warrantyCoverageAmount) > 0;
+        const hasPaid = Number(t.finalAmount) > 0;
+        if (ticketTypeFilter === 'warranty_only' && (hasPaid || !hasWarranty)) return false;
+        if (ticketTypeFilter === 'paid_only' && (hasWarranty || !hasPaid)) return false;
+        if (ticketTypeFilter === 'mixed' && (!hasWarranty || !hasPaid)) return false;
       }
-    } catch (err: any) {
-      showToast('error', err.response?.data?.message || 'Không thể cập nhật phiếu.');
-    }
-  };
 
-  // --- HANDLERS: GÓI DỊCH VỤ SỬA CHỮA ---
-  const handleOpenCreateService = () => {
-    setEditingService(null);
-    setServiceForm({
-      name: '',
-      serviceType: 'service',
-      basePrice: '500000',
-      estimatedDays: 3,
-      isActive: true,
-      isWarrantyEligible: false,
+      return true;
     });
-    setShowServiceModal(true);
+  }, [tickets, search, statusFilter, paymentStatusFilter, ticketTypeFilter]);
+
+  // Statistics KPIs
+  const stats = useMemo(() => {
+    const totalProcessing = tickets.filter((t) => t.status !== 'completed' && t.status !== 'cancelled').length;
+    const readyPickup = tickets.filter((t) => t.status === 'ready_for_pickup').length;
+    const unpaidCount = tickets.filter((t) => t.paymentStatus === 'unpaid' && t.status !== 'cancelled').length;
+    const totalRevenue = tickets
+      .filter((t) => t.paymentStatus === 'paid')
+      .reduce((sum, t) => sum + Number(t.finalAmount || 0), 0);
+
+    const unpaidTicketsCount = tickets.filter(
+      (t) => t.paymentStatus === 'unpaid' && Number(t.finalAmount) > 0 && t.status !== 'cancelled'
+    ).length;
+    const receivedTicketsCount = tickets.filter((t) => t.status === 'received').length;
+    const repairingTicketsCount = tickets.filter(
+      (t) => t.status === 'repairing' || t.status === 'in_progress' || t.status === 'inspecting'
+    ).length;
+    const completedTicketsCount = tickets.filter((t) => t.status === 'completed').length;
+
+    return {
+      totalProcessing,
+      readyPickup,
+      unpaidCount,
+      totalRevenue,
+      unpaidTicketsCount,
+      receivedTicketsCount,
+      repairingTicketsCount,
+      completedTicketsCount,
+    };
+  }, [tickets]);
+
+  // --- ITEM BUILDER HANDLERS ---
+  const handleAddItem = () => {
+    const isW = isModalWatchUnderWarranty;
+    setTicketForm((prev) => ({
+      ...prev,
+      items: [
+        ...prev.items,
+        {
+          serviceId: '',
+          serviceName: '',
+          itemType: isW ? 'warranty' : 'paid_service',
+          price: 0,
+          warrantyCoverage: 0,
+          finalAmount: 0,
+          technicianNote: isW ? 'Ưu tiên bảo hành chính hãng miễn phí' : '',
+        },
+      ],
+    }));
   };
 
-  const handleOpenEditService = (item: WatchServiceItem) => {
-    setEditingService(item);
-    setServiceForm({
-      name: item.name,
-      serviceType: item.serviceType,
-      basePrice: String(item.basePrice),
-      estimatedDays: item.estimatedDays,
-      isActive: item.isActive,
-      isWarrantyEligible: Boolean(item.isWarrantyEligible),
-    });
-    setShowServiceModal(true);
+  const handleRemoveItem = (index: number) => {
+    if (ticketForm.items.length <= 1) return;
+    setTicketForm((prev) => ({
+      ...prev,
+      items: prev.items.filter((_, idx) => idx !== index),
+    }));
   };
 
-  const handleSaveService = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!serviceForm.name) {
-      showToast('error', 'Tên dịch vụ không được để trống.');
-      return;
-    }
-    try {
-      setSubmittingService(true);
-      const payload = {
-        name: serviceForm.name,
-        serviceType: serviceForm.serviceType,
-        basePrice: Number(serviceForm.basePrice),
-        estimatedDays: Number(serviceForm.estimatedDays),
-        isActive: serviceForm.isActive,
-        isWarrantyEligible: serviceForm.isWarrantyEligible,
+  // Xác định cỗ máy trong modal có còn bảo hành chính hãng hợp lệ không
+  const isModalWatchUnderWarranty = useMemo(() => {
+    if (ticketForm.isExternalWatch) return false;
+    if (!modalSerialInfo) return false;
+    const expiry = new Date(modalSerialInfo.ngayHetBaoHanh);
+    const isNotExpired = expiry >= new Date();
+    const isActive = modalSerialInfo.status === 'active' || modalSerialInfo.status === 'pending_activation';
+    return isNotExpired && isActive;
+  }, [ticketForm.isExternalWatch, modalSerialInfo]);
+
+  const handleToggleExternalWatch = (isExternal: boolean) => {
+    setTicketForm((prev) => {
+      const nextItems = prev.items.map((it) => {
+        if (isExternal && it.itemType === 'warranty') {
+          return {
+            ...it,
+            itemType: 'paid_service' as const,
+            warrantyCoverage: 0,
+            finalAmount: it.price,
+          };
+        }
+        return it;
+      });
+      return {
+        ...prev,
+        isExternalWatch: isExternal,
+        items: nextItems,
       };
-
-      if (editingService) {
-        const res = await apiClient.put(`/services/${editingService.id}`, payload);
-        if (res.data?.success) {
-          showToast('success', `Đã cập nhật gói dịch vụ: ${serviceForm.name}`);
-        }
-      } else {
-        const res = await apiClient.post('/services', payload);
-        if (res.data?.success) {
-          showToast('success', `Đã thêm dịch vụ sửa chữa: ${serviceForm.name}`);
-        }
-      }
-      setShowServiceModal(false);
-      fetchData();
-    } catch (err: any) {
-      showToast('error', err.response?.data?.message || 'Không thể lưu dịch vụ.');
-    } finally {
-      setSubmittingService(false);
-    }
-  };
-
-  // --- HANDLER: LỊCH HẸN BẢO DƯỠNG ---
-  const handleUpdateBookingStatus = async (bookingId: number, newStatus: string) => {
-    try {
-      const res = await apiClient.put(`/services/bookings/${bookingId}/status`, {
-        status: newStatus,
-      });
-      if (res.data?.success) {
-        showToast('success', `Đã cập nhật trạng thái lịch hẹn #${bookingId} thành công.`);
-        fetchData();
-      }
-    } catch (err: any) {
-      showToast('error', err.response?.data?.message || 'Lỗi khi cập nhật trạng thái lịch hẹn.');
-    }
-  };
-
-  // Chuyển nhanh thông tin lịch hẹn sang mở modal lập phiếu sửa chữa
-  const handleConvertBookingToRepair = (booking: ServiceBookingItem) => {
-    setRepairForm({
-      serialNumberId: booking.serialNumberId ? String(booking.serialNumberId) : '',
-      serviceId: booking.serviceId ? String(booking.serviceId) : '',
-      customerName: booking.customerName || '',
-      customerPhone: booking.customerPhone || '',
-      issueDescription: booking.watchInfo
-        ? `[Từ lịch hẹn #${booking.id}] ${booking.watchInfo}`
-        : `[Từ lịch hẹn #${booking.id}] Khách mang máy tới theo lịch hẹn`,
-      cost: booking.service?.basePrice ? String(booking.service.basePrice) : '0',
-      paymentStatus: 'unpaid',
     });
-    setShowCreateRepairModal(true);
   };
 
-  // --- FILTERED DATA ---
-  const filteredClaims = claims.filter((claim) => {
-    const serialStr = claim.serialNumber?.serial_number || claim.serialNumber?.serialNumber || '';
-    const matchSearch =
-      !search ||
-      serialStr.toLowerCase().includes(search.toLowerCase()) ||
-      claim.issueDescription.toLowerCase().includes(search.toLowerCase()) ||
-      (claim.customer?.name || '').toLowerCase().includes(search.toLowerCase()) ||
-      (claim.service?.name || '').toLowerCase().includes(search.toLowerCase());
-    const matchStatus = statusFilter === 'all' || claim.status === statusFilter;
-    return matchSearch && matchStatus;
-  });
+  const handleItemChange = (index: number, field: string, value: any) => {
+    setTicketForm((prev) => {
+      const nextItems = [...prev.items];
+      const item = { ...nextItems[index], [field]: value };
 
-  const filteredRepairs = repairs.filter((repair) => {
-    const serialStr = repair.serialNumber?.serial_number || repair.serialNumber?.serialNumber || '';
-    const matchSearch =
-      !search ||
-      serialStr.toLowerCase().includes(search.toLowerCase()) ||
-      (repair.service?.name || '').toLowerCase().includes(search.toLowerCase()) ||
-      repair.issueDescription.toLowerCase().includes(search.toLowerCase()) ||
-      (repair.customer?.name || '').toLowerCase().includes(search.toLowerCase());
-    const matchStatus = statusFilter === 'all' || repair.status === statusFilter;
-    return matchSearch && matchStatus;
-  });
+      if (field === 'serviceId') {
+        const selectedSvc = services.find((s) => String(s.id) === String(value));
+        if (selectedSvc) {
+          item.serviceName = selectedSvc.name;
+          item.price = Number(selectedSvc.basePrice) || 0;
 
-  const filteredServices = services.filter((srv) => {
-    const matchSearch =
-      !search ||
-      srv.name.toLowerCase().includes(search.toLowerCase()) ||
-      srv.serviceType.toLowerCase().includes(search.toLowerCase());
-    const matchStatus =
-      statusFilter === 'all' ||
-      (statusFilter === 'eligible' && srv.isWarrantyEligible) ||
-      (statusFilter === 'chargeable' && !srv.isWarrantyEligible);
-    return matchSearch && matchStatus;
-  });
+          // RÀNG BUỘC KỸ THUẬT: Chỉ áp dụng Bảo hành miễn phí khi: Cỗ máy còn hạn BH VÀ Dịch vụ cho phép bảo hành (isWarrantyEligible = true)
+          const isEligible = Boolean(selectedSvc.isWarrantyEligible);
+          if (isModalWatchUnderWarranty && isEligible) {
+            item.itemType = 'warranty';
+            item.warrantyCoverage = item.price;
+            item.finalAmount = 0;
+            item.technicianNote = 'Bảo hành chính hãng miễn phí (0₫)';
+          } else {
+            // Máy ngoài, hết hạn bảo hành, HOẶC Dịch vụ bắt buộc có phí (không được bảo hành miễn phí)
+            item.itemType = 'paid_service';
+            item.warrantyCoverage = 0;
+            item.finalAmount = item.price;
+            item.technicianNote = isModalWatchUnderWarranty && !isEligible
+              ? 'Dịch vụ bắt buộc có phí theo quy định hãng (Không áp dụng bảo hành miễn phí)'
+              : 'Tính phí dịch vụ theo bảng giá niêm yết';
+          }
+        }
+      }
 
-  const filteredBookings = bookings.filter((b) => {
-    const matchStatus = statusFilter === 'all' || b.status === statusFilter;
-    if (!matchStatus) return false;
-    if (!search.trim()) return true;
-    const q = search.toLowerCase().trim();
-    return (
-      (b.customerName || '').toLowerCase().includes(q) ||
-      (b.customerPhone || '').toLowerCase().includes(q) ||
-      (b.watchInfo || '').toLowerCase().includes(q) ||
-      (b.salonBranch || '').toLowerCase().includes(q) ||
-      (b.service?.name || '').toLowerCase().includes(q) ||
-      String(b.id).includes(q)
-    );
-  });
+      if (field === 'itemType') {
+        const selectedSvc = services.find((s) => String(s.id) === String(item.serviceId));
+        const isEligible = selectedSvc ? Boolean(selectedSvc.isWarrantyEligible) : true;
+
+        if (value === 'warranty') {
+          if (!isModalWatchUnderWarranty || !isEligible) {
+            showToast(
+              'error',
+              !isModalWatchUnderWarranty
+                ? 'Cỗ máy chưa xác thực hoặc không còn hạn bảo hành, không thể chọn bảo hành miễn phí.'
+                : 'Dịch vụ này bắt buộc có phí theo quy định hãng, không thuộc danh mục bảo hành miễn phí.'
+            );
+            item.itemType = 'paid_service';
+            item.warrantyCoverage = 0;
+            item.finalAmount = item.price;
+          } else {
+            item.itemType = 'warranty';
+            item.warrantyCoverage = item.price;
+            item.finalAmount = 0;
+            item.technicianNote = 'Bảo hành chính hãng miễn phí (0₫)';
+          }
+        } else {
+          item.itemType = 'paid_service';
+          item.warrantyCoverage = 0;
+          item.finalAmount = item.price;
+        }
+      }
+
+      if (field === 'price') {
+        const p = Number(value) || 0;
+        item.price = p;
+        if (item.itemType === 'warranty') {
+          item.warrantyCoverage = p;
+          item.finalAmount = 0;
+        } else {
+          item.warrantyCoverage = 0;
+          item.finalAmount = p;
+        }
+      }
+
+      nextItems[index] = item;
+      return { ...prev, items: nextItems };
+    });
+  };
+
+  // Calculation for ticket form summary
+  const formCalculations = useMemo(() => {
+    let totalCost = 0;
+    let warrantyCoverage = 0;
+    let finalAmount = 0;
+    for (const it of ticketForm.items) {
+      totalCost += Number(it.price) || 0;
+      warrantyCoverage += Number(it.warrantyCoverage) || 0;
+      finalAmount += Number(it.finalAmount) || 0;
+    }
+    return { totalCost, warrantyCoverage, finalAmount };
+  }, [ticketForm.items]);
+
+  // --- HANDLER TRA CỨU BẢO HÀNH THEO SERIAL CHO NHÂN VIÊN ---
+  const handleLookupWarranty = async (queryToSearch?: string) => {
+    const q = (queryToSearch || lookupInput).trim();
+    if (!q) {
+      showToast('error', 'Vui lòng nhập số Serial cỗ máy, Mã thẻ bảo hành hoặc Số điện thoại.');
+      return;
+    }
+    try {
+      setLookupLoading(true);
+      setHasSearchedLookup(true);
+      const res = await apiClient.get(`/warranties/check/${encodeURIComponent(q)}`);
+      if (res.data?.success) {
+        const raw = res.data.data;
+        const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+        setLookupResults(list);
+        if (list.length === 0) {
+          showToast('error', `Không tìm thấy thông tin bảo hành cho mã/serial '${q}'.`);
+        }
+      }
+    } catch (err: any) {
+      setLookupResults([]);
+      showToast('error', err.response?.data?.message || 'Không tìm thấy thông tin bảo hành.');
+    } finally {
+      setLookupLoading(false);
+    }
+  };
+
+  const handleActivateWarranty = async (warrantyId: number) => {
+    try {
+      setActivatingId(warrantyId);
+      const res = await apiClient.put(`/warranties/${warrantyId}/activate`);
+      if (res.data?.success) {
+        showToast('success', res.data.message || 'Kích hoạt thẻ bảo hành chính hãng thành công!');
+        setLookupResults((prev: any[]) =>
+          prev.map((item) =>
+            item.id === warrantyId
+              ? {
+                ...item,
+                status: 'active',
+                activatedAt: new Date().toISOString(),
+              }
+              : item
+          )
+        );
+      }
+    } catch (err: any) {
+      showToast('error', err.response?.data?.message || 'Không thể kích hoạt thẻ bảo hành.');
+    } finally {
+      setActivatingId(null);
+    }
+  };
+
+  const handleStartIntakeFromLookup = (w: any) => {
+    const now = new Date();
+    const expiryDate = new Date(w.ngayHetBaoHanh);
+    const isValid = w.status === 'active' && expiryDate >= now;
+
+    setTicketForm({
+      customerName: w.user?.name || '',
+      customerPhone: w.user?.phone || '',
+      isExternalWatch: false,
+      serialNumberId: String(w.serialNumberId || w.serialNumber?.id || ''),
+      externalBrand: '',
+      externalModel: '',
+      externalSerial: '',
+      visualConditionDescription: '',
+      assignedTechnicianId: admin ? String(admin.id) : '',
+      appointmentDate: '',
+      note: `Tiếp nhận từ kết quả tra cứu Thẻ #${w.cardCode} (Seri: ${w.serialNumber?.serialNumber || ''})`,
+      items: [
+        {
+          serviceId: '',
+          serviceName: isValid ? 'Bảo dưỡng định kỳ / Xử lý sự cố máy' : 'Gói kỹ thuật tổng quát',
+          itemType: isValid ? 'warranty' : 'paid_service',
+          price: 0,
+          warrantyCoverage: 0,
+          finalAmount: 0,
+          technicianNote: isValid ? 'Áp dụng bảo hành chính hãng miễn phí' : 'Hết hạn bảo hành, tính phí dịch vụ',
+        },
+      ],
+    });
+
+    setModalSerialInput(w.serialNumber?.serialNumber || '');
+    setModalSerialInfo(w);
+    setIntakeBookingId(null);
+    setShowCreateModal(true);
+  };
+
+  // --- HANDLER LẤY NHANH THÔNG TIN LỊCH HẸN SALON ĐỂ TẠO PHIẾU TIẾP NHẬN ---
+  const handleStartIntakeFromBooking = async (b: ServiceBookingItem) => {
+    setIntakeBookingId(b.id);
+
+    // 1. Phân tích chuỗi watchInfo để bóc tách số Serial nếu có (VD: "OMEGA SPEEDMASTER - SN: SN-OMG-MOON-102")
+    let extractedSerial = '';
+    if (b.watchInfo) {
+      const match = b.watchInfo.match(/SN:\s*([A-Za-z0-9\-_]+)/i);
+      if (match) {
+        extractedSerial = match[1].trim();
+      }
+    }
+
+    // 2. Tra cứu thẻ bảo hành cỗ máy tự động nếu có số Serial
+    let foundWarranty: any = null;
+    const serialToQuery = extractedSerial || (b.serialNumberId ? String(b.serialNumberId) : '');
+    if (serialToQuery) {
+      try {
+        const res = await apiClient.get(`/warranties/check/${encodeURIComponent(serialToQuery)}`);
+        if (res.data?.success) {
+          const list = Array.isArray(res.data.data) ? res.data.data : [res.data.data];
+          if (list.length > 0) {
+            foundWarranty = list[0];
+          }
+        }
+      } catch {
+        // bỏ qua nếu cỗ máy mua ngoài không có trong hệ thống bảo hành
+      }
+    }
+
+    const now = new Date();
+    const isWarrantyValid = foundWarranty
+      ? new Date(foundWarranty.ngayHetBaoHanh) >= now && (foundWarranty.status === 'active' || foundWarranty.status === 'pending_activation')
+      : false;
+
+    // Tìm gói dịch vụ mà khách đã đặt trước
+    const matchedService = services.find((s) => Number(s.id) === Number(b.serviceId));
+    const servicePrice = matchedService ? Number(matchedService.basePrice) || 0 : 0;
+    const canBeWarranty = isWarrantyValid; // Ưu tiên hàng đầu cho khách có bảo hành hợp lệ tại salon
+
+    // Bóc tách tên hiệu đồng hồ nếu là máy ngoài
+    let externalBrand = '';
+    let externalModel = '';
+    if (!foundWarranty && b.watchInfo) {
+      const parts = b.watchInfo.split('- SN:');
+      const modelPart = parts[0].trim();
+      const firstWord = modelPart.split(' ')[0] || '';
+      externalBrand = firstWord;
+      externalModel = modelPart;
+    }
+
+    // Định dạng ngày hẹn trả máy dự kiến
+    let apptDateStr = '';
+    if (b.preferredDate) {
+      try {
+        apptDateStr = new Date(b.preferredDate).toISOString().split('T')[0];
+      } catch {
+        apptDateStr = '';
+      }
+    }
+
+    setTicketForm({
+      customerName: b.customerName || '',
+      customerPhone: b.customerPhone || '',
+      isExternalWatch: !foundWarranty,
+      serialNumberId: foundWarranty ? String(foundWarranty.serialNumberId || foundWarranty.serialNumber?.id || '') : '',
+      externalBrand,
+      externalModel,
+      externalSerial: extractedSerial || '',
+      visualConditionDescription: '',
+      assignedTechnicianId: admin ? String(admin.id) : '',
+      appointmentDate: apptDateStr,
+      note: `Tiếp nhận từ Lịch Hẹn VIP Salon #${b.id} (${formatDate(b.preferredDate)} lúc ${b.timeSlot || 'Chưa định giờ'}) - ${b.note || ''}`.trim(),
+      items: [
+        {
+          serviceId: matchedService ? String(matchedService.id) : '',
+          serviceName: matchedService ? matchedService.name : (b.service?.name || 'Bảo dưỡng định kỳ salon'),
+          itemType: canBeWarranty ? 'warranty' : 'paid_service',
+          price: servicePrice,
+          warrantyCoverage: canBeWarranty ? servicePrice : 0,
+          finalAmount: canBeWarranty ? 0 : servicePrice,
+          technicianNote: canBeWarranty
+            ? 'Đủ điều kiện bảo hành miễn phí theo gói VIP Salon'
+            : matchedService && !matchedService.isWarrantyEligible
+              ? 'Phụ kiện/Dịch vụ bắt buộc thu phí theo chính sách hãng'
+              : 'Hạng mục dịch vụ tính phí',
+        },
+      ],
+    });
+
+    const serialToDisplay = extractedSerial || (foundWarranty?.serialNumber?.serialNumber || '');
+    setModalSerialInput(serialToDisplay);
+    setModalSerialInfo(foundWarranty);
+    setShowCreateModal(true);
+
+    showToast('success', `Đã lấy nhanh thông tin khách hàng ${b.customerName}! Vui lòng kiểm tra và hoàn tất phiếu.`);
+  };
+
+  const handleCheckSerialInModal = async () => {
+    if (!modalSerialInput.trim()) {
+      showToast('error', 'Vui lòng nhập số Serial cần kiểm tra.');
+      return;
+    }
+    try {
+      setModalSerialChecking(true);
+      const res = await apiClient.get(`/warranties/check/${encodeURIComponent(modalSerialInput.trim())}`);
+      if (res.data?.success) {
+        const raw = res.data.data;
+        const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+        if (list.length > 0) {
+          const w = list[0];
+          setModalSerialInfo(w);
+          const expiry = new Date(w.ngayHetBaoHanh);
+          const isUnderWarranty = expiry >= new Date() && (w.status === 'active' || w.status === 'pending_activation');
+          setTicketForm((prev) => {
+            const adjustedItems = prev.items.map((it) => {
+              const svc = services.find((s) => String(s.id) === String(it.serviceId));
+              const canBeWarranty = isUnderWarranty && (!svc || svc.isWarrantyEligible);
+              if (!canBeWarranty && it.itemType === 'warranty') {
+                return {
+                  ...it,
+                  itemType: 'paid_service' as const,
+                  warrantyCoverage: 0,
+                  finalAmount: it.price,
+                };
+              }
+              return it;
+            });
+            return {
+              ...prev,
+              serialNumberId: String(w.serialNumberId || w.serialNumber?.id || ''),
+              customerName: prev.customerName || w.user?.name || '',
+              customerPhone: prev.customerPhone || w.user?.phone || '',
+              items: adjustedItems,
+            };
+          });
+          showToast('success', `Đã xác thực cỗ máy: ${w.serialNumber?.variant?.product?.name || 'Đồng hồ'}`);
+        } else {
+          setModalSerialInfo(null);
+          setTicketForm((prev) => ({
+            ...prev,
+            items: prev.items.map((it) =>
+              it.itemType === 'warranty'
+                ? { ...it, itemType: 'paid_service' as const, warrantyCoverage: 0, finalAmount: it.price }
+                : it
+            ),
+          }));
+          showToast('error', `Không tìm thấy Serial '${modalSerialInput.trim()}' trong kho bảo hành.`);
+        }
+      }
+    } catch {
+      setModalSerialInfo(null);
+      showToast('error', 'Lỗi khi kiểm tra số Serial.');
+    } finally {
+      setModalSerialChecking(false);
+    }
+  };
+
+  // Submit Create Ticket
+  const handleCreateTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ticketForm.customerName.trim() || !ticketForm.customerPhone.trim()) {
+      showToast('error', 'Vui lòng nhập đầy đủ tên và số điện thoại khách hàng.');
+      return;
+    }
+
+    try {
+      setSubmittingTicket(true);
+      const res = await apiClient.post('/service-tickets', {
+        customerName: ticketForm.customerName,
+        customerPhone: ticketForm.customerPhone,
+        isExternalWatch: ticketForm.isExternalWatch,
+        serialNumberId: ticketForm.serialNumberId ? Number(ticketForm.serialNumberId) : null,
+        externalBrand: ticketForm.externalBrand,
+        externalModel: ticketForm.externalModel,
+        externalSerial: ticketForm.externalSerial,
+        visualConditionDescription: ticketForm.visualConditionDescription,
+        assignedTechnicianId: isTechnician
+          ? Number(admin?.id)
+          : ticketForm.assignedTechnicianId
+            ? Number(ticketForm.assignedTechnicianId)
+            : admin?.id
+              ? Number(admin.id)
+              : null,
+        appointmentDate: ticketForm.appointmentDate || null,
+        note: ticketForm.note,
+        items: ticketForm.items.map((it) => ({
+          serviceId: it.serviceId ? Number(it.serviceId) : null,
+          serviceName: it.serviceName || 'Hạng mục kỹ thuật',
+          itemType: it.itemType,
+          price: it.price,
+          warrantyCoverage: it.warrantyCoverage,
+          finalAmount: it.finalAmount,
+          technicianNote: it.technicianNote,
+        })),
+      });
+
+      if (res.data?.success) {
+        const createdTicket = res.data.data;
+        setShowCreateModal(false);
+
+        // Nếu tạo từ lịch hẹn Salon, tự động cập nhật trạng thái lịch hẹn sang đã tiếp đón
+        if (intakeBookingId) {
+          try {
+            await apiClient.put(`/services/bookings/${intakeBookingId}/status`, { status: 'completed' });
+          } catch {
+            // không làm gián đoạn luồng hoàn tất phiếu
+          }
+          setIntakeBookingId(null);
+        }
+
+        // Reset form
+        setTicketForm({
+          customerName: '',
+          customerPhone: '',
+          isExternalWatch: false,
+          serialNumberId: '',
+          externalBrand: '',
+          externalModel: '',
+          externalSerial: '',
+          visualConditionDescription: '',
+          assignedTechnicianId: admin ? String(admin.id) : '',
+          appointmentDate: '',
+          note: '',
+          items: [
+            {
+              serviceId: '',
+              serviceName: '',
+              itemType: 'paid_service',
+              price: 0,
+              warrantyCoverage: 0,
+              finalAmount: 0,
+              technicianNote: '',
+            },
+          ],
+        });
+        await fetchData();
+
+        showToast(
+          'success',
+          `Đã lập phiếu tiếp nhận #${createdTicket?.ticketCode || ''} thành công! Cỗ máy tự động chuyển sang trạng thái [Đang sửa chữa] trong phòng lab.`
+        );
+      }
+    } catch (err: any) {
+      showToast('error', err.response?.data?.message || 'Lỗi khi lập phiếu tiếp nhận.');
+    } finally {
+      setSubmittingTicket(false);
+    }
+  };
+
+  // Submit Pay Ticket
+  const handlePayTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payingTicket) return;
+
+    // Ràng buộc nghiêm ngặt: Kỹ thuật viên không có quyền thu tiền
+    if (!canCollectMoney) {
+      showToast(
+        'error',
+        'Kỹ thuật viên không có quyền thu tiền. Thao tác này bắt buộc do Thu Ngân hoặc Quản Lý/Admin thực hiện.'
+      );
+      setPayingTicket(null);
+      return;
+    }
+
+    try {
+      setSubmittingPay(true);
+      const res = await apiClient.post(`/service-tickets/${payingTicket.id}/pay`, {
+        paymentMethod: payMethod,
+        note: payNote,
+        completeAndDeliver: payCompleteAndDeliver,
+      });
+
+      if (res.data?.success) {
+        showToast(
+          'success',
+          payCompleteAndDeliver
+            ? 'Quyết toán & bàn giao máy thành công! Dòng tiền đã được ghi nhận vào ca trực thu ngân.'
+            : 'Đã thu tiền thành công! Dòng tiền đã ghi nhận vào ca trực thu ngân (tiến trình kỹ thuật được giữ nguyên để thợ tiếp tục xử lý).'
+        );
+        setPayingTicket(null);
+        setPayNote('');
+        await fetchData();
+      }
+    } catch (err: any) {
+      showToast('error', err.response?.data?.message || 'Không thể thanh toán phiếu dịch vụ.');
+    } finally {
+      setSubmittingPay(false);
+    }
+  };
+
+  // Submit Status Update
+  const handleUpdateStatus = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!updatingTicket) return;
+
+    try {
+      setSubmittingStatus(true);
+      const res = await apiClient.put(`/service-tickets/${updatingTicket.id}/status`, {
+        status: statusForm.status,
+        assignedTechnicianId: statusForm.assignedTechnicianId ? Number(statusForm.assignedTechnicianId) : undefined,
+        appointmentDate: statusForm.appointmentDate || undefined,
+        note: statusForm.note || undefined,
+      });
+
+      if (res.data?.success) {
+        showToast('success', 'Cập nhật tiến trình kỹ thuật thành công!');
+        setUpdatingTicket(null);
+        await fetchData();
+      }
+    } catch (err: any) {
+      showToast('error', err.response?.data?.message || 'Lỗi khi cập nhật tiến trình.');
+    } finally {
+      setSubmittingStatus(false);
+    }
+  };
 
   return (
-    <AdminShell
-      title="Bảo Hành & Phòng Kỹ Thuật Đồng Hồ"
-      subtitle="Quản lý phiếu tiếp nhận bảo hành, phiếu dịch vụ sửa chữa & phân định bảo hành chính hãng"
-    >
-      <div className="space-y-6">
-        {/* Toast */}
-        {toast && (
-          <div
-            className={`fixed top-6 right-6 z-50 px-4 py-3 rounded-xl border text-xs font-medium shadow-2xl flex items-center gap-2.5 animate-in slide-in-from-top duration-300 ${toast.type === 'success'
-              ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/40'
-              : 'bg-rose-950/90 text-rose-300 border-rose-500/40'
-              }`}
-          >
-            <FontAwesomeIcon icon={toast.type === 'success' ? faCircleCheck : faCircleXmark} />
-            <span>{toast.message}</span>
-          </div>
-        )}
-
-        {/* TOP STATS CARDS (4 CỘT) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="luxury-card p-4 rounded-xl border border-white/[0.08] bg-[#08100c] flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-[#d4af37] border border-[#d4af37]/30 flex items-center justify-center shrink-0">
-              <FontAwesomeIcon icon={faShieldHalved} className="text-base" />
-            </div>
-            <div>
-              <div className="text-[11px] font-mono text-stone-400">Phiếu Tiếp Nhận BH</div>
-              <div className="text-lg font-bold text-white font-mono mt-0.5">{claims.length} phiếu</div>
-            </div>
-          </div>
-
-          <div className="luxury-card p-4 rounded-xl border border-white/[0.08] bg-[#08100c] flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0">
-              <FontAwesomeIcon icon={faWrench} className="text-base" />
-            </div>
-            <div>
-              <div className="text-[11px] font-mono text-stone-400">Phiếu Sửa Chữa</div>
-              <div className="text-lg font-bold text-white font-mono mt-0.5">{repairs.length} đơn</div>
-            </div>
-          </div>
-
-          <div className="luxury-card p-4 rounded-xl border border-white/[0.08] bg-[#08100c] flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-400 border border-blue-500/30 flex items-center justify-center shrink-0">
-              <FontAwesomeIcon icon={faCalendarDays} className="text-base" />
-            </div>
-            <div>
-              <div className="text-[11px] font-mono text-stone-400">Lịch Hẹn Đặt Trước</div>
-              <div className="text-lg font-bold text-white font-mono mt-0.5">{bookings.length} cuộc hẹn</div>
-            </div>
-          </div>
-
-          <div className="luxury-card p-4 rounded-xl border border-white/[0.08] bg-[#08100c] flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-400 border border-purple-500/30 flex items-center justify-center shrink-0">
-              <FontAwesomeIcon icon={faSliders} className="text-base" />
-            </div>
-            <div>
-              <div className="text-[11px] font-mono text-stone-400">Bảng Giá Dịch Vụ</div>
-              <div className="text-lg font-bold text-white font-mono mt-0.5">{services.length} dịch vụ</div>
-            </div>
-          </div>
+    <AdminShell>
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          className={`fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl border text-xs font-medium transition-all ${toast.type === 'success'
+            ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/40'
+            : 'bg-rose-950/90 text-rose-300 border-rose-500/40'
+            }`}
+        >
+          <FontAwesomeIcon icon={toast.type === 'success' ? faCircleCheck : faCircleExclamation} />
+          <span>{toast.message}</span>
         </div>
+      )}
 
-        {/* TABS & ACTIONS TOOLBAR */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-white/[0.06]">
-          {/* Tabs */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => {
-                setActiveTab('claims');
-                setStatusFilter('all');
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'claims'
-                ? 'bg-gradient-to-r from-[#d4af37] to-[#b38f28] text-black shadow-md'
-                : 'bg-white/[0.04] text-stone-400 hover:text-white border border-white/[0.08]'
-                }`}
-            >
-              <FontAwesomeIcon icon={faShieldHalved} />
-              <span>Phiếu Bảo Hành</span>
-              <span className="ml-1 px-1.5 py-0.2 rounded-full bg-black/30 text-[10px] font-mono">
-                {claims.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveTab('repairs');
-                setStatusFilter('all');
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'repairs'
-                ? 'bg-gradient-to-r from-[#00844e] to-[#006039] text-white shadow-md border border-emerald-400/30'
-                : 'bg-white/[0.04] text-stone-400 hover:text-white border border-white/[0.08]'
-                }`}
-            >
-              <FontAwesomeIcon icon={faWrench} />
-              <span>Phiếu Sửa Chữa</span>
-              <span className="ml-1 px-1.5 py-0.2 rounded-full bg-black/30 text-[10px] font-mono">
-                {repairs.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveTab('bookings');
-                setStatusFilter('all');
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'bookings'
-                ? 'bg-gradient-to-r from-blue-600 to-indigo-700 text-white shadow-md border border-blue-400/30'
-                : 'bg-white/[0.04] text-stone-400 hover:text-white border border-white/[0.08]'
-                }`}
-            >
-              <FontAwesomeIcon icon={faCalendarDays} />
-              <span>Lịch Hẹn Đặt Trước</span>
-              <span className="ml-1 px-1.5 py-0.2 rounded-full bg-black/30 text-[10px] font-mono">
-                {bookings.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveTab('services');
-                setStatusFilter('all');
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'services'
-                ? 'bg-gradient-to-r from-purple-600 to-purple-800 text-white shadow-md border border-purple-400/30'
-                : 'bg-white/[0.04] text-stone-400 hover:text-white border border-white/[0.08]'
-                }`}
-            >
-              <FontAwesomeIcon icon={faSliders} />
-              <span>Bảng Giá & Hạng Mục Dịch Vụ</span>
-              <span className="ml-1 px-1.5 py-0.2 rounded-full bg-black/30 text-[10px] font-mono">
-                {services.length}
-              </span>
-            </button>
+      <div className="space-y-6 max-w-7xl mx-auto pb-16">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
+          <div>
+            <div className="flex items-center gap-2 text-stone-400 text-xs uppercase tracking-wider mb-1">
+              <FontAwesomeIcon icon={faWrench} className="text-[#d4af37]" />
+              <span>Workshop & After-Sales Service</span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-serif text-white tracking-wide">
+              Trung Tâm Dịch Vụ Kỹ Thuật & Bảo Hành
+            </h1>
+            <p className="text-xs text-stone-400 mt-1">
+              Hệ thống quản lý tiếp nhận đồng hồ, chẩn đoán kỹ thuật, đối soát dòng tiền và bảo hành chính hãng
+            </p>
           </div>
 
-          {/* Action Buttons based on Tab */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <button
               onClick={fetchData}
-              className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-stone-400 hover:text-white border border-white/[0.08] transition-colors cursor-pointer"
+              disabled={loading}
+              className="p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-stone-300 border border-white/[0.08] transition-all cursor-pointer"
               title="Làm mới dữ liệu"
             >
               <FontAwesomeIcon icon={faRotateRight} className={loading ? 'animate-spin' : ''} />
             </button>
 
-            {canManage && activeTab === 'claims' && (
+            {canManage && (
               <button
-                onClick={() => setShowCreateClaimModal(true)}
-                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#d4af37] via-[#c69f2e] to-[#b38f28] text-black font-semibold text-xs flex items-center gap-2 shadow-lg shadow-[#d4af37]/20 hover:scale-102 transition-all cursor-pointer"
+                onClick={() => {
+                  setTicketForm((prev) => ({
+                    ...prev,
+                    assignedTechnicianId: admin ? String(admin.id) : prev.assignedTechnicianId,
+                  }));
+                  setShowCreateModal(true);
+                }}
+                className="px-4 py-2.5 bg-gradient-to-r from-[#d4af37] via-[#c69f2e] to-[#b38f28] hover:from-[#e5bd3d] hover:to-[#c69f2e] text-black font-semibold text-xs rounded-xl flex items-center gap-2 shadow-lg shadow-[#d4af37]/20 transition-all cursor-pointer"
               >
                 <FontAwesomeIcon icon={faPlus} />
-                <span>Tiếp Nhận Bảo Hành</span>
-              </button>
-            )}
-
-            {canManage && activeTab === 'repairs' && (
-              <button
-                onClick={() => setShowCreateRepairModal(true)}
-                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#00844e] to-[#006039] text-white font-semibold text-xs flex items-center gap-2 shadow-lg shadow-emerald-500/20 hover:scale-102 transition-all cursor-pointer"
-              >
-                <FontAwesomeIcon icon={faPlus} />
-                <span>Lập Phiếu Sửa Chữa</span>
-              </button>
-            )}
-
-            {canManage && activeTab === 'services' && (
-              <button
-                onClick={handleOpenCreateService}
-                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-purple-700 text-white font-semibold text-xs flex items-center gap-2 shadow-lg shadow-purple-500/20 hover:scale-102 transition-all cursor-pointer"
-              >
-                <FontAwesomeIcon icon={faPlus} />
-                <span>Thêm Dịch Vụ Mới</span>
+                <span>Lập Phiếu Tiếp Nhận Mới</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* SEARCH & FILTERS BAR */}
-        <div className="flex flex-col sm:flex-row items-center gap-3">
-          <div className="relative flex-1 w-full">
-            <input
-              type="text"
-              placeholder={
-                activeTab === 'claims'
-                  ? 'Tìm theo số Serial, tên khách hàng, lỗi báo hoặc hạng mục bảo hành...'
-                  : activeTab === 'repairs'
-                    ? 'Tìm theo mã sửa chữa, số serial máy, tên khách, tên dịch vụ...'
-                    : activeTab === 'bookings'
-                      ? 'Tìm theo tên khách, số điện thoại, mã hẹn, cỗ máy, chi nhánh...'
-                      : 'Tìm theo tên dịch vụ, loại kỹ thuật...'
-              }
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 bg-[#050907] rounded-xl border border-white/[0.08] text-xs font-mono text-stone-200 placeholder:text-stone-500 focus:outline-none focus:border-[#d4af37]/60"
-            />
-            <FontAwesomeIcon
-              icon={faMagnifyingGlass}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 text-xs"
-            />
+        {/* 4 Thẻ KPI Chỉ Số Nhanh */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="luxury-card p-4 rounded-2xl border border-white/[0.08] bg-[#08100c] space-y-1">
+            <div className="flex items-center justify-between text-stone-400 text-xs">
+              <span className="uppercase text-[11px] font-medium tracking-wider">Đang Xử Lý & Sửa Chữa</span>
+              <div className="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center border border-purple-500/25">
+                <FontAwesomeIcon icon={faWrench} className="text-xs" />
+              </div>
+            </div>
+            <div className="text-2xl font-mono font-bold text-white">{stats.totalProcessing}</div>
+            <span className="text-[10px] text-stone-500">Cỗ máy đang tại workshop</span>
           </div>
 
-          {/* Status Filter for Claims */}
-          {activeTab === 'claims' && (
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 bg-[#050907] rounded-xl border border-white/[0.08] text-xs font-mono text-stone-300 focus:outline-none focus:border-[#d4af37]/60 cursor-pointer"
-            >
-              <option value="all">Tất Cả Trạng Thái</option>
-              <option value="received">Đã Tiếp Nhận Máy</option>
-              <option value="processing">Đang Xử Lý & Đo Kiểm</option>
-              <option value="resolved">Đã Khắc Phục Xong</option>
-              <option value="returned">Đã Bàn Giao Khách</option>
-              <option value="cancelled">Từ Chối / Đã Hủy</option>
-            </select>
-          )}
+          <div className="luxury-card p-4 rounded-2xl border border-white/[0.08] bg-[#08100c] space-y-1">
+            <div className="flex items-center justify-between text-stone-400 text-xs">
+              <span className="uppercase text-[11px] font-medium tracking-wider">Sẵn Sàng Trả Máy</span>
+              <div className="w-7 h-7 rounded-lg bg-[#d4af37]/10 text-[#d4af37] flex items-center justify-center border border-[#d4af37]/25">
+                <FontAwesomeIcon icon={faCheck} className="text-xs" />
+              </div>
+            </div>
+            <div className="text-2xl font-mono font-bold text-[#d4af37]">{stats.readyPickup}</div>
+            <span className="text-[10px] text-stone-500">Đã QC đạt chuẩn, chờ khách</span>
+          </div>
 
-          {/* Status Filter for Repairs */}
-          {activeTab === 'repairs' && (
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 bg-[#050907] rounded-xl border border-white/[0.08] text-xs font-mono text-stone-300 focus:outline-none focus:border-[#d4af37]/60 cursor-pointer"
-            >
-              <option value="all">Tất Cả Trạng Thái</option>
-              <option value="received">Đã Tiếp Nhận Máy</option>
-              <option value="inspecting">Đang Đo Kiểm Định</option>
-              <option value="in_progress">Đang Gia Công & Sửa</option>
-              <option value="completed">Đã Hoàn Thành</option>
-              <option value="delivered">Đã Giao Trả Khách</option>
-              <option value="cancelled">Đã Hủy Phiếu</option>
-            </select>
-          )}
+          <div className="luxury-card p-4 rounded-2xl border border-white/[0.08] bg-[#08100c] space-y-1">
+            <div className="flex items-center justify-between text-stone-400 text-xs">
+              <span className="uppercase text-[11px] font-medium tracking-wider">Chờ Thu Tiền Tại Quầy</span>
+              <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/25">
+                <FontAwesomeIcon icon={faMoneyBillWave} className="text-xs" />
+              </div>
+            </div>
+            <div className="text-2xl font-mono font-bold text-amber-400">{stats.unpaidCount}</div>
+            <span className="text-[10px] text-stone-500">Phiếu chưa quyết toán</span>
+          </div>
 
-          {/* Status Filter for Bookings */}
-          {activeTab === 'bookings' && (
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 bg-[#050907] rounded-xl border border-white/[0.08] text-xs font-mono text-stone-300 focus:outline-none focus:border-[#d4af37]/60 cursor-pointer"
-            >
-              <option value="all">Tất Cả Lịch Hẹn</option>
-              <option value="pending">Chờ Gọi Xác Nhận</option>
-              <option value="confirmed">Đã Gọi Xác Nhận</option>
-              <option value="completed">Đã Tiếp Nhận Xong</option>
-              <option value="cancelled">Đã Hủy Hẹn</option>
-            </select>
-          )}
-
-          {/* Filter for Services */}
-          {activeTab === 'services' && (
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 bg-[#050907] rounded-xl border border-white/[0.08] text-xs font-mono text-stone-300 focus:outline-none focus:border-[#d4af37]/60 cursor-pointer"
-            >
-              <option value="all">Tất Cả Hạng Mục</option>
-              <option value="eligible">Chỉ dịch vụ BH Miễn Phí</option>
-              <option value="chargeable">Chỉ dịch vụ Luôn Tính Phí</option>
-            </select>
-          )}
+          <div className="luxury-card p-4 rounded-2xl border border-white/[0.08] bg-[#08100c] space-y-1">
+            <div className="flex items-center justify-between text-stone-400 text-xs">
+              <span className="uppercase text-[11px] font-medium tracking-wider">Doanh Thu Dịch Vụ</span>
+              <div className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/25">
+                <FontAwesomeIcon icon={faCoins} className="text-xs" />
+              </div>
+            </div>
+            <div className="text-2xl font-mono font-bold text-emerald-400">{formatVND(stats.totalRevenue)}</div>
+            <span className="text-[10px] text-stone-500">Đã thu thực tế qua ca trực</span>
+          </div>
         </div>
 
-        {/* TAB 1: PHIẾU BẢO HÀNH (WARRANTY CLAIMS) */}
-        {activeTab === 'claims' && (
-          <div className="space-y-4">
-            {filteredClaims.length === 0 ? (
-              <div className="luxury-card p-12 text-center rounded-2xl border border-white/[0.06] bg-[#070e0a]">
-                <FontAwesomeIcon icon={faShieldHalved} className="text-3xl text-stone-600 mb-3" />
-                <h4 className="text-sm font-serif text-stone-300">Không có phiếu bảo hành nào</h4>
-                <p className="text-xs text-stone-500 mt-1 font-light">
-                  Chưa có phiếu tiếp nhận bảo hành nào khớp với tiêu chí tìm kiếm.
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {filteredClaims.map((claim) => {
-                  const badge = getClaimStatusBadge(claim.status);
-                  const serialStr = claim.serialNumber?.serial_number || claim.serialNumber?.serialNumber || 'Chưa định danh';
-                  return (
-                    <div
-                      key={claim.id}
-                      className="luxury-card p-5 rounded-2xl border border-white/[0.08] bg-[#08120e] hover:border-[#d4af37]/35 transition-all flex flex-col justify-between space-y-4"
-                    >
-                      <div className="space-y-3">
-                        {/* Header: ID & Badge */}
-                        <div className="flex items-center justify-between pb-2 border-b border-white/[0.05]">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-bold text-[#d4af37]">
-                              #BH-{String(claim.id).padStart(4, '0')}
-                            </span>
-                            <span className="text-[10px] text-stone-500 font-mono">
-                              {formatDate(claim.thoiDiemBaoHanh || claim.createdAt)}
-                            </span>
-                          </div>
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-medium border ${badge.cls}`}>
-                            {badge.label}
-                          </span>
-                        </div>
+        {/* Thanh Điều Hướng Tabs */}
+        <div className="flex items-center justify-between border-b border-white/[0.08] pb-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => setActiveTab('tickets')}
+              className={`px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'tickets'
+                ? 'bg-gradient-to-r from-[#d4af37] to-[#b38f28] text-black shadow-md'
+                : 'bg-white/[0.03] text-stone-400 hover:text-white border border-white/[0.06]'
+                }`}
+            >
+              <FontAwesomeIcon icon={faFileLines} />
+              <span>Phiếu Dịch Vụ Tiếp Nhận ({tickets.length})</span>
+            </button>
 
-                        {/* Serial & Service Category */}
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-1.5 text-xs text-white font-medium">
-                            <FontAwesomeIcon icon={faHashtag} className="text-[#d4af37] text-[10px]" />
-                            <span className="font-mono">{serialStr}</span>
-                          </div>
-                          {claim.service && (
-                            <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-mono">
-                              <FontAwesomeIcon icon={faShieldHalved} className="text-[10px]" />
-                              <span>Hạng mục: {claim.service.name}</span>
-                              {claim.service.isWarrantyEligible && (
-                                <span className="text-[9px] bg-emerald-500/20 px-1.5 rounded">Miễn phí</span>
-                              )}
-                            </div>
-                          )}
-                        </div>
+            <button
+              onClick={() => setActiveTab('lookup')}
+              className={`px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'lookup'
+                ? 'bg-gradient-to-r from-emerald-600 to-teal-700 text-white shadow-md border border-emerald-400/30'
+                : 'bg-white/[0.03] text-stone-400 hover:text-white border border-white/[0.06]'
+                }`}
+            >
+              <FontAwesomeIcon icon={faBarcode} />
+              <span>Tra Cứu Bảo Hành Theo Serial</span>
+            </button>
 
-                        {/* Issue description */}
-                        <div className="p-3 rounded-xl bg-black/40 border border-white/[0.04] text-xs">
-                          <span className="text-[10px] text-stone-500 uppercase font-mono block mb-1">
-                            Lỗi Khách Hàng Báo
-                          </span>
-                          <p className="text-stone-300 font-light leading-relaxed line-clamp-3">
-                            {claim.issueDescription}
-                          </p>
-                        </div>
+            <button
+              onClick={() => setActiveTab('bookings')}
+              className={`px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'bookings'
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-700 text-white shadow-md border border-blue-400/30'
+                : 'bg-white/[0.03] text-stone-400 hover:text-white border border-white/[0.06]'
+                }`}
+            >
+              <FontAwesomeIcon icon={faCalendarDays} />
+              <span>Lịch Hẹn VIP Salon ({bookings.length})</span>
+            </button>
 
-                        {/* Note from technician */}
-                        {claim.note && (
-                          <div className="p-2.5 rounded-xl bg-amber-500/5 border border-amber-500/20 text-[11px] text-amber-300/90 font-mono">
-                            <span className="font-semibold text-amber-400">Ghi chú KT: </span>
-                            {claim.note}
-                          </div>
-                        )}
-
-                        {/* Customer & Staff */}
-                        <div className="text-[11px] font-mono text-stone-400 space-y-1 pt-1">
-                          {claim.customer && (
-                            <div className="flex items-center gap-1.5">
-                              <FontAwesomeIcon icon={faUser} className="text-[10px] text-stone-500" />
-                              <span className="text-stone-300">{claim.customer.name}</span>
-                              {claim.customer.phone && <span>({claim.customer.phone})</span>}
-                            </div>
-                          )}
-                          {claim.staff && (
-                            <div className="flex items-center gap-1.5 text-stone-500 text-[10px]">
-                              <span>Tiếp nhận: {claim.staff.name} [{claim.staff.staffCode}]</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Footer Actions */}
-                      <div className="pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs">
-                        {claim.returnedDate ? (
-                          <span className="text-[10px] font-mono text-emerald-400 flex items-center gap-1">
-                            <FontAwesomeIcon icon={faCheck} />
-                            <span>Đã trả ngày: {formatDate(claim.returnedDate)}</span>
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-mono text-stone-500">
-                            {claim.ngayDuKienTraMay ? `Hẹn trả: ${formatDate(claim.ngayDuKienTraMay)}` : 'Chưa hẹn ngày trả'}
-                          </span>
-                        )}
-
-                        {canManage && (
-                          <button
-                            onClick={() => {
-                              setUpdatingClaim(claim);
-                              setClaimStatusForm({
-                                status: claim.status,
-                                note: claim.note || '',
-                              });
-                            }}
-                            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-[#d4af37]/20 border border-white/[0.08] hover:border-[#d4af37]/40 text-stone-300 hover:text-[#d4af37] transition-all cursor-pointer flex items-center gap-1.5"
-                          >
-                            <FontAwesomeIcon icon={faPenToSquare} className="text-[11px]" />
-                            <span>Cập Nhật Tiến Độ</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            <button
+              onClick={() => setActiveTab('services')}
+              className={`px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'services'
+                ? 'bg-gradient-to-r from-purple-600 to-purple-800 text-white shadow-md border border-purple-400/30'
+                : 'bg-white/[0.03] text-stone-400 hover:text-white border border-white/[0.06]'
+                }`}
+            >
+              <FontAwesomeIcon icon={faTag} />
+              <span>Bảng Giá Kỹ Thuật ({services.length})</span>
+            </button>
           </div>
-        )}
+        </div>
 
-        {/* TAB 2: PHIẾU SỬA CHỮA (REPAIR TICKETS) */}
-        {activeTab === 'repairs' && (
-          <div className="space-y-4">
-            {filteredRepairs.length === 0 ? (
-              <div className="luxury-card p-12 text-center rounded-2xl border border-white/[0.06] bg-[#070e0a]">
-                <FontAwesomeIcon icon={faWrench} className="text-3xl text-stone-600 mb-3" />
-                <h4 className="text-sm font-serif text-stone-300">Không có phiếu sửa chữa nào</h4>
-                <p className="text-xs text-stone-500 mt-1 font-light">
-                  Chưa có đơn sửa chữa dịch vụ nào khớp với tiêu chí tìm kiếm.
-                </p>
+        {/* =========================================================================
+            TAB: TRA CỨU BẢO HÀNH THEO SERIAL (QUICK SERIAL LOOKUP TOOL)
+        ========================================================================= */}
+        {activeTab === 'lookup' && (
+          <div className="space-y-5">
+            {/* Thanh Tìm Kiếm Serial Độc Lập */}
+            <div className="luxury-card p-6 rounded-2xl bg-[#08120c] border border-emerald-500/20 shadow-xl space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                    <FontAwesomeIcon icon={faBarcode} className="text-emerald-400 text-base" />
+                    <span>Tra Cứu Nhanh Bảo Hành Điện Tử & Lịch Sử Cỗ Máy</span>
+                  </h3>
+                  <p className="text-xs text-stone-400 mt-1">
+                    Dành cho Admin, Thu Ngân (Sale) và Kỹ Thuật Viên: Tra cứu nhanh theo số Serial nắp đáy, mã thẻ bảo hành hoặc SĐT khách.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 text-[11px] text-stone-400">
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-semibold">
+                    Live Check Database
+                  </span>
+                </div>
               </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {filteredRepairs.map((repair) => {
-                  const badge = getRepairStatusBadge(repair.status);
-                  const isPaid = repair.paymentStatus === 'paid';
-                  const serialStr = repair.serialNumber?.serial_number || repair.serialNumber?.serialNumber || 'Chưa định danh';
-                  return (
-                    <div
-                      key={repair.id}
-                      className="luxury-card p-5 rounded-2xl border border-white/[0.08] bg-[#08120e] hover:border-emerald-500/35 transition-all flex flex-col justify-between space-y-4"
-                    >
-                      <div className="space-y-3">
-                        {/* Header: ID, Date & Badge */}
-                        <div className="flex items-center justify-between pb-2 border-b border-white/[0.05]">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-bold text-emerald-400">
-                              #SC-{String(repair.id).padStart(4, '0')}
-                            </span>
-                            <span className="text-[10px] text-stone-500 font-mono">
-                              {formatDate(repair.receivedDate || repair.createdAt)}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className={`text-[9px] px-2 py-0.5 rounded-full font-mono font-medium border ${isPaid
-                                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                                : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                                }`}
-                            >
-                              {isPaid ? 'ĐÃ THANH TOÁN' : 'CHƯA THANH TOÁN'}
-                            </span>
-                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-medium border ${badge.cls}`}>
-                              {badge.label}
-                            </span>
-                          </div>
-                        </div>
 
-                        {/* Service name & Cost */}
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <span className="text-sm font-semibold text-white tracking-wide block">
-                              {repair.service?.name || 'Dịch vụ sửa chữa'}
-                            </span>
-                            <span className="text-[10px] font-mono text-stone-400 flex items-center gap-1 mt-0.5">
-                              <FontAwesomeIcon icon={faHashtag} className="text-[9px]" />
-                              <span>Serial: {serialStr}</span>
-                            </span>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-[10px] text-stone-500 font-mono block">Chi phí:</span>
-                            <span className="font-mono text-sm font-bold text-[#d4af37]">
-                              {formatVND(repair.cost || repair.service?.basePrice || 0)}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Issue description */}
-                        <div className="p-3 rounded-xl bg-black/40 border border-white/[0.04] text-xs">
-                          <span className="text-[10px] text-stone-500 uppercase font-mono block mb-1">
-                            Tình Trạng Lỗi Khách Báo
-                          </span>
-                          <p className="text-stone-300 font-light leading-relaxed line-clamp-3">
-                            {repair.issueDescription}
-                          </p>
-                        </div>
-
-                        {/* Technician note */}
-                        {repair.note && (
-                          <div className="p-2.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-[11px] text-emerald-300/90 font-mono">
-                            <span className="font-semibold text-emerald-400">Ghi chú KT: </span>
-                            {repair.note}
-                          </div>
-                        )}
-
-                        {/* Customer & Staff */}
-                        <div className="text-[11px] font-mono text-stone-400 space-y-1 pt-1">
-                          {repair.customer && (
-                            <div className="flex items-center gap-1.5">
-                              <FontAwesomeIcon icon={faUser} className="text-[10px] text-stone-500" />
-                              <span className="text-stone-300">{repair.customer.name}</span>
-                              {repair.customer.phone && <span>({repair.customer.phone})</span>}
-                            </div>
-                          )}
-                          {repair.staff && (
-                            <div className="flex items-center gap-1.5 text-stone-500 text-[10px]">
-                              <span>Kỹ thuật viên: {repair.staff.name} [{repair.staff.staffCode}]</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Footer Actions */}
-                      <div className="pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs">
-                        <span className="text-[10px] font-mono text-stone-500">
-                          {repair.appointmentDate ? `Hẹn trả: ${formatDate(repair.appointmentDate)}` : 'Hẹn linh hoạt'}
-                        </span>
-
-                        {canManage && (
-                          <button
-                            onClick={() => {
-                              setUpdatingRepair(repair);
-                              setRepairStatusForm({
-                                status: repair.status,
-                                cost: String(repair.cost || repair.service?.basePrice || '0'),
-                                paymentStatus: repair.paymentStatus || 'unpaid',
-                                note: repair.note || '',
-                              });
-                            }}
-                            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-emerald-500/20 border border-white/[0.08] hover:border-emerald-500/40 text-stone-300 hover:text-emerald-300 transition-all cursor-pointer flex items-center gap-1.5"
-                          >
-                            <FontAwesomeIcon icon={faPenToSquare} className="text-[11px]" />
-                            <span>Cập Nhật Phiếu</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+              {/* Form Tìm Kiếm */}
+              <div className="flex flex-col sm:flex-row gap-3">
+                <div className="relative flex-1">
+                  <FontAwesomeIcon
+                    icon={faMagnifyingGlass}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Nhập số Serial nắp đáy (VD: OME-882991), Mã thẻ bảo hành hoặc SĐT khách..."
+                    value={lookupInput}
+                    onChange={(e) => setLookupInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleLookupWarranty();
+                      }
+                    }}
+                    className="w-full pl-10 pr-4 py-3 bg-black/60 border border-emerald-500/30 rounded-xl text-white font-mono text-xs placeholder-stone-500 focus:outline-none focus:border-emerald-400 transition-all shadow-inner"
+                  />
+                </div>
+                <button
+                  onClick={() => handleLookupWarranty()}
+                  disabled={lookupLoading}
+                  className="px-6 py-3 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 disabled:opacity-50 text-white font-semibold text-xs rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg whitespace-nowrap"
+                >
+                  {lookupLoading ? (
+                    <FontAwesomeIcon icon={faSpinner} className="animate-spin" />
+                  ) : (
+                    <FontAwesomeIcon icon={faMagnifyingGlass} />
+                  )}
+                  <span>Tra Cứu Ngay</span>
+                </button>
               </div>
-            )}
-          </div>
-        )}
 
-        {/* TAB 3: LỊCH HẸN BẢO DƯỠNG (SERVICE BOOKINGS) */}
-        {activeTab === 'bookings' && (
-          <div className="space-y-4">
-            {filteredBookings.length === 0 ? (
-              <div className="luxury-card p-12 text-center rounded-2xl border border-white/[0.06] bg-[#070e0a]">
-                <FontAwesomeIcon icon={faCalendarDays} className="text-3xl text-stone-600 mb-3" />
-                <h4 className="text-sm font-serif text-stone-300">Không có lịch hẹn nào</h4>
-                <p className="text-xs text-stone-500 mt-1 font-light">
-                  Chưa có lịch hẹn bảo dưỡng nào khớp với tiêu chí tìm kiếm.
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {filteredBookings.map((b) => {
-                  const getBookingStatusBadge = (status: string) => {
-                    switch (status) {
-                      case 'confirmed':
-                        return (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-blue-500/10 text-blue-400 border border-blue-500/30 flex items-center gap-1">
-                            <FontAwesomeIcon icon={faCheck} className="text-[9px]" />
-                            <span>Đã Gọi Xác Nhận</span>
-                          </span>
-                        );
-                      case 'completed':
-                        return (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                            <FontAwesomeIcon icon={faCircleCheck} className="text-[9px]" />
-                            <span>Đã Tiếp Nhận Máy</span>
-                          </span>
-                        );
-                      case 'cancelled':
-                        return (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-rose-500/10 text-rose-400 border border-rose-500/30 flex items-center gap-1">
-                            <FontAwesomeIcon icon={faCircleXmark} className="text-[9px]" />
-                            <span>Đã Hủy Hẹn</span>
-                          </span>
-                        );
-                      default:
-                        return (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/10 text-amber-400 border border-amber-500/30 flex items-center gap-1">
-                            <FontAwesomeIcon icon={faClock} className="text-[9px]" />
-                            <span>Chờ Gọi Xác Nhận</span>
-                          </span>
-                        );
-                    }
-                  };
-
-                  return (
-                    <div
-                      key={b.id}
-                      className="luxury-card p-5 rounded-2xl border border-white/[0.08] bg-[#070e0a] hover:border-blue-500/30 transition-all flex flex-col justify-between space-y-4"
-                    >
-                      <div className="space-y-3">
-                        {/* Header: Mã Hẹn & Trạng Thái */}
-                        <div className="flex items-center justify-between pb-3 border-b border-white/[0.05]">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-mono font-bold text-blue-400">#SBK-{b.id}</span>
-                            <span className="text-[10px] px-2 py-0.5 rounded bg-white/[0.04] text-stone-400 border border-white/[0.06]">
-                              {b.locationType === 'home' ? 'Tại Tư Gia' : 'Tại Boutique'}
-                            </span>
-                          </div>
-                          {getBookingStatusBadge(b.status)}
-                        </div>
-
-                        {/* Customer Info */}
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2 text-stone-200 font-medium text-xs">
-                            <FontAwesomeIcon icon={faUser} className="text-[11px] text-[#d4af37]" />
-                            <span>{b.customerName || 'Khách Vãng Lai'}</span>
-                          </div>
-                          <div className="flex items-center gap-2 text-stone-400 text-xs font-mono pl-4">
-                            <FontAwesomeIcon icon={faPhone} className="text-[10px] text-stone-500" />
-                            <a href={`tel:${b.customerPhone}`} className="hover:text-[#d4af37] transition-colors">
-                              {b.customerPhone || 'Chưa có SĐT'}
-                            </a>
-                          </div>
-                        </div>
-
-                        {/* Service & Watch Info */}
-                        <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.05] space-y-2">
-                          <div className="text-xs text-stone-300 font-serif">
-                            <span className="text-stone-500 text-[11px] block font-sans">Gói Dịch Vụ:</span>
-                            <span className="font-semibold text-white">
-                              {b.service?.name || 'Bảo dưỡng định kỳ Master Horologer'}
-                            </span>
-                            {b.service?.basePrice && (
-                              <span className="ml-2 text-xs font-mono text-[#d4af37]">
-                                ({formatVND(b.service.basePrice)})
-                              </span>
-                            )}
-                          </div>
-
-                          {b.watchInfo && (
-                            <div className="text-xs text-stone-400">
-                              <span className="text-stone-500 text-[11px] block">Cỗ Máy / Mẫu Đồng Hồ:</span>
-                              <span className="font-mono text-stone-200">{b.watchInfo}</span>
-                            </div>
-                          )}
-
-                          <div className="flex items-center justify-between text-xs pt-1 border-t border-white/[0.04]">
-                            <div className="flex items-center gap-1.5 text-stone-400 text-[11px]">
-                              <FontAwesomeIcon icon={faCalendarDays} className="text-[#d4af37]" />
-                              <span>{b.preferredDate ? formatDate(b.preferredDate) : 'Linh hoạt'}</span>
-                            </div>
-                            <div className="flex items-center gap-1.5 text-stone-400 text-[11px] font-mono">
-                              <FontAwesomeIcon icon={faClock} className="text-stone-500" />
-                              <span>{b.timeSlot || 'Giờ hành chính'}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Location / Note */}
-                        {b.salonBranch && (
-                          <div className="text-[11px] text-stone-400 flex items-center gap-1.5">
-                            <span className="text-stone-500">Chi nhánh:</span>
-                            <span className="text-stone-300">{b.salonBranch}</span>
-                          </div>
-                        )}
-                        {b.note && (
-                          <p className="text-[11px] text-stone-500 italic bg-black/20 p-2 rounded-lg border border-white/[0.04]">
-                            &ldquo;{b.note}&rdquo;
-                          </p>
-                        )}
-                      </div>
-
-                      {/* Footer Actions */}
-                      <div className="pt-3 border-t border-white/[0.05] flex items-center justify-between gap-2 text-xs">
-                        <span className="text-[10px] font-mono text-stone-500">
-                          {formatDate(b.createdAt)}
-                        </span>
-
-                        {canManage && (
-                          <div className="flex items-center gap-1.5">
-                            {b.status === 'pending' && (
-                              <>
-                                <button
-                                  onClick={() => handleUpdateBookingStatus(b.id, 'confirmed')}
-                                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-300 transition-all cursor-pointer flex items-center gap-1"
-                                  title="Xác nhận lịch hẹn với khách"
-                                >
-                                  <FontAwesomeIcon icon={faCheck} className="text-[10px]" />
-                                  <span>Xác Nhận Hẹn</span>
-                                </button>
-                                <button
-                                  onClick={() => handleUpdateBookingStatus(b.id, 'cancelled')}
-                                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 transition-all cursor-pointer flex items-center gap-1"
-                                  title="Hủy lịch hẹn"
-                                >
-                                  <FontAwesomeIcon icon={faXmark} className="text-[10px]" />
-                                  <span>Hủy</span>
-                                </button>
-                              </>
-                            )}
-
-                            {b.status === 'confirmed' && (
-                              <>
-                                <button
-                                  onClick={() => handleConvertBookingToRepair(b)}
-                                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 transition-all cursor-pointer flex items-center gap-1.5"
-                                  title="Khách đã tới, chuyển thành phiếu sửa chữa tiếp nhận cỗ máy"
-                                >
-                                  <FontAwesomeIcon icon={faWrench} className="text-[10px] text-emerald-400" />
-                                  <span>Lập Phiếu Tiếp Nhận Máy</span>
-                                </button>
-                                <button
-                                  onClick={() => handleUpdateBookingStatus(b.id, 'completed')}
-                                  className="px-2 py-1.5 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-white/[0.08] text-stone-400 hover:text-white transition-all cursor-pointer"
-                                  title="Đánh dấu đã hoàn thành lịch hẹn"
-                                >
-                                  <FontAwesomeIcon icon={faCircleCheck} className="text-[11px]" />
-                                </button>
-                              </>
-                            )}
-
-                            {b.status === 'completed' && (
-                              <span className="text-[11px] font-mono text-emerald-400/80 flex items-center gap-1">
-                                <FontAwesomeIcon icon={faCircleCheck} className="text-[10px]" />
-                                <span>Đã Tiếp Nhận Xong</span>
-                              </span>
-                            )}
-
-                            {b.status === 'cancelled' && (
-                              <span className="text-[11px] font-mono text-stone-500">
-                                Lịch hẹn đã hủy
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 4: BẢNG GIÁ DỊCH VỤ SỬA CHỮA (WATCH SERVICES) */}
-        {activeTab === 'services' && (
-          <div className="space-y-4">
-            <div className="p-4 rounded-xl bg-purple-950/20 border border-purple-500/30 text-xs text-stone-300 flex items-start gap-3">
-              <FontAwesomeIcon icon={faSliders} className="text-purple-400 text-base mt-0.5" />
-              <div className="space-y-1">
-                <span className="font-semibold text-purple-300">Phân Định Hạng Mục Dịch Vụ & Bảo Hành Miễn Phí</span>
-                {/* <p className="text-stone-400 font-light leading-relaxed">
-                  Các dịch vụ được đánh dấu <strong>Áp dụng bảo hành miễn phí (<code>is_warranty_eligible = 1</code>)</strong> sẽ được hệ thống áp dụng miễn phí 0đ khi khách hàng mang đồng hồ còn hạn bảo hành đến xử lý.
-                </p> */}
+              {/* Gợi Ý Nhanh */}
+              <div className="flex items-center gap-2 text-[11px] text-stone-400 flex-wrap">
+                <span className="text-stone-300 font-semibold">Mẹo tìm kiếm:</span>
+                <span className="px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-stone-300">
+                  1. Số Serial vỏ máy dập mặt sau
+                </span>
+                <span className="px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-stone-300">
+                  2. Mã thẻ bảo hành VIP (CARD-...)
+                </span>
+                <span className="px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-stone-300">
+                  3. Số điện thoại đặt hàng của khách
+                </span>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filteredServices.map((item) => (
-                <div
-                  key={item.id}
-                  className="luxury-card p-5 rounded-2xl border border-white/[0.08] bg-[#08120e] hover:border-purple-500/35 transition-all flex flex-col justify-between space-y-4"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between pb-2 border-b border-white/[0.05]">
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/30">
-                        {item.serviceType}
-                      </span>
-                      <span className={`text-[10px] px-2 py-0.5 rounded font-mono font-medium border ${item.isActive
-                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                        : 'bg-stone-500/15 text-stone-400 border-stone-500/35'
-                        }`}>
-                        {item.isActive ? 'Kinh Doanh' : 'Tạm Dừng'}
-                      </span>
+            {/* Trạng Thái Đang Tải */}
+            {lookupLoading && (
+              <div className="luxury-card p-12 rounded-2xl bg-[#08100c] border border-white/[0.08] text-center space-y-3">
+                <FontAwesomeIcon icon={faSpinner} className="animate-spin text-3xl text-emerald-400" />
+                <p className="text-xs text-stone-400">Đang truy xuất hồ sơ bảo hành từ hệ thống...</p>
+              </div>
+            )}
+
+            {/* Kết Quả Tra Cứu */}
+            {!lookupLoading && hasSearchedLookup && (
+              <div className="space-y-4">
+                {lookupResults.length === 0 ? (
+                  <div className="luxury-card p-8 rounded-2xl bg-[#08100c] border border-amber-500/20 text-center space-y-4">
+                    <div className="w-12 h-12 rounded-full bg-amber-500/10 text-amber-400 flex items-center justify-center mx-auto text-xl border border-amber-500/20">
+                      <FontAwesomeIcon icon={faCircleExclamation} />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-white">Không tìm thấy thông tin bảo hành</h4>
+                      <p className="text-xs text-stone-400 max-w-md mx-auto mt-1">
+                        Không có cỗ máy nào khớp với từ khóa &quot;{lookupInput}&quot;. Nếu đây là đồng hồ khách mua bên ngoài mang tới sửa chữa, quý khách có thể chọn lập phiếu đồng hồ ngoài.
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setTicketForm({
+                          customerName: '',
+                          customerPhone: '',
+                          isExternalWatch: true,
+                          serialNumberId: '',
+                          externalBrand: '',
+                          externalModel: '',
+                          externalSerial: lookupInput,
+                          visualConditionDescription: '',
+                          assignedTechnicianId: admin ? String(admin.id) : '',
+                          appointmentDate: '',
+                          note: 'Khách mang đồng hồ ngoài tới sửa/bảo dưỡng',
+                          items: [
+                            {
+                              serviceId: '',
+                              serviceName: 'Dịch vụ kỹ thuật',
+                              itemType: 'paid_service',
+                              price: 0,
+                              warrantyCoverage: 0,
+                              finalAmount: 0,
+                              technicianNote: 'Đồng hồ ngoài, tính phí theo bảng giá',
+                            },
+                          ],
+                        });
+                        setShowCreateModal(true);
+                      }}
+                      className="px-5 py-2.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-all"
+                    >
+                      <FontAwesomeIcon icon={faPlus} />
+                      <span>Lập Phiếu Tiếp Nhận Cho Đồng Hồ Ngoài</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between text-xs text-stone-400">
+                      <span>Tìm thấy <strong>{lookupResults.length}</strong> kết quả bảo hành phù hợp:</span>
                     </div>
 
-                    <h4 className="text-sm font-semibold text-white tracking-wide">
-                      {item.name}
-                    </h4>
+                    {lookupResults.map((w: any) => {
+                      const expiryDate = new Date(w.ngayHetBaoHanh);
+                      const now = new Date();
+                      const isExpired = expiryDate < now || w.status === 'expired';
+                      const isPending = w.status === 'pending_activation';
+                      const diffTime = Math.abs(expiryDate.getTime() - now.getTime());
+                      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
-                    {/* Warranty Eligibility Badge */}
-                    <div className="pt-1">
-                      {item.isWarrantyEligible ? (
-                        <div className="flex items-center gap-1.5 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-mono text-emerald-400">
-                          <FontAwesomeIcon icon={faShieldHalved} className="text-xs" />
-                          <span>Thuộc phạm vi BH miễn phí (0đ khi còn hạn)</span>
+                      return (
+                        <div
+                          key={w.id}
+                          className={`luxury-card p-5 rounded-2xl border transition-all ${isExpired
+                            ? 'bg-[#150d0d] border-amber-500/30 shadow-lg shadow-amber-950/20'
+                            : isPending
+                              ? 'bg-[#131109] border-amber-500/35 shadow-lg shadow-amber-950/20'
+                              : 'bg-[#08150f] border-emerald-500/30 shadow-lg shadow-emerald-950/20'
+                            } space-y-4`}
+                        >
+                          {/* Header Thẻ: Trạng Thái Bảo Hành & Số Ngày */}
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+                            <div className="flex items-center gap-3">
+                              <span
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 border ${isExpired
+                                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                  : isPending
+                                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                    : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                  }`}
+                              >
+                                <FontAwesomeIcon icon={isExpired ? faCircleExclamation : isPending ? faClock : faCircleCheck} />
+                                <span>
+                                  {isExpired
+                                    ? 'ĐÃ HẾT HẠN BẢO HÀNH CHÍNH HÃNG'
+                                    : isPending
+                                      ? 'CHỜ KÍCH HOẠT BẢO HÀNH ĐIỆN TỬ'
+                                      : 'CÒN HIỆU LỰC BẢO HÀNH CHÍNH HÃNG'}
+                                </span>
+                              </span>
+                              <span className="text-xs text-stone-300">
+                                {isExpired ? (
+                                  <>
+                                    Đã hết hạn cách đây <strong className="text-amber-400">{diffDays} ngày</strong> ({' '}
+                                    <span className="font-mono text-white">{formatDate(w.ngayHetBaoHanh)}</span>) - Chuyển sang dịch vụ tính phí
+                                  </>
+                                ) : isPending ? (
+                                  <>
+                                    Thời hạn: <strong className="text-amber-300">{w.policy?.durationMonths || 24} tháng</strong> (Hết hạn:{' '}
+                                    <span className="font-mono text-white">{formatDate(w.ngayHetBaoHanh)}</span>)
+                                  </>
+                                ) : (
+                                  <>
+                                    Còn <strong className="text-emerald-400">{diffDays} ngày</strong> (Hết hạn:{' '}
+                                    <span className="font-mono text-white">{formatDate(w.ngayHetBaoHanh)}</span>)
+                                  </>
+                                )}
+                              </span>
+                            </div>
+
+                            <div className="text-xs font-mono text-stone-400">
+                              Mã Thẻ BH Điện Tử: <span className="text-[#d4af37] font-bold">{w.cardCode}</span>
+                            </div>
+                          </div>
+
+                          {/* 3 Cột Chi Tiết: Cỗ Máy, Chính Sách, Chủ Sở Hữu */}
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                            {/* Cột 1: Thông Tin Cỗ Máy & Serial */}
+                            <div className="p-3 rounded-xl bg-black/40 border border-white/[0.06] space-y-2">
+                              <span className="text-[10px] uppercase font-bold tracking-wider text-[#d4af37] flex items-center gap-1.5">
+                                <FontAwesomeIcon icon={faBarcode} />
+                                <span>Cỗ Máy & Định Danh</span>
+                              </span>
+                              <div className="text-sm font-bold text-white">
+                                {w.serialNumber?.variant?.product?.name || 'Đồng hồ cao cấp'}
+                              </div>
+                              <div className="text-stone-400 text-[11px]">
+                                Thương hiệu: <span className="text-white font-medium">{w.serialNumber?.variant?.product?.brand?.name || 'Chính hãng'}</span>
+                              </div>
+                              <div className="text-stone-400 text-[11px]">
+                                Mã SKU: <span className="font-mono text-stone-300">{w.serialNumber?.variant?.sku || 'N/A'}</span>
+                              </div>
+                              <div className="pt-1 border-t border-white/[0.06]">
+                                <span className="text-[10px] text-stone-400 block mb-0.5">Số Serial Vỏ Máy:</span>
+                                <span className="font-mono text-sm font-bold text-emerald-400 bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-500/20 inline-block">
+                                  {w.serialNumber?.serialNumber || 'Chưa cập nhật'}
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Cột 2: Gói Bảo Hành & Thời Gian */}
+                            <div className="p-3 rounded-xl bg-black/40 border border-white/[0.06] space-y-2">
+                              <span className="text-[10px] uppercase font-bold tracking-wider text-[#d4af37] flex items-center gap-1.5">
+                                <FontAwesomeIcon icon={faShieldHalved} />
+                                <span>Gói Bảo Hành</span>
+                              </span>
+                              <div className="text-sm font-bold text-white">
+                                {w.policy?.name || 'Gói Bảo Hành Tiêu Chuẩn'}
+                              </div>
+                              <div className="text-stone-400 text-[11px]">
+                                Thời hạn: <span className="text-white font-medium">{w.policy?.durationMonths || 24} tháng</span>
+                              </div>
+                              <div className="text-stone-400 text-[11px]">
+                                Ngày kích hoạt:{' '}
+                                {w.activatedAt ? (
+                                  <span className="font-mono text-emerald-400 font-semibold">{formatDate(w.activatedAt)}</span>
+                                ) : isPending ? (
+                                  <span className="inline-flex items-center gap-1.5 flex-wrap">
+                                    <span className="text-amber-400 font-medium">Chờ kích hoạt</span>
+                                    <span className="text-stone-400 text-[10px] font-mono">(Tạo: {formatDate(w.startDate)})</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleActivateWarranty(w.id)}
+                                      disabled={activatingId === w.id}
+                                      className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition-all cursor-pointer inline-flex items-center gap-1"
+                                      title="Kích hoạt thẻ bảo hành chính hãng ngay tại quầy cho khách"
+                                    >
+                                      {activatingId === w.id ? (
+                                        <FontAwesomeIcon icon={faSpinner} className="animate-spin text-[9px]" />
+                                      ) : (
+                                        <FontAwesomeIcon icon={faBolt} className="text-[9px]" />
+                                      )}
+                                      <span>Kích hoạt ngay</span>
+                                    </button>
+                                  </span>
+                                ) : (
+                                  <span className="font-mono text-stone-300">{formatDate(w.startDate)}</span>
+                                )}
+                              </div>
+                              <div className="text-stone-400 text-[11px]">
+                                Ngày hết hạn: <span className="font-mono text-stone-300">{formatDate(w.ngayHetBaoHanh)}</span>
+                              </div>
+                              <div className="text-stone-400 text-[10px] italic">
+                                {w.policy?.terms || 'Bảo dưỡng máy, chống nước định kỳ miễn phí'}
+                              </div>
+                            </div>
+
+                            {/* Cột 3: Chủ Sở Hữu */}
+                            <div className="p-3 rounded-xl bg-black/40 border border-white/[0.06] space-y-2">
+                              <span className="text-[10px] uppercase font-bold tracking-wider text-[#d4af37] flex items-center gap-1.5">
+                                <FontAwesomeIcon icon={faUser} />
+                                <span>Chủ Sở Hữu</span>
+                              </span>
+                              <div className="text-sm font-bold text-white">
+                                {w.user?.name || 'Khách vãng lai'}
+                              </div>
+                              <div className="text-stone-400 text-[11px] flex items-center gap-1.5">
+                                <FontAwesomeIcon icon={faPhone} className="text-stone-500" />
+                                <span className="font-mono text-white">{w.user?.phone || 'Chưa cập nhật'}</span>
+                              </div>
+                              <div className="text-stone-400 text-[11px]">
+                                Email: <span className="text-stone-300">{w.user?.email || 'N/A'}</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Hành Động Nhanh: 1-Click Lập Phiếu Tiếp Nhận */}
+                          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-white/[0.08]">
+                            <div className="text-[11px] text-stone-400">
+                              {isExpired ? (
+                                <span className="text-amber-400 font-medium">
+                                  ℹ Đồng hồ đã hết hạn bảo hành. Khi lập phiếu, các hạng mục sẽ được chuyển sang dạng dịch vụ tính phí.
+                                </span>
+                              ) : isPending ? (
+                                <span className="text-amber-300 font-medium">
+                                  ℹ Thẻ bảo hành đang chờ kích hoạt. Bạn có thể bấm &quot;Kích hoạt ngay&quot; ở trên hoặc lập phiếu tiếp nhận theo chính sách.
+                                </span>
+                              ) : (
+                                <span className="text-emerald-400 font-medium">
+                                  ✓ Chiếc đồng hồ này đủ điều kiện tiếp nhận bảo dưỡng / sửa chữa 0đ cho các hạng mục bảo hành.
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              onClick={() => handleStartIntakeFromLookup(w)}
+                              className={`px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 cursor-pointer transition-all shadow-md whitespace-nowrap ${!isExpired
+                                ? 'bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white'
+                                : 'bg-gradient-to-r from-[#d4af37] to-[#b38f28] hover:from-[#e5c04b] hover:to-[#c49a32] text-black'
+                                }`}
+                            >
+                              <span>Lập Phiếu Tiếp Nhận Cho Chiếc Này</span>
+                              <FontAwesomeIcon icon={faArrowRight} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* =========================================================================
+            TAB 1: PHIẾU DỊCH VỤ TIẾP NHẬN (UNIFIED TICKETS)
+        ========================================================================= */}
+        {activeTab === 'tickets' && (
+          <div className="space-y-4">
+            {/* Thanh Phím Tắt Lọc Nhanh Hàng Đợi Thu Ngân & Tiến Trình */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter('all');
+                  setPaymentStatusFilter('all');
+                  setTicketTypeFilter('all');
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  statusFilter === 'all' && paymentStatusFilter === 'all'
+                    ? 'bg-[#d4af37] text-black shadow-md font-bold'
+                    : 'bg-[#08100c] border border-white/[0.08] text-stone-300 hover:bg-white/[0.05]'
+                }`}
+              >
+                Tất Cả Phiếu ({tickets.length})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter('all');
+                  setPaymentStatusFilter('unpaid');
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-2 cursor-pointer ${
+                  paymentStatusFilter === 'unpaid'
+                    ? 'bg-amber-500 text-black font-bold shadow-lg shadow-amber-950/40 ring-2 ring-amber-400'
+                    : stats.unpaidTicketsCount > 0
+                    ? 'bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 animate-pulse'
+                    : 'bg-[#08100c] border border-white/[0.08] text-stone-300 hover:bg-white/[0.05]'
+                }`}
+              >
+                <FontAwesomeIcon icon={faCashRegister} />
+                <span>
+                  {canCollectMoney ? 'Hàng Đợi Chờ Thu Ngân' : 'Đã Chuyển Sang Thu Ngân'}
+                </span>
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-black/40 font-bold text-amber-300">
+                  {stats.unpaidTicketsCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter('received');
+                  setPaymentStatusFilter('all');
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  statusFilter === 'received' && paymentStatusFilter === 'all'
+                    ? 'bg-purple-600 text-white shadow-md font-bold'
+                    : 'bg-[#08100c] border border-white/[0.08] text-stone-300 hover:bg-white/[0.05]'
+                }`}
+              >
+                1. Tiếp Nhận Máy ({stats.receivedTicketsCount})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter('repairing');
+                  setPaymentStatusFilter('all');
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  statusFilter === 'repairing' && paymentStatusFilter === 'all'
+                    ? 'bg-amber-600 text-white shadow-md font-bold'
+                    : 'bg-[#08100c] border border-white/[0.08] text-stone-300 hover:bg-white/[0.05]'
+                }`}
+              >
+                2. Đang Sửa Chữa ({stats.repairingTicketsCount})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter('ready_for_pickup');
+                  setPaymentStatusFilter('all');
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  statusFilter === 'ready_for_pickup' && paymentStatusFilter === 'all'
+                    ? 'bg-sky-600 text-white shadow-md font-bold'
+                    : 'bg-[#08100c] border border-white/[0.08] text-stone-300 hover:bg-white/[0.05]'
+                }`}
+              >
+                3. Chờ Khách Lấy (Quầy Thu Ngân) ({stats.readyPickup})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter('completed');
+                  setPaymentStatusFilter('all');
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  statusFilter === 'completed' && paymentStatusFilter === 'all'
+                    ? 'bg-emerald-600 text-white shadow-md font-bold'
+                    : 'bg-[#08100c] border border-white/[0.08] text-stone-300 hover:bg-white/[0.05]'
+                }`}
+              >
+                4. Đã Bàn Giao ({stats.completedTicketsCount})
+              </button>
+            </div>
+
+            {/* Toolbar Bộ Lọc Đa Chiều */}
+            <div className="p-4 rounded-2xl bg-[#08100c] border border-white/[0.08] space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                {/* Search */}
+                <div className="relative">
+                  <FontAwesomeIcon
+                    icon={faMagnifyingGlass}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-xs"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Tìm mã phiếu, khách, SĐT, số serial..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white placeholder-stone-500 focus:outline-none focus:border-[#d4af37]"
+                  />
+                </div>
+
+                {/* Status Filter */}
+                <div>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-stone-200 focus:outline-none focus:border-[#d4af37]"
+                  >
+                    <option value="all">Tất cả tiến trình (3 giai đoạn)</option>
+                    <option value="received">1. Mới tiếp nhận máy</option>
+                    <option value="repairing">2. Đang sửa chữa / bảo dưỡng</option>
+                    <option value="completed">3. Đã hoàn tất</option>
+                    <option value="cancelled">Đã hủy phiếu</option>
+                  </select>
+                </div>
+
+                {/* Ticket Type Filter */}
+                <div>
+                  <select
+                    value={ticketTypeFilter}
+                    onChange={(e) => setTicketTypeFilter(e.target.value)}
+                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-stone-200 focus:outline-none focus:border-[#d4af37]"
+                  >
+                    <option value="all">Tất cả loại phiếu</option>
+                    <option value="warranty_only">🛡️ Chỉ Bảo Hành (0 ₫)</option>
+                    <option value="paid_only">🔧 Chỉ Dịch Vụ Có Phí</option>
+                    <option value="mixed">⚡ Đơn Kết Hợp (Cả BH & Dịch Vụ)</option>
+                  </select>
+                </div>
+
+                {/* Payment Status Filter */}
+                <div>
+                  <select
+                    value={paymentStatusFilter}
+                    onChange={(e) => setPaymentStatusFilter(e.target.value)}
+                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-stone-200 focus:outline-none focus:border-[#d4af37]"
+                  >
+                    <option value="all">Tất cả trạng thái tiền</option>
+                    <option value="unpaid">Chưa thanh toán</option>
+                    <option value="paid">Đã thanh toán xong</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Counter & Clear Button */}
+              {(search || statusFilter !== 'all' || ticketTypeFilter !== 'all' || paymentStatusFilter !== 'all') && (
+                <div className="flex items-center justify-between pt-2 border-t border-white/[0.04] text-[11px]">
+                  <span className="text-stone-400">
+                    Tìm thấy <strong className="text-[#d4af37]">{filteredTickets.length}</strong> / {tickets.length} phiếu
+                  </span>
+                  <button
+                    onClick={() => {
+                      setSearch('');
+                      setStatusFilter('all');
+                      setTicketTypeFilter('all');
+                      setPaymentStatusFilter('all');
+                    }}
+                    className="text-[#d4af37] hover:underline flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <FontAwesomeIcon icon={faArrowsRotate} className="text-[10px]" />
+                    <span>Đặt lại bộ lọc</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Bảng Danh Sách Phiếu Tiếp Nhận */}
+            <div className="luxury-card rounded-2xl border border-white/[0.08] overflow-hidden bg-[#08100c] shadow-lg">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#0c1611]/80 border-b border-white/[0.08] text-stone-400 uppercase tracking-wider text-[10px]">
+                    <tr>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Mã Phiếu & Ngày</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Khách Hàng</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Cỗ Máy Đồng Hồ</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Các Hạng Mục Kỹ Thuật</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap text-right">Chi Phí Khách Trả</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap text-center">Tiến Trình</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap text-center">Thanh Toán</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap text-right">Thao Tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.04]">
+                    {loading ? (
+                      <tr>
+                        <td colSpan={8} className="text-center py-12 text-stone-400">
+                          <FontAwesomeIcon icon={faSpinner} className="animate-spin text-xl text-[#d4af37] mb-2 block mx-auto" />
+                          Đang tải danh sách phiếu dịch vụ...
+                        </td>
+                      </tr>
+                    ) : filteredTickets.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="text-center py-12 text-stone-500">
+                          {tickets.length === 0
+                            ? 'Chưa có phiếu tiếp nhận kỹ thuật nào trong hệ thống.'
+                            : 'Không tìm thấy phiếu nào phù hợp với bộ lọc.'}
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredTickets.map((t) => {
+                        const statusBadge = getStatusBadge(t.status);
+                        const isMixed = Number(t.warrantyCoverageAmount) > 0 && Number(t.finalAmount) > 0;
+                        const isWarrantyOnly = Number(t.finalAmount) === 0 && Number(t.warrantyCoverageAmount) > 0;
+
+                        return (
+                          <tr key={t.id} className="hover:bg-white/[0.02] transition-colors">
+                            {/* Mã & Ngày */}
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              <div className="font-bold text-sm text-[#d4af37] font-mono">{t.ticketCode}</div>
+                              <div className="text-[10px] text-stone-400 font-mono mt-0.5">
+                                Nhận: {formatDate(t.receivedDate)}
+                              </div>
+                              {t.appointmentDate && (
+                                <div className="text-[10px] text-sky-400/80 font-mono">
+                                  Hẹn: {formatDate(t.appointmentDate)}
+                                </div>
+                              )}
+                            </td>
+
+                            {/* Khách hàng */}
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              <div className="font-semibold text-stone-200">{t.customerName}</div>
+                              <div className="text-[10px] text-stone-400 font-mono flex items-center gap-1 mt-0.5">
+                                <FontAwesomeIcon icon={faPhone} className="text-[9px]" />
+                                <span>{t.customerPhone}</span>
+                              </div>
+                            </td>
+
+                            {/* Cỗ máy */}
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              {t.isExternalWatch ? (
+                                <div>
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 mr-1">
+                                    Máy Ngoài
+                                  </span>
+                                  <span className="font-medium text-stone-200">
+                                    {t.externalBrand} {t.externalModel}
+                                  </span>
+                                  {t.externalSerial && (
+                                    <div className="text-[10px] text-stone-500 font-mono">SN: {t.externalSerial}</div>
+                                  )}
+                                </div>
+                              ) : (
+                                <div>
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mr-1">
+                                    Mua Tại Shop
+                                  </span>
+                                  <span className="font-medium text-stone-200">
+                                    {t.serialNumber?.variant?.product?.name || 'Đồng hồ chính hãng'}
+                                  </span>
+                                  <div className="text-[10px] text-[#d4af37] font-mono">
+                                    SN: {t.serialNumber?.serialNumber}
+                                  </div>
+                                </div>
+                              )}
+                            </td>
+
+                            {/* Các Hạng Mục */}
+                            <td className="py-3.5 px-4">
+                              <div className="space-y-1 max-w-xs">
+                                {t.items && t.items.length > 0 ? (
+                                  t.items.slice(0, 2).map((it, idx) => (
+                                    <div key={idx} className="flex items-center gap-1.5 text-[11px] truncate">
+                                      <span
+                                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${it.itemType === 'warranty' ? 'bg-[#d4af37]' : 'bg-sky-400'
+                                          }`}
+                                      />
+                                      <span className="truncate text-stone-300">{it.serviceName}</span>
+                                      <span className="text-[10px] text-stone-500 font-mono shrink-0">
+                                        ({it.itemType === 'warranty' ? 'BH 0đ' : formatVND(it.finalAmount)})
+                                      </span>
+                                    </div>
+                                  ))
+                                ) : (
+                                  <span className="text-stone-500 italic">Chưa có hạng mục</span>
+                                )}
+                                {t.items && t.items.length > 2 && (
+                                  <div className="text-[10px] text-stone-400">+{t.items.length - 2} hạng mục khác...</div>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Chi Phí Khách Trả */}
+                            <td className="py-3.5 px-4 whitespace-nowrap text-right font-mono">
+                              <div className="font-bold text-sm text-[#d4af37]">{formatVND(t.finalAmount)}</div>
+                              {Number(t.warrantyCoverageAmount) > 0 && (
+                                <div className="text-[10px] text-emerald-400">
+                                  Hãng BH: {formatVND(t.warrantyCoverageAmount)}
+                                </div>
+                              )}
+                              {isMixed && (
+                                <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                                  Đơn Kết Hợp
+                                </span>
+                              )}
+                              {isWarrantyOnly && (
+                                <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/30">
+                                  Bảo Hành 100%
+                                </span>
+                              )}
+                            </td>
+
+                            {/* Tiến Trình */}
+                            <td className="py-3.5 px-4 whitespace-nowrap text-center">
+                              <span
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium border ${statusBadge.cls}`}
+                              >
+                                {statusBadge.label}
+                              </span>
+                              {t.technician && (
+                                <div className="text-[10px] text-stone-400 font-mono mt-1">
+                                  Thợ: {t.technician.name}
+                                </div>
+                              )}
+                            </td>
+
+                            {/* Thanh Toán */}
+                            <td className="py-3.5 px-4 whitespace-nowrap text-center">
+                              {t.paymentStatus === 'paid' ? (
+                                <div className="space-y-0.5">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                    <FontAwesomeIcon icon={faCheck} className="text-[9px]" />
+                                    Đã Thanh Toán
+                                  </span>
+                                  {t.paymentMethod && (
+                                    <div className="text-[10px] text-stone-400 capitalize">
+                                      {t.paymentMethod === 'cash'
+                                        ? 'Tiền mặt'
+                                        : t.paymentMethod === 'bank'
+                                          ? 'Chuyển khoản'
+                                          : 'Quẹt thẻ'}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : Number(t.finalAmount) === 0 ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                  <FontAwesomeIcon icon={faShieldHalved} className="text-[9px]" />
+                                  Miễn Phí (0₫)
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                  <FontAwesomeIcon icon={faClock} className="text-[9px]" />
+                                  {canCollectMoney ? 'Chờ Thu Tiền' : 'Đã Chuyển Thu Ngân'}
+                                </span>
+                              )}
+                            </td>
+
+                            {/* Thao Tác */}
+                            <td className="py-3.5 px-4 whitespace-nowrap text-right space-x-1.5">
+                              {/* Nút Xem Chi Tiết */}
+                              <button
+                                onClick={() => setDetailTicket(t)}
+                                className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-stone-300 border border-white/[0.08] text-[11px] transition-all cursor-pointer"
+                                title="Xem chi tiết phiếu"
+                              >
+                                <FontAwesomeIcon icon={faReceipt} />
+                              </button>
+
+                              {/* Nút Cập Nhật Tiến Độ */}
+                              {canManage && t.status !== 'completed' && t.status !== 'cancelled' && (
+                                <button
+                                  onClick={() => {
+                                    setUpdatingTicket(t);
+                                    setStatusForm({
+                                      status: t.status,
+                                      assignedTechnicianId: t.assignedTechnicianId ? String(t.assignedTechnicianId) : '',
+                                      appointmentDate: t.appointmentDate ? t.appointmentDate.split('T')[0] : '',
+                                      note: t.note || '',
+                                    });
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/25 text-[11px] transition-all cursor-pointer"
+                                  title="Cập nhật tiến trình thợ"
+                                >
+                                  <FontAwesomeIcon icon={faPenToSquare} />
+                                </button>
+                              )}
+
+                              {/* Nút Thu Tiền & Bàn Giao: Chỉ Thu Ngân (Sales/Cashier) hoặc Admin/Manager mới có quyền */}
+                              {canCollectMoney && t.paymentStatus === 'unpaid' && t.status !== 'cancelled' ? (
+                                t.status === 'ready_for_pickup' ? (
+                                  <button
+                                    onClick={() => {
+                                      setPayingTicket(t);
+                                      setPayMethod('cash');
+                                      setPayNote('');
+                                      setPayCompleteAndDeliver(true);
+                                    }}
+                                    className={`px-3 py-1.5 rounded-lg text-white font-semibold text-[11px] shadow-sm transition-all cursor-pointer inline-flex items-center gap-1 ${
+                                      Number(t.finalAmount) === 0
+                                        ? 'bg-sky-600 hover:bg-sky-500'
+                                        : 'bg-emerald-600 hover:bg-emerald-500'
+                                    }`}
+                                    title={Number(t.finalAmount) === 0 ? 'Bàn giao cỗ máy bảo hành miễn phí (0₫)' : 'Thu tiền vào ca trực và trao cỗ máy cho khách'}
+                                  >
+                                    <FontAwesomeIcon icon={Number(t.finalAmount) === 0 ? faCheck : faMoneyBillWave} />
+                                    <span>{Number(t.finalAmount) === 0 ? 'Bàn Giao Máy (0₫)' : 'Thu Tiền & Trao Máy'}</span>
+                                  </button>
+                                ) : (
+                                  <span
+                                    className="px-2.5 py-1.5 rounded-lg text-[10px] font-mono font-medium bg-white/[0.04] text-stone-400 border border-white/[0.08] whitespace-nowrap inline-flex items-center gap-1"
+                                    title="Cỗ máy đang ở phòng kỹ thuật, chưa được thợ hoàn tất và bàn giao ra quầy thu ngân."
+                                  >
+                                    <FontAwesomeIcon icon={faClock} className="text-[9px]" />
+                                    <span>{t.status === 'received' ? 'Chờ Thợ Kiểm Tra' : 'Thợ Đang Sửa Trong Lab'}</span>
+                                  </span>
+                                )
+                              ) : isTechnician && t.paymentStatus === 'unpaid' && Number(t.finalAmount) > 0 && t.status !== 'cancelled' ? (
+                                <span
+                                  className="px-2.5 py-1.5 rounded-lg text-[10px] font-mono font-medium bg-amber-500/10 text-amber-300 border border-amber-500/25 whitespace-nowrap inline-block"
+                                  title="Phiếu này đang chờ Thu Ngân thu tiền. Kỹ thuật viên không có quyền thu tiền."
+                                >
+                                  {t.status === 'ready_for_pickup' ? 'Đã Giao Quầy Thu Ngân' : 'Chờ Thu Ngân Thu'}
+                                </span>
+                              ) : null}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            TAB 2: LỊCH HẸN VIP SALON (BOOKINGS)
+        ========================================================================= */}
+        {activeTab === 'bookings' && (
+          <div className="space-y-4">
+            <div className="luxury-card rounded-2xl border border-white/[0.08] overflow-hidden bg-[#08100c] shadow-lg">
+              <div className="p-4 border-b border-white/[0.08] flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                  <FontAwesomeIcon icon={faCalendarDays} className="text-[#d4af37]" />
+                  <span>Danh Sách Đặt Lịch Hẹn Bảo Dưỡng Từ Khách Hàng</span>
+                </h3>
+                <span className="text-xs font-mono text-stone-400">{bookings.length} cuộc hẹn</span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#0c1611]/80 border-b border-white/[0.08] text-stone-400 uppercase tracking-wider text-[10px]">
+                    <tr>
+                      <th className="py-3 px-4 whitespace-nowrap">Khách Hàng</th>
+                      <th className="py-3 px-4 whitespace-nowrap">Số Điện Thoại</th>
+                      <th className="py-3 px-4 whitespace-nowrap">Gói Dịch Vụ</th>
+                      <th className="py-3 px-4 min-w-[140px]">Cỗ Máy Dự Kiến</th>
+                      <th className="py-3 px-4 whitespace-nowrap">Ngày & Giờ Hẹn</th>
+                      <th className="py-3 px-4 whitespace-nowrap">Địa Điểm</th>
+                      <th className="py-3 px-4 text-center whitespace-nowrap">Trạng Thái</th>
+                      <th className="py-3 px-4 text-center whitespace-nowrap sticky right-0 bg-[#0c1611] shadow-[-12px_0_15px_-4px_rgba(0,0,0,0.8)] z-10 border-l border-white/[0.08]">
+                        Thao Tác
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.04]">
+                    {bookings.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="text-center py-10 text-stone-500">
+                          Chưa có lịch hẹn nào từ khách hàng.
+                        </td>
+                      </tr>
+                    ) : (
+                      bookings.map((b) => (
+                        <tr key={b.id} className="hover:bg-white/[0.02]">
+                          <td className="py-3 px-4 font-semibold text-white whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span>{b.customerName}</span>
+                              {b.status !== 'completed' && (
+                                b.note?.includes('[Đặt Lịch Đổi Trả Sản Phẩm]') ? (
+                                  <Link
+                                    href={`/returns?orderSearch=${encodeURIComponent(b.watchInfo || '')}&bookingId=${b.id}&reason=${encodeURIComponent(b.note || '')}`}
+                                    className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40 hover:bg-sky-500 hover:text-white transition-all inline-flex items-center gap-1 cursor-pointer"
+                                    title="Chuyển sang lập phiếu đổi trả"
+                                  >
+                                    <FontAwesomeIcon icon={faRotateLeft} className="text-[9px]" /> Đổi Trả
+                                  </Link>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStartIntakeFromBooking(b)}
+                                    className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#d4af37]/20 text-[#d4af37] border border-[#d4af37]/40 hover:bg-[#d4af37] hover:text-black transition-all inline-flex items-center gap-1 cursor-pointer"
+                                    title="Lấy nhanh thông tin để lập phiếu tiếp nhận"
+                                  >
+                                    <FontAwesomeIcon icon={faBolt} className="text-[9px]" /> Lập Phiếu
+                                  </button>
+                                )
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 font-mono text-stone-300 whitespace-nowrap">{b.customerPhone}</td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            {b.note?.includes('[Đặt Lịch Đổi Trả Sản Phẩm]') ? (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-500/15 text-sky-400 border border-sky-500/30">
+                                <FontAwesomeIcon icon={faRotateLeft} className="text-[10px]" />
+                                <span>Đổi Trả Sản Phẩm</span>
+                              </span>
+                            ) : (
+                              <span className="text-emerald-400">{b.service?.name || 'Bảo dưỡng định kỳ'}</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-stone-300">
+                            <div className="font-medium text-white">{b.watchInfo || 'Chưa cung cấp'}</div>
+                            {b.note && (
+                              <div className="text-[11px] text-stone-400 font-light mt-0.5 line-clamp-1 italic max-w-xs" title={b.note}>
+                                {b.note}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 font-mono text-[#d4af37] whitespace-nowrap">
+                            {formatDate(b.preferredDate)} {b.timeSlot ? `(${b.timeSlot})` : ''}
+                          </td>
+                          <td className="py-3 px-4 text-stone-400 whitespace-nowrap">
+                            {b.locationType === 'home' ? 'Tại Nhà Khách' : b.salonBranch || 'Showroom'}
+                          </td>
+                          <td className="py-3 px-4 text-center whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 ${b.status === 'completed'
+                                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                : b.status === 'confirmed'
+                                  ? 'bg-sky-500/15 text-sky-400 border-sky-500/30'
+                                  : 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                                }`}
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-current shrink-0" />
+                              <span>
+                                {b.status === 'completed'
+                                  ? 'Đã Tiếp Đón'
+                                  : b.status === 'confirmed'
+                                    ? 'Đã Xác Nhận'
+                                    : 'Chờ Tiếp Nhận'}
+                              </span>
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-center whitespace-nowrap sticky right-0 bg-[#08100c] shadow-[-12px_0_15px_-4px_rgba(0,0,0,0.8)] z-10 border-l border-white/[0.06]">
+                            {b.status === 'completed' ? (
+                              <span className="text-[11px] text-emerald-400/80 font-mono italic flex items-center justify-center gap-1">
+                                <FontAwesomeIcon icon={faCheck} className="text-[10px]" />
+                                <span>Đã lập phiếu</span>
+                              </span>
+                            ) : b.note?.includes('[Đặt Lịch Đổi Trả Sản Phẩm]') ? (
+                              <Link
+                                href={`/returns?orderSearch=${encodeURIComponent(b.watchInfo || '')}&bookingId=${b.id}&reason=${encodeURIComponent(b.note || '')}`}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-sky-600 to-indigo-700 hover:from-sky-500 hover:to-indigo-600 text-white shadow-md hover:shadow-sky-500/20 transition-all cursor-pointer whitespace-nowrap"
+                                title="Chuyển sang lập Phiếu Đổi Trả Sản Phẩm"
+                              >
+                                <FontAwesomeIcon icon={faRotateLeft} className="text-[11px]" />
+                                <span>Lập Phiếu Đổi Trả</span>
+                              </Link>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleStartIntakeFromBooking(b)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-[#d4af37] to-[#b38f28] hover:from-[#e5c04b] hover:to-[#c49a32] text-black shadow-md hover:shadow-[#d4af37]/20 transition-all cursor-pointer whitespace-nowrap"
+                                title="Lấy nhanh thông tin khách hàng và cỗ máy để lập phiếu tiếp nhận"
+                              >
+                                <FontAwesomeIcon icon={faBolt} className="text-[11px]" />
+                                <span>Tiếp Nhận & Lập Phiếu</span>
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            TAB 3: BẢNG GIÁ DỊCH VỤ KỸ THUẬT (SERVICES)
+        ========================================================================= */}
+        {activeTab === 'services' && (
+          <div className="space-y-4">
+            <div className="luxury-card rounded-2xl border border-white/[0.08] overflow-hidden bg-[#08100c] shadow-lg">
+              <div className="p-4 border-b border-white/[0.08] flex items-center justify-between">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                    <FontAwesomeIcon icon={faTag} className="text-[#d4af37]" />
+                    <span>Bảng Giá Niêm Yết Dịch Vụ Sửa Chữa & Bảo Dưỡng</span>
+                  </h3>
+                  <span className="text-[11px] text-stone-400">
+                    Áp dụng cho việc tính phí khi lập phiếu tiếp nhận
+                  </span>
+                </div>
+                <Link
+                  href="/services"
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#d4af37]/10 text-[#d4af37] border border-[#d4af37]/30 hover:bg-[#d4af37]/20 transition-all flex items-center gap-1.5"
+                >
+                  <FontAwesomeIcon icon={faWrench} />
+                  <span>Quản Lý & Cập Nhật Giá Dịch Vụ</span>
+                  <FontAwesomeIcon icon={faArrowRight} className="text-[10px]" />
+                </Link>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#0c1611]/80 border-b border-white/[0.08] text-stone-400 uppercase tracking-wider text-[10px]">
+                    <tr>
+                      <th className="py-3 px-4">Tên Gói Dịch Vụ</th>
+                      <th className="py-3 px-4">Phân Loại Kỹ Thuật</th>
+                      <th className="py-3 px-4 text-right">Đơn Giá Niêm Yết</th>
+                      <th className="py-3 px-4 text-center">Thời Gian Dự Kiến</th>
+                      <th className="py-3 px-4 text-center">Chính Sách Bảo Hành</th>
+                      <th className="py-3 px-4 text-center">Trạng Thái</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.04]">
+                    {services.map((s) => (
+                      <tr key={s.id} className="hover:bg-white/[0.02]">
+                        <td className="py-3 px-4 font-semibold text-white">{s.name}</td>
+                        <td className="py-3 px-4 capitalize text-stone-400">{s.serviceType}</td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-[#d4af37]">
+                          {formatVND(s.basePrice)}
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono text-stone-300">{s.estimatedDays} ngày</td>
+                        <td className="py-3 px-4 text-center">
+                          {s.isWarrantyEligible ? (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                              Áp dụng BH Miễn Phí
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded text-[10px] text-stone-400 bg-white/[0.04] border border-white/[0.08]">
+                              Luôn tính phí
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <span
+                            className={`w-2 h-2 rounded-full inline-block ${s.isActive ? 'bg-emerald-400' : 'bg-stone-500'
+                              }`}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            MODAL 1: LẬP PHIẾU TIẾP NHẬN KỸ THUẬT MỚI (INTAKE WORKSHOP MODAL)
+        ========================================================================= */}
+        {showCreateModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+            <div className="luxury-card w-full max-w-3xl p-6 rounded-2xl border border-white/[0.1] bg-[#0c130e] space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-white tracking-wide uppercase flex items-center gap-2">
+                    <FontAwesomeIcon icon={faWrench} className="text-[#d4af37]" />
+                    Lập Phiếu Tiếp Nhận Dịch Vụ Kỹ Thuật & Bảo Hành
+                  </h3>
+                  <span className="text-[11px] text-stone-400">
+                    Hỗ trợ đồng hồ mua tại shop hoặc đồng hồ ngoài, đa hạng mục kèm báo giá
+                  </span>
+                </div>
+                <button onClick={() => setShowCreateModal(false)} className="p-1 text-stone-400 hover:text-white">
+                  <FontAwesomeIcon icon={faXmark} />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateTicket} className="space-y-4 text-xs">
+                {/* Thanh Lấy Nhanh từ Lịch Hẹn VIP Salon nếu có cuộc hẹn chờ tiếp nhận */}
+                {bookings.filter((b) => b.status !== 'completed').length > 0 && (
+                  <div className="p-3 rounded-xl bg-gradient-to-r from-[#d4af37]/15 to-[#b38f28]/10 border border-[#d4af37]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2">
+                      <div className="w-6 h-6 rounded-lg bg-[#d4af37]/20 text-[#d4af37] flex items-center justify-center text-xs">
+                        <FontAwesomeIcon icon={faBolt} />
+                      </div>
+                      <div>
+                        <span className="text-[11px] font-bold text-white block">
+                          ⚡ Lấy nhanh thông tin từ Lịch Hẹn VIP Salon ({bookings.filter((b) => b.status !== 'completed').length} hẹn chờ tiếp nhận)
+                        </span>
+                        <span className="text-[10px] text-stone-400">
+                          Chọn lịch hẹn để tự động điền khách hàng, cỗ máy, gói dịch vụ và ưu tiên bảo hành
+                        </span>
+                      </div>
+                    </div>
+                    <select
+                      onChange={(e) => {
+                        const bId = Number(e.target.value);
+                        const b = bookings.find((item) => item.id === bId);
+                        if (b) handleStartIntakeFromBooking(b);
+                      }}
+                      value={intakeBookingId || ''}
+                      className="px-3 py-1.5 text-xs bg-black/80 border border-[#d4af37]/50 rounded-lg text-amber-300 font-medium focus:outline-none cursor-pointer"
+                    >
+                      <option value="">-- Chọn khách hẹn để nạp nhanh dữ liệu --</option>
+                      {bookings
+                        .filter((b) => b.status !== 'completed')
+                        .map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.customerName} - {b.customerPhone} ({b.watchInfo?.slice(0, 28) || 'Salon'}...)
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* 1. Thông Tin Khách Hàng */}
+                <div className="p-3.5 rounded-xl bg-black/50 border border-white/[0.06] space-y-3">
+                  <div className="text-[11px] uppercase tracking-wider text-[#d4af37] font-bold flex items-center gap-1.5">
+                    <FontAwesomeIcon icon={faUser} />
+                    <span>1. Thông Tin Khách Hàng</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-stone-300 block mb-1">
+                        Họ và Tên Khách Hàng <span className="text-rose-400">*</span>:
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="VD: Nguyễn Văn Hoàng"
+                        value={ticketForm.customerName}
+                        onChange={(e) => setTicketForm({ ...ticketForm, customerName: e.target.value })}
+                        className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-stone-300 block mb-1">
+                        Số Điện Thoại Liên Hệ <span className="text-rose-400">*</span>:
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        placeholder="VD: 0987654321"
+                        value={ticketForm.customerPhone}
+                        onChange={(e) => setTicketForm({ ...ticketForm, customerPhone: e.target.value })}
+                        className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-mono focus:outline-none focus:border-[#d4af37]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Thông Tin Cỗ Máy Đồng Hồ */}
+                <div className="p-3.5 rounded-xl bg-black/50 border border-white/[0.06] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[11px] uppercase tracking-wider text-[#d4af37] font-bold flex items-center gap-1.5">
+                      <FontAwesomeIcon icon={faShieldHalved} />
+                      <span>2. Nguồn Gốc & Thông Tin Cỗ Máy</span>
+                    </div>
+
+                    {/* Switch Máy Shop vs Máy Ngoài */}
+                    <div className="flex items-center gap-2 bg-white/[0.04] p-1 rounded-lg border border-white/[0.08]">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleExternalWatch(false)}
+                        className={`px-2.5 py-1 rounded text-[10px] font-semibold transition-all ${!ticketForm.isExternalWatch ? 'bg-emerald-600 text-white shadow-sm' : 'text-stone-400'
+                          }`}
+                      >
+                        Mua Tại Shop
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleExternalWatch(true)}
+                        className={`px-2.5 py-1 rounded text-[10px] font-semibold transition-all ${ticketForm.isExternalWatch ? 'bg-purple-600 text-white shadow-sm' : 'text-stone-400'
+                          }`}
+                      >
+                        Đồng Hồ Khách Mang Ngoài
+                      </button>
+                    </div>
+                  </div>
+
+                  {!ticketForm.isExternalWatch ? (
+                    <div className="space-y-3">
+                      <div>
+                        <label className="text-stone-300 block mb-1">
+                          Số Serial Khắc Trên Nắp Đáy (Hoặc Mã Thẻ Bảo Hành / SĐT Khách):
+                        </label>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            placeholder="Nhập số Serial cỗ máy (VD: OME-882991) hoặc Mã thẻ..."
+                            value={modalSerialInput}
+                            onChange={(e) => setModalSerialInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleCheckSerialInModal();
+                              }
+                            }}
+                            className="flex-1 px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-mono focus:outline-none focus:border-[#d4af37]"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleCheckSerialInModal}
+                            disabled={modalSerialChecking}
+                            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold rounded-lg flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap text-xs"
+                          >
+                            {modalSerialChecking ? (
+                              <FontAwesomeIcon icon={faSpinner} className="animate-spin" />
+                            ) : (
+                              <FontAwesomeIcon icon={faShieldHalved} />
+                            )}
+                            <span>Kiểm Tra Seri</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Thẻ Hiển Thị Kết Quả Xác Thực Cỗ Máy */}
+                      {modalSerialInfo ? (
+                        <div className="p-3 rounded-lg bg-emerald-950/30 border border-emerald-500/30 space-y-1.5 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="text-emerald-400 font-bold flex items-center gap-1.5">
+                              <FontAwesomeIcon icon={faCircleCheck} />
+                              Đã xác thực cỗ máy trong hệ thống (ID #{modalSerialInfo.serialNumberId || modalSerialInfo.serialNumber?.id})
+                            </span>
+                            {new Date(modalSerialInfo.ngayHetBaoHanh) >= new Date() ? (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                                🛡️ Còn BH đến {formatDate(modalSerialInfo.ngayHetBaoHanh)}
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                                ⚠️ Hết BH ngày {formatDate(modalSerialInfo.ngayHetBaoHanh)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-stone-300">
+                            <strong>Sản phẩm:</strong> {modalSerialInfo.serialNumber?.variant?.product?.name || 'Đồng hồ chính hãng'} ({modalSerialInfo.serialNumber?.variant?.sku || 'SKU N/A'})
+                          </div>
+                          <div className="text-stone-400 flex items-center gap-4 text-[11px] flex-wrap">
+                            <span><strong>Serial nắp đáy:</strong> <span className="font-mono text-[#d4af37] font-bold">{modalSerialInfo.serialNumber?.serialNumber}</span></span>
+                            <span><strong>Thẻ BH Điện Tử:</strong> <span className="font-mono text-stone-300">{modalSerialInfo.cardCode}</span></span>
+                            <span><strong>Khách:</strong> {modalSerialInfo.user?.name} ({modalSerialInfo.user?.phone})</span>
+                          </div>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-1.5 p-2 rounded-lg bg-stone-500/10 border border-white/[0.06] text-[11px] font-mono text-stone-400">
-                          <FontAwesomeIcon icon={faMoneyBillWave} className="text-xs text-stone-500" />
-                          <span>Dịch vụ tính phí ngoài</span>
+                        <div className="text-[11px] text-stone-400 flex items-center gap-1.5">
+                          <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
+                          <span>Nhập số Serial và bấm &quot;Kiểm Tra Seri&quot; để hệ thống tự động nhận diện đồng hồ, kiểm tra bảo hành và điền thông tin khách.</span>
                         </div>
                       )}
                     </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="text-stone-300 block mb-1">Thương Hiệu Ngoài:</label>
+                        <input
+                          type="text"
+                          placeholder="VD: Rolex, Omega, Patek..."
+                          value={ticketForm.externalBrand}
+                          onChange={(e) => setTicketForm({ ...ticketForm, externalBrand: e.target.value })}
+                          className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-stone-300 block mb-1">Dòng Máy / Model:</label>
+                        <input
+                          type="text"
+                          placeholder="VD: Submariner Date, Seamaster..."
+                          value={ticketForm.externalModel}
+                          onChange={(e) => setTicketForm({ ...ticketForm, externalModel: e.target.value })}
+                          className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-stone-300 block mb-1">Số Serial Dập Trên Vỏ Máy:</label>
+                        <input
+                          type="text"
+                          placeholder="VD: RLX-882991"
+                          value={ticketForm.externalSerial}
+                          onChange={(e) => setTicketForm({ ...ticketForm, externalSerial: e.target.value })}
+                          className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-mono focus:outline-none focus:border-[#d4af37]"
+                        />
+                      </div>
+                    </div>
+                  )}
 
-                    <div className="flex items-center justify-between py-2 px-3 rounded-lg bg-black/40 border border-white/[0.04] text-xs">
-                      <span className="text-stone-400">Đơn giá niêm yết:</span>
-                      <span className="font-mono font-bold text-[#d4af37]">
-                        {formatVND(item.basePrice)}
+                  <div>
+                    <label className="text-stone-300 block mb-1">Mô Tả Hiện Trạng Ngoại Quan Lúc Nhận:</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Ghi rõ vết trầy viền bezel, xước mặt kính, tình trạng dây đeo lúc tiếp nhận để tránh tranh chấp..."
+                      value={ticketForm.visualConditionDescription}
+                      onChange={(e) => setTicketForm({ ...ticketForm, visualConditionDescription: e.target.value })}
+                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                    />
+                  </div>
+                </div>
+
+                {/* 3. Bảng Kê Hạng Mục (Line Items Builder) */}
+                <div className="p-3.5 rounded-xl bg-black/50 border border-white/[0.06] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[11px] uppercase tracking-wider text-[#d4af37] font-bold flex items-center gap-1.5">
+                      <FontAwesomeIcon icon={faTag} />
+                      <span>3. Bảng Kê Hạng Mục Kỹ Thuật (Bảo Hành & Tính Phí)</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddItem}
+                      className="px-2.5 py-1 bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#d4af37] border border-[#d4af37]/30 rounded-lg text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                    >
+                      <FontAwesomeIcon icon={faPlus} />
+                      <span>Thêm Hạng Mục</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {ticketForm.items.map((item, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3 rounded-lg bg-black/60 border border-white/[0.06] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center text-xs"
+                      >
+                        {/* Chọn dịch vụ */}
+                        <div className="sm:col-span-4">
+                          <label className="text-stone-400 text-[10px] block mb-0.5">Tên Hạng Mục / Gói Dịch Vụ:</label>
+                          <select
+                            value={item.serviceId}
+                            onChange={(e) => handleItemChange(idx, 'serviceId', e.target.value)}
+                            className="w-full px-2.5 py-1.5 bg-stone-900 border border-white/[0.1] rounded text-white text-xs"
+                          >
+                            <option value="">-- Chọn dịch vụ có sẵn --</option>
+                            {services.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name} ({formatVND(s.basePrice)}) {!s.isWarrantyEligible ? '• [Có phí]' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Phân loại Bảo hành vs Tính phí */}
+                        {(() => {
+                          const selectedSvc = services.find((s) => String(s.id) === String(item.serviceId));
+                          const isSvcEligible = selectedSvc ? Boolean(selectedSvc.isWarrantyEligible) : true;
+                          const canBeWarranty = isModalWatchUnderWarranty && isSvcEligible;
+
+                          return (
+                            <div className="sm:col-span-3">
+                              <div className="flex items-center justify-between mb-0.5">
+                                <label className="text-stone-400 text-[10px] block">Phân Loại:</label>
+                                {selectedSvc && !selectedSvc.isWarrantyEligible && (
+                                  <span className="text-[9px] text-amber-400 font-semibold tracking-tight">
+                                    Bắt buộc có phí
+                                  </span>
+                                )}
+                              </div>
+                              <select
+                                value={item.itemType}
+                                onChange={(e) => handleItemChange(idx, 'itemType', e.target.value)}
+                                className={`w-full px-2.5 py-1.5 border rounded text-xs font-semibold ${item.itemType === 'warranty'
+                                  ? 'bg-[#d4af37]/20 border-[#d4af37]/40 text-[#d4af37]'
+                                  : 'bg-sky-950/40 border-sky-500/40 text-sky-300'
+                                  }`}
+                              >
+                                <option value="paid_service">🔧 Dịch Vụ (Có Phí)</option>
+                                <option
+                                  value="warranty"
+                                  disabled={!canBeWarranty}
+                                  className={!canBeWarranty ? 'text-stone-500 bg-stone-900' : ''}
+                                >
+                                  🛡️ Bảo Hành (Miễn Phí 0₫) {!canBeWarranty ? (selectedSvc && !selectedSvc.isWarrantyEligible ? '(Không áp dụng BH)' : '(Không đủ điều kiện)') : ''}
+                                </option>
+                              </select>
+                            </div>
+                          );
+                        })()}
+
+                        {/* Đơn giá */}
+                        <div className="sm:col-span-3">
+                          <label className="text-stone-400 text-[10px] block mb-0.5">Đơn Giá Niêm Yết (₫):</label>
+                          <input
+                            type="number"
+                            value={item.price}
+                            onChange={(e) => handleItemChange(idx, 'price', e.target.value)}
+                            className="w-full px-2.5 py-1.5 bg-stone-900 border border-white/[0.1] rounded text-white font-mono text-xs"
+                          />
+                        </div>
+
+                        {/* Xóa dòng */}
+                        <div className="sm:col-span-2 text-right pt-3 sm:pt-0">
+                          {ticketForm.items.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(idx)}
+                              className="p-1.5 text-stone-500 hover:text-rose-400 transition-colors"
+                              title="Xóa hạng mục này"
+                            >
+                              <FontAwesomeIcon icon={faTrash} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Hộp Tổng Tiền Đối Soát Trực Quan */}
+                  <div className="p-3 rounded-lg bg-[#006039]/15 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div>
+                      <span className="text-stone-400">Tổng chi phí: </span>
+                      <strong className="text-stone-200 font-mono">{formatVND(formCalculations.totalCost)}</strong>
+                    </div>
+                    <div>
+                      <span className="text-emerald-400">Hãng BH chi trả: </span>
+                      <strong className="text-emerald-400 font-mono">
+                        - {formatVND(formCalculations.warrantyCoverage)}
+                      </strong>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-stone-300 font-semibold">Khách Thực Trả: </span>
+                      <strong className="text-base text-[#d4af37] font-mono font-bold">
+                        {formatVND(formCalculations.finalAmount)}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. Phân Công & Ngày Hẹn */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-black/50 border border-white/[0.06]">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-stone-300 block">Kỹ Thuật Viên Tiếp Nhận:</label>
+                      <span className="text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
+                        <FontAwesomeIcon icon={faCheck} className="text-[9px]" />
+                        <span>Tự động nhận diện thợ</span>
                       </span>
                     </div>
+                    {isTechnician ? (
+                      <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-sm font-bold border border-emerald-500/30">
+                            <FontAwesomeIcon icon={faUserTie} />
+                          </div>
+                          <div>
+                            <div className="text-white text-xs font-bold flex items-center gap-1.5">
+                              <span>★ {admin?.name}</span>
+                              <span className="font-mono text-[10px] text-emerald-400 font-semibold">({admin?.staffCode || 'TECH'})</span>
+                            </div>
+                            <div className="text-[10px] text-stone-400">
+                              Kỹ thuật viên tiếp nhận (Tự động ghi nhận theo thợ đang lập phiếu)
+                            </div>
+                          </div>
+                        </div>
+                        <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-mono flex items-center gap-1 border border-emerald-500/40 shrink-0">
+                          <FontAwesomeIcon icon={faCheck} className="text-[9px]" /> Đã xác thực
+                        </span>
+                      </div>
+                    ) : (
+                      <select
+                        value={ticketForm.assignedTechnicianId || (admin ? String(admin.id) : '')}
+                        onChange={(e) => setTicketForm({ ...ticketForm, assignedTechnicianId: e.target.value })}
+                        className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-medium focus:outline-none focus:border-[#d4af37]"
+                      >
+                        {admin && (
+                          <option value={admin.id}>
+                            ★ {admin.name} ({admin.staffCode || 'STAFF'}) - Người đang lập phiếu (Mặc định)
+                          </option>
+                        )}
+                        {staffList
+                          .filter((st) => String(st.id) !== String(admin?.id))
+                          .map((st) => (
+                            <option key={st.id} value={st.id}>
+                              {st.name} ({st.staffCode}) - {st.position}
+                            </option>
+                          ))}
+                      </select>
+                    )}
+                  </div>
+                  <div>
+                    <label className="text-stone-300 block mb-1">Ngày Hẹn Trả Máy Dự Kiến:</label>
+                    <input
+                      type="date"
+                      value={ticketForm.appointmentDate}
+                      onChange={(e) => setTicketForm({ ...ticketForm, appointmentDate: e.target.value })}
+                      onClick={(e) => {
+                        try {
+                          e.currentTarget.showPicker?.();
+                        } catch { }
+                      }}
+                      style={{ colorScheme: 'dark' }}
+                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-mono cursor-pointer [color-scheme:dark]"
+                    />
+                  </div>
+                </div>
 
-                    <div className="flex items-center justify-between py-2 px-3 rounded-lg bg-black/40 border border-white/[0.04] text-xs">
-                      <span className="text-stone-400">Thời gian xử lý:</span>
-                      <span className="font-mono font-medium text-stone-200">
-                        {item.estimatedDays} Ngày làm việc
+                {/* Nút Submit */}
+                <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateModal(false)}
+                    className="px-4 py-2 bg-white/[0.05] hover:bg-white/[0.08] rounded-lg text-stone-300 cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingTicket}
+                    className="px-5 py-2 bg-[#d4af37] hover:bg-[#c29f2f] text-black font-semibold rounded-lg disabled:opacity-50 transition-all cursor-pointer flex items-center gap-2"
+                  >
+                    <FontAwesomeIcon icon={faCheck} />
+                    {submittingTicket ? 'Đang khởi tạo...' : 'Xác Nhận & In Biên Nhận'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            MODAL 2: THU TIỀN VÀO CA TRỰC & BÀN GIAO MÁY (PAYMENT MODAL)
+        ========================================================================= */}
+        {payingTicket && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+            <div className="luxury-card w-full max-w-md p-6 rounded-2xl border border-white/[0.1] bg-[#0c130e] space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                <h3 className="text-sm font-semibold text-white tracking-wide uppercase flex items-center gap-2">
+                  <FontAwesomeIcon icon={faMoneyBillWave} className="text-[#d4af37]" />
+                  Quyết Toán Phiếu Dịch Vụ #{payingTicket.ticketCode}
+                </h3>
+                <button onClick={() => setPayingTicket(null)} className="p-1 text-stone-400 hover:text-white">
+                  <FontAwesomeIcon icon={faXmark} />
+                </button>
+              </div>
+
+              <form onSubmit={handlePayTicket} className="space-y-4 text-xs">
+                {/* Thông tin đơn */}
+                <div className="p-3.5 rounded-xl bg-black/60 border border-white/[0.08] space-y-1.5">
+                  <div className="flex justify-between">
+                    <span className="text-stone-400">Khách hàng:</span>
+                    <span className="font-semibold text-white">{payingTicket.customerName}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-stone-400">Cỗ máy:</span>
+                    <span className="text-stone-200">
+                      {payingTicket.isExternalWatch
+                        ? `${payingTicket.externalBrand} ${payingTicket.externalModel}`
+                        : payingTicket.serialNumber?.variant?.product?.name || 'Đồng hồ chính hãng'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between pt-1 border-t border-white/[0.06]">
+                    <span className="text-stone-400">Tổng chi phí niêm yết:</span>
+                    <span className="font-mono text-stone-200">{formatVND(payingTicket.totalCost)}</span>
+                  </div>
+                  {Number(payingTicket.warrantyCoverageAmount) > 0 && (
+                    <div className="flex justify-between text-emerald-400">
+                      <span>Bảo hành chính hãng chi trả:</span>
+                      <span className="font-mono">- {formatVND(payingTicket.warrantyCoverageAmount)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between pt-1 border-t border-white/[0.08] text-sm">
+                    <span className="font-bold text-white">Số tiền thực tế cần thu:</span>
+                    <span className="font-mono font-bold text-[#d4af37]">{formatVND(payingTicket.finalAmount)}</span>
+                  </div>
+                </div>
+
+                {/* Chọn phương thức thanh toán */}
+                {Number(payingTicket.finalAmount) > 0 ? (
+                  <div className="space-y-2">
+                    <label className="text-stone-300 block font-medium">Hình thức thu tiền của khách:</label>
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPayMethod('cash')}
+                        className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${payMethod === 'cash'
+                          ? 'bg-emerald-950/40 border-emerald-500 text-emerald-300 shadow-sm'
+                          : 'bg-black/40 border-white/[0.08] text-stone-400 hover:text-white'
+                          }`}
+                      >
+                        <FontAwesomeIcon icon={faMoneyBillWave} className="block mx-auto mb-1 text-sm" />
+                        <span className="text-[11px] block font-semibold">Tiền Mặt</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPayMethod('bank')}
+                        className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${payMethod === 'bank'
+                          ? 'bg-sky-950/40 border-sky-500 text-sky-300 shadow-sm'
+                          : 'bg-black/40 border-white/[0.08] text-stone-400 hover:text-white'
+                          }`}
+                      >
+                        <FontAwesomeIcon icon={faBuildingColumns} className="block mx-auto mb-1 text-sm" />
+                        <span className="text-[11px] block font-semibold">Chuyển Khoản</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPayMethod('card')}
+                        className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${payMethod === 'card'
+                          ? 'bg-purple-950/40 border-purple-500 text-purple-300 shadow-sm'
+                          : 'bg-black/40 border-white/[0.08] text-stone-400 hover:text-white'
+                          }`}
+                      >
+                        <FontAwesomeIcon icon={faCreditCard} className="block mx-auto mb-1 text-sm" />
+                        <span className="text-[11px] block font-semibold">Quẹt Thẻ</span>
+                      </button>
+                    </div>
+
+                    <div className="p-2.5 rounded-lg bg-[#d4af37]/10 border border-[#d4af37]/25 text-[11px] text-[#d4af37] flex items-center gap-2">
+                      <FontAwesomeIcon icon={faCoins} className="text-xs shrink-0" />
+                      <span>
+                        Dòng tiền {formatVND(payingTicket.finalAmount)} sẽ được quyết toán và ghi nhận vào hệ thống thu ngân.
                       </span>
                     </div>
                   </div>
+                ) : (
+                  <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-emerald-300 text-xs">
+                    Phiếu này được bảo hành miễn phí 100%. Bàn giao máy cho khách với số tiền 0 ₫ mà không cần thu tiền.
+                  </div>
+                )}
 
-                  <div className="pt-3 border-t border-white/[0.05] flex items-center justify-end">
-                    {canManage && (
-                      <button
-                        onClick={() => handleOpenEditService(item)}
-                        className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-purple-500/20 border border-white/[0.08] hover:border-purple-500/40 text-stone-300 hover:text-purple-300 transition-all cursor-pointer flex items-center gap-1.5"
-                      >
-                        <FontAwesomeIcon icon={faPenToSquare} className="text-[11px]" />
-                        <span>Sửa Gói Dịch Vụ</span>
-                      </button>
+                {/* Tùy chọn bàn giao máy ngay hoặc chỉ thu tiền trước */}
+                <div className="p-3 rounded-xl bg-black/50 border border-white/[0.08] flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-xs font-semibold text-white block">
+                      Hoàn tất & Bàn giao máy cho khách
+                    </span>
+                    <span className="text-[11px] text-stone-400 font-light block">
+                      {payCompleteAndDeliver
+                        ? 'Chuyển tiến trình sang "3. Hoàn Tất" & ghi nhận ngày bàn giao.'
+                        : 'Khách thanh toán trước. Giữ nguyên tiến trình hiện tại để thợ tiếp tục xử lý.'}
+                    </span>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={payCompleteAndDeliver}
+                      onChange={(e) => setPayCompleteAndDeliver(e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <div className="w-10 h-5 bg-stone-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+                  </label>
+                </div>
+
+                <div>
+                  <label className="text-stone-300 block mb-1">Ghi Chú Quyết Toán:</label>
+                  <input
+                    type="text"
+                    placeholder="Ghi chú bàn giao phụ kiện, dặn dò bảo dưỡng..."
+                    value={payNote}
+                    onChange={(e) => setPayNote(e.target.value)}
+                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white"
+                  />
+                </div>
+
+                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setPayingTicket(null)}
+                    className="px-4 py-2 bg-white/[0.05] hover:bg-white/[0.08] rounded-lg text-stone-300 cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingPay}
+                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg disabled:opacity-50 transition-all cursor-pointer flex items-center gap-2"
+                  >
+                    <FontAwesomeIcon icon={faCheck} />
+                    {submittingPay
+                      ? 'Đang quyết toán...'
+                      : payCompleteAndDeliver
+                      ? 'Xác Nhận Thu Tiền & Giao Máy'
+                      : 'Xác Nhận Thu Tiền (Giữ Tiến Trình)'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+
+        {/* =========================================================================
+            MODAL 3: CẬP NHẬT TIẾN TRÌNH KỸ THUẬT (STATUS MODAL)
+        ========================================================================= */}
+        {updatingTicket && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+            <div className="luxury-card w-full max-w-md p-6 rounded-2xl border border-white/[0.1] bg-[#0c130e] space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                <h3 className="text-sm font-semibold text-white tracking-wide uppercase flex items-center gap-2">
+                  <FontAwesomeIcon icon={faPenToSquare} className="text-sky-400" />
+                  Cập Nhật Tiến Trình #{updatingTicket.ticketCode}
+                </h3>
+                <button onClick={() => setUpdatingTicket(null)} className="p-1 text-stone-400 hover:text-white">
+                  <FontAwesomeIcon icon={faXmark} />
+                </button>
+              </div>
+
+              <form onSubmit={handleUpdateStatus} className="space-y-4 text-xs">
+                <div>
+                  <label className="text-stone-300 block mb-1">Trạng Thái Tiến Trình Cỗ Máy:</label>
+                  <select
+                    value={statusForm.status}
+                    onChange={(e) => setStatusForm({ ...statusForm, status: e.target.value })}
+                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white"
+                  >
+                    <option value="received">1. Mới tiếp nhận máy tại salon (received)</option>
+                    <option value="repairing">2. Đang sửa chữa / bảo dưỡng (repairing)</option>
+                    <option value="ready_for_pickup">3. Đã sửa xong & Bàn giao ra quầy thu ngân (ready_for_pickup)</option>
+                    {canCollectMoney && (
+                      <option value="completed">4. Đã bàn giao tận tay khách hàng (completed)</option>
+                    )}
+                    <option value="cancelled">Hủy phiếu / Khách từ chối (cancelled)</option>
+                  </select>
+                </div>
+
+                {updatingTicket.technician && (
+                  <div className="p-2.5 rounded-lg bg-black/40 border border-white/[0.06] flex items-center justify-between text-[11px]">
+                    <span className="text-stone-400">Kỹ thuật viên phụ trách:</span>
+                    <span className="font-semibold text-emerald-400 flex items-center gap-1.5">
+                      <FontAwesomeIcon icon={faUserTie} className="text-[10px]" />
+                      <span>{updatingTicket.technician.name} ({updatingTicket.technician.staffCode})</span>
+                    </span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-stone-300 block mb-1">Ghi Chú Kỹ Thuật:</label>
+                  <textarea
+                    rows={3}
+                    placeholder="Ghi chú sai số máy đo được, linh kiện đã thay..."
+                    value={statusForm.note}
+                    onChange={(e) => setStatusForm({ ...statusForm, note: e.target.value })}
+                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white"
+                  />
+                </div>
+
+                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setUpdatingTicket(null)}
+                    className="px-4 py-2 bg-white/[0.05] hover:bg-white/[0.08] rounded-lg text-stone-300 cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingStatus}
+                    className="px-5 py-2 bg-sky-600 hover:bg-sky-500 text-white font-semibold rounded-lg disabled:opacity-50 transition-all cursor-pointer"
+                  >
+                    {submittingStatus ? 'Đang lưu...' : 'Lưu Thay Đổi'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            MODAL 4: XEM CHI TIẾT BIÊN NHẬN DỊCH VỤ (DETAIL MODAL)
+        ========================================================================= */}
+        {detailTicket && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+            <div className="luxury-card w-full max-w-2xl p-6 rounded-2xl border border-white/[0.1] bg-[#0c130e] space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                <div className="flex items-center gap-2">
+                  <FontAwesomeIcon icon={faReceipt} className="text-[#d4af37]" />
+                  <h3 className="text-sm font-semibold text-white tracking-wide uppercase">
+                    Chi Tiết Biên Nhận #{detailTicket.ticketCode}
+                  </h3>
+                </div>
+                <button onClick={() => setDetailTicket(null)} className="p-1 text-stone-400 hover:text-white">
+                  <FontAwesomeIcon icon={faXmark} />
+                </button>
+              </div>
+
+              <div className="space-y-4 text-xs">
+                {/* 2 cột tóm tắt */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-black/50 border border-white/[0.06]">
+                  <div className="space-y-1.5">
+                    <span className="text-stone-400 uppercase text-[10px] tracking-wider block font-bold">
+                      Thông Tin Khách Hàng
+                    </span>
+                    <div className="text-sm font-semibold text-white">{detailTicket.customerName}</div>
+                    <div className="font-mono text-stone-300">{detailTicket.customerPhone}</div>
+                    <div className="text-[11px] text-stone-400">Ngày tiếp nhận: {formatDate(detailTicket.receivedDate)}</div>
+                    {detailTicket.appointmentDate && (
+                      <div className="text-[11px] text-sky-400">Hẹn trả máy: {formatDate(detailTicket.appointmentDate)}</div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-stone-400 uppercase text-[10px] tracking-wider block font-bold">
+                      Thông Tin Cỗ Máy
+                    </span>
+                    <div className="text-sm font-semibold text-stone-200">
+                      {detailTicket.isExternalWatch
+                        ? `${detailTicket.externalBrand} ${detailTicket.externalModel}`
+                        : detailTicket.serialNumber?.variant?.product?.name || 'Đồng hồ chính hãng'}
+                    </div>
+                    <div className="font-mono text-[#d4af37]">
+                      Số Serial:{' '}
+                      {detailTicket.isExternalWatch
+                        ? detailTicket.externalSerial || 'Không rõ'
+                        : detailTicket.serialNumber?.serialNumber}
+                    </div>
+                    {detailTicket.visualConditionDescription && (
+                      <div className="text-[11px] text-stone-400">
+                        Ngoại quan: {detailTicket.visualConditionDescription}
+                      </div>
                     )}
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
 
-        {/* MODAL 1: TIẾP NHẬN BẢO HÀNH MỚI */}
-        {showCreateClaimModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="luxury-card w-full max-w-lg rounded-2xl p-6 border border-[#d4af37]/35 bg-[#09110d] shadow-2xl relative">
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/30 flex items-center justify-center">
-                    <FontAwesomeIcon icon={faShieldHalved} className="text-sm" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-                      Tiếp Nhận Bảo Hành Đồng Hồ
-                    </h3>
-                    <p className="text-[10px] text-stone-400">Ghi nhận thông tin lỗi & phát hành phiếu tiếp nhận</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setShowCreateClaimModal(false)}
-                  className="p-1.5 rounded-lg text-stone-400 hover:text-white"
-                >
-                  <FontAwesomeIcon icon={faXmark} />
-                </button>
-              </div>
-
-              <form onSubmit={handleCreateClaim} className="mt-4 space-y-3.5 text-xs">
+                {/* Bảng Kê Chi Tiết Hạng Mục */}
                 <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                    ID Serial Đồng Hồ Trong Hệ Thống <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    placeholder="VD: 1, 2, 3..."
-                    value={claimForm.serialNumberId}
-                    onChange={(e) => setClaimForm({ ...claimForm, serialNumberId: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
-                  />
-                  <span className="text-[10px] text-stone-500 font-mono mt-0.5 block">
-                    Tra cứu ID trong trang Quản lý Kho Serial máy
+                  <span className="text-stone-400 uppercase text-[10px] tracking-wider block font-bold mb-2">
+                    Bảng Kê Chi Tiết Công Việc & Linh Kiện
                   </span>
+                  <div className="rounded-xl border border-white/[0.08] overflow-hidden">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-[#0c1611]/80 border-b border-white/[0.08] text-stone-400 text-[10px] uppercase">
+                        <tr>
+                          <th className="py-2.5 px-3">Hạng Mục Kỹ Thuật</th>
+                          <th className="py-2.5 px-3">Phân Loại</th>
+                          <th className="py-2.5 px-3 text-right">Đơn Giá</th>
+                          <th className="py-2.5 px-3 text-right">Miễn Phí BH</th>
+                          <th className="py-2.5 px-3 text-right">Thành Tiền</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/[0.04]">
+                        {detailTicket.items?.map((it, idx) => (
+                          <tr key={idx}>
+                            <td className="py-2.5 px-3 font-medium text-white">{it.serviceName}</td>
+                            <td className="py-2.5 px-3">
+                              {it.itemType === 'warranty' ? (
+                                <span className="text-[#d4af37] font-semibold">🛡️ Bảo Hành</span>
+                              ) : (
+                                <span className="text-sky-300">🔧 Dịch Vụ</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono text-stone-300">
+                              {formatVND(it.price)}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono text-emerald-400">
+                              {Number(it.warrantyCoverage) > 0 ? `- ${formatVND(it.warrantyCoverage)}` : '0 ₫'}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono font-bold text-[#d4af37]">
+                              {formatVND(it.finalAmount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                    Hạng Mục Bảo Hành Áp Dụng
-                  </label>
-                  <select
-                    value={claimForm.serviceId}
-                    onChange={(e) => setClaimForm({ ...claimForm, serviceId: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
-                  >
-                    <option value="">-- Chọn hạng mục dịch vụ bảo hành --</option>
-                    {services
-                      .filter((s) => s.isWarrantyEligible)
-                      .map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} (BH Miễn phí - {s.estimatedDays} ngày)
-                        </option>
-                      ))}
-                  </select>
+                {/* Tổng Tiền */}
+                <div className="p-3.5 rounded-xl bg-black/60 border border-white/[0.08] flex justify-between items-center text-xs">
+                  <div>
+                    <span className="text-stone-400">Trạng thái thanh toán: </span>
+                    <strong
+                      className={detailTicket.paymentStatus === 'paid' ? 'text-emerald-400' : 'text-amber-400'}
+                    >
+                      {detailTicket.paymentStatus === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán'}
+                    </strong>
+                    {detailTicket.paidAt && (
+                      <span className="text-stone-500 font-mono text-[10px] ml-2">
+                        ({new Date(detailTicket.paidAt).toLocaleTimeString('vi-VN')} {formatDate(detailTicket.paidAt)})
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    <span className="text-stone-400">Số tiền khách thanh toán: </span>
+                    <strong className="text-base text-[#d4af37] font-mono font-bold ml-1">
+                      {formatVND(detailTicket.finalAmount)}
+                    </strong>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                    Mô Tả Chi Tiết Tình Trạng Lỗi <span className="text-rose-400">*</span>
-                  </label>
-                  <textarea
-                    required
-                    rows={3}
-                    placeholder="VD: Khách báo đồng hồ chạy chậm hơn 15 giây/ngày, kim giây giật, nắp kính có hiện tượng sương mờ..."
-                    value={claimForm.issueDescription}
-                    onChange={(e) => setClaimForm({ ...claimForm, issueDescription: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                    Ghi Chú Ban Đầu Của Kỹ Thuật Viên
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="VD: Đồng hồ nguyên vẹn nắp đáy, mặt kính sapphire không xước..."
-                    value={claimForm.note}
-                    onChange={(e) => setClaimForm({ ...claimForm, note: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
-                  />
-                </div>
-
-                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-2.5">
+                <div className="pt-2 flex items-center justify-between border-t border-white/[0.08]">
                   <button
                     type="button"
-                    onClick={() => setShowCreateClaimModal(false)}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs font-medium cursor-pointer"
+                    onClick={() => window.print()}
+                    className="px-4 py-2 bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#d4af37] border border-[#d4af37]/35 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer transition-all"
                   >
-                    Hủy Bỏ
+                    <FontAwesomeIcon icon={faPrint} />
+                    <span>In Biên Nhận Tiếp Nhận (A4)</span>
                   </button>
-                  <button
-                    type="submit"
-                    disabled={submittingClaim}
-                    className="px-4 py-2 rounded-lg bg-[#d4af37] hover:bg-[#c49f32] text-black text-xs font-bold shadow-md cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-                  >
-                    {submittingClaim && <FontAwesomeIcon icon={faSpinner} className="animate-spin text-xs" />}
-                    <span>Phát Hành Phiếu Tiếp Nhận</span>
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL 2: CẬP NHẬT TRẠNG THÁI PHIẾU BẢO HÀNH */}
-        {updatingClaim && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="luxury-card w-full max-w-md rounded-2xl p-6 border border-white/[0.1] bg-[#09110d] shadow-2xl relative">
-              <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
-                <h3 className="text-sm font-bold text-white">
-                  Cập Nhật Tiến Độ Phiếu #BH-{String(updatingClaim.id).padStart(4, '0')}
-                </h3>
-                <button
-                  onClick={() => setUpdatingClaim(null)}
-                  className="p-1 rounded-lg text-stone-400 hover:text-white"
-                >
-                  <FontAwesomeIcon icon={faXmark} />
-                </button>
-              </div>
-
-              <form onSubmit={handleUpdateClaimStatus} className="mt-4 space-y-3.5 text-xs">
-                <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                    Trạng Thái Xử Lý (Chuẩn Hệ Thống)
-                  </label>
-                  <select
-                    value={claimStatusForm.status}
-                    onChange={(e) => setClaimStatusForm({ ...claimStatusForm, status: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
-                  >
-                    <option value="received">Đã Tiếp Nhận Máy</option>
-                    <option value="processing">Đang Xử Lý & Đo Kiểm Định Sai Số</option>
-                    <option value="resolved">Đã Khắc Phục Xong (Sẵn Sàng Trả Khách)</option>
-                    <option value="returned">Đã Bàn Giao Lại Máy Cho Khách Hàng</option>
-                    <option value="cancelled">Từ Chối Bảo Hành / Hủy Phiếu</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                    Ghi Chú Tiến Độ / Kết Quả Đo Kiểm Định
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={claimStatusForm.note}
-                    onChange={(e) => setClaimStatusForm({ ...claimStatusForm, note: e.target.value })}
-                    placeholder="VD: Đã cân chỉnh sai số về +1s/ngày, hoàn tất test nước áp suất 30 bar, vệ sinh vỏ máy..."
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
-                  />
-                </div>
-
-                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setUpdatingClaim(null)}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs font-medium cursor-pointer"
+                    onClick={() => setDetailTicket(null)}
+                    className="px-4 py-2 bg-white/[0.05] hover:bg-white/[0.08] text-stone-300 rounded-xl text-xs cursor-pointer"
                   >
                     Đóng
                   </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 rounded-lg bg-[#d4af37] text-black text-xs font-bold shadow-md cursor-pointer"
-                  >
-                    Lưu Tiến Độ
-                  </button>
                 </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL 3: LẬP PHIẾU SỬA CHỮA MỚI */}
-        {showCreateRepairModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="luxury-card w-full max-w-lg rounded-2xl p-6 border border-emerald-500/40 bg-[#09110d] shadow-2xl relative">
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
-                    <FontAwesomeIcon icon={faWrench} className="text-sm" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-                      Lập Phiếu Sửa Chữa Dịch Vụ
-                    </h3>
-                    <p className="text-[10px] text-stone-400">Tiếp nhận sửa chữa dịch vụ tính phí hoặc bảo dưỡng</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setShowCreateRepairModal(false)}
-                  className="p-1.5 rounded-lg text-stone-400 hover:text-white"
-                >
-                  <FontAwesomeIcon icon={faXmark} />
-                </button>
               </div>
-
-              <form onSubmit={handleCreateRepair} className="mt-4 space-y-3.5 text-xs">
-                <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                    Chọn Gói Dịch Vụ Sửa Chữa <span className="text-rose-400">*</span>
-                  </label>
-                  <select
-                    required
-                    value={repairForm.serviceId}
-                    onChange={(e) => {
-                      const selected = services.find((s) => s.id === Number(e.target.value));
-                      setRepairForm({
-                        ...repairForm,
-                        serviceId: e.target.value,
-                        cost: selected ? String(selected.basePrice) : repairForm.cost,
-                      });
-                    }}
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-emerald-500/60"
-                  >
-                    <option value="">-- Chọn dịch vụ sửa chữa --</option>
-                    {services.map((srv) => (
-                      <option key={srv.id} value={srv.id}>
-                        {srv.name} ({formatVND(srv.basePrice)} - Dự kiến {srv.estimatedDays} ngày)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                    ID Serial Chiếc Đồng Hồ <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    placeholder="VD: 1, 2, 3..."
-                    value={repairForm.serialNumberId}
-                    onChange={(e) => setRepairForm({ ...repairForm, serialNumberId: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-emerald-500/60"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                      Chi Phí Sửa Chữa (VNĐ)
-                    </label>
-                    <input
-                      type="number"
-                      placeholder="VD: 500000"
-                      value={repairForm.cost}
-                      onChange={(e) => setRepairForm({ ...repairForm, cost: e.target.value })}
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-emerald-500/60"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                      Tình Trạng Thanh Toán
-                    </label>
-                    <select
-                      value={repairForm.paymentStatus}
-                      onChange={(e) => setRepairForm({ ...repairForm, paymentStatus: e.target.value })}
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-emerald-500/60"
-                    >
-                      <option value="unpaid">Chưa Thanh Toán</option>
-                      <option value="paid">Đã Thu Tiền</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                    Mô Tả Tình Trạng Lỗi Khách Báo <span className="text-rose-400">*</span>
-                  </label>
-                  <textarea
-                    required
-                    rows={3}
-                    placeholder="VD: Vỏ xước sâu tại vị trí 4h, cần đánh bóng phục hồi & thay gioăng cao su chống nước..."
-                    value={repairForm.issueDescription}
-                    onChange={(e) => setRepairForm({ ...repairForm, issueDescription: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-emerald-500/60"
-                  />
-                </div>
-
-                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowCreateRepairModal(false)}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs font-medium cursor-pointer"
-                  >
-                    Hủy Bỏ
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingRepair}
-                    className="px-4 py-2 rounded-lg bg-[#00844e] hover:bg-[#006e41] text-white text-xs font-semibold shadow-md cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-                  >
-                    {submittingRepair && <FontAwesomeIcon icon={faSpinner} className="animate-spin text-xs" />}
-                    <span>Tạo Phiếu Sửa Chữa</span>
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL 4: CẬP NHẬT TRẠNG THÁI PHIẾU SỬA CHỮA */}
-        {updatingRepair && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="luxury-card w-full max-w-md rounded-2xl p-6 border border-white/[0.1] bg-[#09110d] shadow-2xl relative">
-              <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
-                <h3 className="text-sm font-bold text-white">
-                  Cập Nhật Phiếu Sửa Chữa #SC-{String(updatingRepair.id).padStart(4, '0')}
-                </h3>
-                <button
-                  onClick={() => setUpdatingRepair(null)}
-                  className="p-1 rounded-lg text-stone-400 hover:text-white"
-                >
-                  <FontAwesomeIcon icon={faXmark} />
-                </button>
-              </div>
-
-              <form onSubmit={handleUpdateRepairStatus} className="mt-4 space-y-3.5 text-xs">
-                <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                    Trạng Thái Phiếu (Chuẩn Database)
-                  </label>
-                  <select
-                    value={repairStatusForm.status}
-                    onChange={(e) => setRepairStatusForm({ ...repairStatusForm, status: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-emerald-500/60"
-                  >
-                    <option value="received">Đã Tiếp Nhận Đồng Hồ</option>
-                    <option value="inspecting">Đang Đo Kiểm Định Máy</option>
-                    <option value="in_progress">Đang Gia Công & Sửa Chữa</option>
-                    <option value="completed">Đã Hoàn Thành Sửa Chữa</option>
-                    <option value="delivered">Đã Bàn Giao Khách Hàng</option>
-                    <option value="cancelled">Hủy Phiếu</option>
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                      Chi Phí Thực Tế (VNĐ)
-                    </label>
-                    <input
-                      type="number"
-                      value={repairStatusForm.cost}
-                      onChange={(e) => setRepairStatusForm({ ...repairStatusForm, cost: e.target.value })}
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-emerald-500/60"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                      Thanh Toán
-                    </label>
-                    <select
-                      value={repairStatusForm.paymentStatus}
-                      onChange={(e) => setRepairStatusForm({ ...repairStatusForm, paymentStatus: e.target.value })}
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-emerald-500/60"
-                    >
-                      <option value="unpaid">Chưa Thu Tiền</option>
-                      <option value="paid">Đã Thu Tiền</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                    Ghi Chú Kỹ Thuật
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={repairStatusForm.note}
-                    onChange={(e) => setRepairStatusForm({ ...repairStatusForm, note: e.target.value })}
-                    placeholder="VD: Đã thay gioăng cao su chống nước, kiểm tra sai số máy đạt chuẩn..."
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-emerald-500/60"
-                  />
-                </div>
-
-                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setUpdatingRepair(null)}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs font-medium cursor-pointer"
-                  >
-                    Đóng
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 rounded-lg bg-[#00844e] text-white text-xs font-semibold shadow-md cursor-pointer"
-                  >
-                    Lưu Trạng Thái
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL 5: THÊM / SỬA GÓI DỊCH VỤ SỬA CHỮA */}
-        {showServiceModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="luxury-card w-full max-w-md rounded-2xl p-6 border border-purple-500/40 bg-[#09110d] shadow-2xl relative">
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-purple-500/15 text-purple-400 border border-purple-500/30 flex items-center justify-center">
-                    <FontAwesomeIcon icon={faSliders} className="text-sm" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-                      {editingService ? 'Chỉnh Sửa Gói Dịch Vụ' : 'Thêm Dịch Vụ Sửa Chữa Mới'}
-                    </h3>
-                    <p className="text-[10px] text-stone-400">Thiết lập đơn giá & quyền hưởng bảo hành miễn phí</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setShowServiceModal(false)}
-                  className="p-1.5 rounded-lg text-stone-400 hover:text-white"
-                >
-                  <FontAwesomeIcon icon={faXmark} />
-                </button>
-              </div>
-
-              <form onSubmit={handleSaveService} className="mt-4 space-y-3.5 text-xs">
-                <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                    Tên Gói Dịch Vụ <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="VD: Thay pin chuẩn, Đánh bóng vỏ cỗ máy..."
-                    value={serviceForm.name}
-                    onChange={(e) => setServiceForm({ ...serviceForm, name: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-purple-500/60"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                      Loại Nghiệp Vụ
-                    </label>
-                    <select
-                      value={serviceForm.serviceType}
-                      onChange={(e) => setServiceForm({ ...serviceForm, serviceType: e.target.value })}
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-purple-500/60"
-                    >
-                      <option value="service">Bảo Dưỡng Toàn Diện</option>
-                      <option value="repair">Sửa Chữa Máy Cơ</option>
-                      <option value="battery">Thay Pin</option>
-                      <option value="polish">Đánh Bóng & Phục Hồi</option>
-                      <option value="waterproof">Kiểm Tra Chống Nước</option>
-                      <option value="strap">Thay Dây Da / Kim Loại</option>
-                      <option value="resize">Cắt / Rút Mắt Dây</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                      Đơn Giá Niêm Yết (VNĐ)
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min={0}
-                      value={serviceForm.basePrice}
-                      onChange={(e) => setServiceForm({ ...serviceForm, basePrice: e.target.value })}
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-purple-500/60"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
-                    Thời Gian Xử Lý Dự Kiến (Ngày Làm Việc)
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    value={serviceForm.estimatedDays}
-                    onChange={(e) => setServiceForm({ ...serviceForm, estimatedDays: Number(e.target.value) })}
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-purple-500/60"
-                  />
-                </div>
-
-                {/* IS_WARRANTY_ELIGIBLE CHECKBOX */}
-                <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      id="isWarrantyEligible"
-                      checked={serviceForm.isWarrantyEligible}
-                      onChange={(e) => setServiceForm({ ...serviceForm, isWarrantyEligible: e.target.checked })}
-                      className="rounded border-emerald-500 text-emerald-600 focus:ring-0 cursor-pointer"
-                    />
-                    <label htmlFor="isWarrantyEligible" className="text-emerald-300 font-semibold text-xs cursor-pointer">
-                      Áp dụng bảo hành miễn phí
-                    </label>
-                  </div>
-                  <p className="text-[10px] text-stone-400 pl-5 font-light leading-relaxed">
-                    Nếu bật tùy chọn này, dịch vụ sẽ được xem là một trường hợp được hưởng bảo hành miễn phí (0đ) khi máy còn thời hạn bảo hành.
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="isActiveService"
-                    checked={serviceForm.isActive}
-                    onChange={(e) => setServiceForm({ ...serviceForm, isActive: e.target.checked })}
-                    className="rounded border-white/20 text-purple-600 focus:ring-0 cursor-pointer"
-                  />
-                  <label htmlFor="isActiveService" className="text-stone-300 text-xs cursor-pointer">
-                    Kích hoạt dịch vụ này trên bảng giá niêm yết
-                  </label>
-                </div>
-
-                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowServiceModal(false)}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs font-medium cursor-pointer"
-                  >
-                    Hủy Bỏ
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingService}
-                    className="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold shadow-md cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-                  >
-                    {submittingService && <FontAwesomeIcon icon={faSpinner} className="animate-spin text-xs" />}
-                    <span>{editingService ? 'Cập Nhật Dịch Vụ' : 'Thêm Dịch Vụ'}</span>
-                  </button>
-                </div>
-              </form>
             </div>
           </div>
         )}

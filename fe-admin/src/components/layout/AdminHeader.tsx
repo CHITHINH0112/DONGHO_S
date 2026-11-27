@@ -6,7 +6,6 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import {
   faBars,
-  faMagnifyingGlass,
   faPlus,
   faBell,
   faRotate,
@@ -19,6 +18,7 @@ import {
   faArrowRight,
   faBarcode,
   faTruckFast,
+  faMoneyBillWave,
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
 
@@ -76,12 +76,14 @@ interface PendingSerialCheck {
 
 interface AdminHeaderProps {
   onToggleSidebar: () => void;
+  isSidebarOpen?: boolean;
   title?: string;
   subtitle?: string;
 }
 
 export default function AdminHeader({
   onToggleSidebar,
+  isSidebarOpen = true,
   title = 'Bảng Điều Khiển Tổng Quan',
   subtitle = 'Trung tâm vận hành & quản trị chuỗi đồng hồ xa xỉ',
 }: AdminHeaderProps) {
@@ -97,6 +99,7 @@ export default function AdminHeader({
   const [shiftDiscrepancy, setShiftDiscrepancy] = useState<any>(null);
   const [posPendingHandovers, setPosPendingHandovers] = useState<any[]>([]);
   const [posShowroomChecks, setPosShowroomChecks] = useState<any[]>([]);
+  const [unpaidServiceTickets, setUnpaidServiceTickets] = useState<any[]>([]);
   const [isNotifOpen, setIsNotifOpen] = useState<boolean>(false);
   const [loadingNotif, setLoadingNotif] = useState<boolean>(false);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -151,6 +154,17 @@ export default function AdminHeader({
         const res = await apiClient.get('/serials/pos-showroom-pending-checks').catch(() => ({ data: { data: [] } }));
         if (res.data?.success) setPosShowroomChecks(res.data.data || []);
       }
+
+      // Phía Thu ngân / Admin: Tải danh sách phiếu dịch vụ kỹ thuật thợ chuyển sang chờ thu tiền
+      if (isAdmin || isSales) {
+        try {
+          const ticketsRes = await apiClient.get('/service-tickets?paymentStatus=unpaid').catch(() => ({ data: { data: [] } }));
+          const unpaid = (ticketsRes.data?.data || []).filter((t: any) => Number(t.finalAmount) > 0 && t.status !== 'cancelled');
+          setUnpaidServiceTickets(unpaid);
+        } catch {
+          setUnpaidServiceTickets([]);
+        }
+      }
     } catch {
       // Bỏ qua lỗi gián đoạn mạng
     } finally {
@@ -192,8 +206,8 @@ export default function AdminHeader({
   const notifCount = isWarehouse
     ? pendingChecks.length + posPendingHandovers.length
     : isAdmin
-    ? alerts.length + (shiftDiscrepancy ? 1 : 0)
-    : posShowroomChecks.length;
+    ? alerts.length + (shiftDiscrepancy ? 1 : 0) + unpaidServiceTickets.length
+    : posShowroomChecks.length + unpaidServiceTickets.length;
 
   return (
     <header className="sticky top-0 z-30 min-h-[5rem] h-auto py-3 bg-[#070e0a]/85 backdrop-blur-md border-b border-[#d4af37]/15 px-4 lg:px-8 flex items-center justify-between gap-4">
@@ -201,10 +215,10 @@ export default function AdminHeader({
       <div className="flex items-center gap-3.5 min-w-0 flex-1 mr-2">
         <button
           onClick={onToggleSidebar}
-          className="p-2 rounded-lg text-stone-300 hover:text-white hover:bg-white/[0.05] lg:hidden shrink-0"
-          title="Mở menu điều hướng"
+          className="p-2 rounded-lg text-stone-300 hover:text-[#d4af37] hover:bg-white/[0.05] border border-transparent hover:border-[#d4af37]/35 transition-all shrink-0 cursor-pointer"
+          title={isSidebarOpen ? 'Ẩn thanh phân hệ (Thu gọn)' : 'Hiện thanh phân hệ (Mở rộng)'}
         >
-          <FontAwesomeIcon icon={faBars} className="text-lg" />
+          <FontAwesomeIcon icon={faBars} className="text-base text-[#d4af37]" />
         </button>
 
         <div className="min-w-0 flex-1">
@@ -217,25 +231,8 @@ export default function AdminHeader({
         </div>
       </div>
 
-      {/* Right Controls: Search + Quick Action + Time + Notifications */}
+      {/* Right Controls: Quick Action + Time + Notifications */}
       <div className="flex items-center gap-3 shrink-0">
-        {/* Global Search Bar */}
-        <div className="relative hidden md:block">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-stone-300">
-            <FontAwesomeIcon icon={faMagnifyingGlass} className="text-xs" />
-          </div>
-          <input
-            type="text"
-            placeholder="Tìm mã đơn, số serial,..."
-            className="w-64 lg:w-80 pl-9 pr-14 py-2 bg-[#0c1611] text-xs text-stone-200 placeholder-stone-400 rounded-lg border border-white/[0.08] focus:border-[#d4af37]/50 focus:outline-none focus:ring-1 focus:ring-[#d4af37]/30 transition-all"
-          />
-          <div className="absolute inset-y-0 right-0 pr-2 flex items-center">
-            <kbd className="px-1.5 py-0.5 text-[9px] font-mono text-stone-300 bg-white/[0.06] rounded border border-white/[0.1]">
-              ⌘K
-            </kbd>
-          </div>
-        </div>
-
         {/* Live Clock & Boutique Location */}
         <div className="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0c1611]/70 border border-white/[0.06] text-xs text-stone-300">
           <FontAwesomeIcon icon={faBuildingColumns} className="text-[#d4af37] text-[11px]" />
@@ -465,13 +462,47 @@ export default function AdminHeader({
                 {/* 2. GIAO DIỆN CHUÔNG THU NGÂN (SALES) */}
                 {isSales && (
                   <div>
-                    {posShowroomChecks.length === 0 ? (
+                    {/* Phiếu dịch vụ kỹ thuật thợ vừa chuyển sang chờ thu tiền */}
+                    {unpaidServiceTickets.length > 0 && (
+                      <div className="p-2.5 bg-[#d4af37]/10 border-b border-[#d4af37]/20">
+                        <div className="text-[10px] uppercase font-bold text-[#d4af37] mb-1.5 flex items-center justify-between">
+                          <span className="flex items-center gap-1">
+                            <FontAwesomeIcon icon={faMoneyBillWave} />
+                            <span>Phiếu Sửa Chữa Chờ Thu Tiền ({unpaidServiceTickets.length}):</span>
+                          </span>
+                          <Link
+                            href="/warranties?tab=tickets&paymentStatus=unpaid"
+                            onClick={() => setIsNotifOpen(false)}
+                            className="text-[10px] text-[#d4af37] underline hover:text-white"
+                          >
+                            Xem tất cả →
+                          </Link>
+                        </div>
+                        {unpaidServiceTickets.slice(0, 3).map((t) => (
+                          <div key={t.id} className="p-2 mb-1.5 rounded-lg bg-black/60 border border-[#d4af37]/25 text-xs flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-white truncate text-[11px]">#{t.ticketCode} - {t.customerName}</p>
+                              <p className="text-[10px] font-mono text-[#d4af37]">Cần thu: {Number(t.finalAmount).toLocaleString('vi-VN')} ₫</p>
+                            </div>
+                            <Link
+                              href="/warranties?tab=tickets&paymentStatus=unpaid"
+                              onClick={() => setIsNotifOpen(false)}
+                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] rounded shrink-0 transition-all cursor-pointer"
+                            >
+                              Thu Tiền
+                            </Link>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {posShowroomChecks.length === 0 && unpaidServiceTickets.length === 0 ? (
                       <div className="p-6 text-center">
                         <div className="w-10 h-10 mx-auto rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-base mb-2">
                           <FontAwesomeIcon icon={faCircleCheck} />
                         </div>
                         <p className="text-xs font-medium text-stone-200">Quầy Bán Hàng Ổn Định</p>
-                        <p className="text-[11px] text-stone-400 mt-1">Chưa có đồng hồ nào kho vừa mang ra cần đối chiếu.</p>
+                        <p className="text-[11px] text-stone-400 mt-1">Không có đồng hồ xuất quầy hay phiếu dịch vụ cần thu tiền.</p>
                       </div>
                     ) : (
                       posShowroomChecks.map((item) => (
@@ -501,6 +532,39 @@ export default function AdminHeader({
                 {/* 3. GIAO DIỆN CHUÔNG ADMIN / QUẢN LÝ */}
                 {!isWarehouse && !isSales && (
                   <div>
+                    {/* Phiếu dịch vụ kỹ thuật thợ vừa chuyển sang chờ thu tiền */}
+                    {unpaidServiceTickets.length > 0 && (
+                      <div className="p-2.5 bg-[#d4af37]/10 border-b border-[#d4af37]/20">
+                        <div className="text-[10px] uppercase font-bold text-[#d4af37] mb-1.5 flex items-center justify-between">
+                          <span className="flex items-center gap-1">
+                            <FontAwesomeIcon icon={faMoneyBillWave} />
+                            <span>Phiếu Sửa Chữa Chờ Thu Tiền ({unpaidServiceTickets.length}):</span>
+                          </span>
+                          <Link
+                            href="/warranties?tab=tickets&paymentStatus=unpaid"
+                            onClick={() => setIsNotifOpen(false)}
+                            className="text-[10px] text-[#d4af37] underline hover:text-white"
+                          >
+                            Xem tất cả →
+                          </Link>
+                        </div>
+                        {unpaidServiceTickets.slice(0, 3).map((t) => (
+                          <div key={t.id} className="p-2 mb-1.5 rounded-lg bg-black/60 border border-[#d4af37]/25 text-xs flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-white truncate text-[11px]">#{t.ticketCode} - {t.customerName}</p>
+                              <p className="text-[10px] font-mono text-[#d4af37]">Cần thu: {Number(t.finalAmount).toLocaleString('vi-VN')} ₫</p>
+                            </div>
+                            <Link
+                              href="/warranties?tab=tickets&paymentStatus=unpaid"
+                              onClick={() => setIsNotifOpen(false)}
+                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] rounded shrink-0 transition-all cursor-pointer"
+                            >
+                              Thu Tiền
+                            </Link>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {/* Cảnh báo khẩn lệch tiền ca thu ngân */}
                     {shiftDiscrepancy && (
                       <Link

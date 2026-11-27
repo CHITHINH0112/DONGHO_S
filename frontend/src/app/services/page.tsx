@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useMemo, Suspense } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { apiClient } from "@/lib/axios";
@@ -14,11 +15,46 @@ import {
   faClock,
   faAward,
   faCalendarCheck,
+  faCalendarDays,
   faCircleCheck,
   faCrown,
   faSpinner,
   faCircleInfo,
+  faBuildingColumns,
+  faHouseUser,
+  faCommentDots,
+  faRotateLeft,
+  faReceipt,
+  faBarcode,
 } from "@fortawesome/free-solid-svg-icons";
+
+interface OrderSerialItem {
+  id: number;
+  serialNumber: string;
+  status: string;
+}
+
+interface OrderItemDetail {
+  id: number;
+  quantity: number;
+  variant?: {
+    id: number;
+    sku: string;
+    product?: {
+      id: number;
+      name: string;
+    };
+  };
+  serials?: OrderSerialItem[];
+}
+
+interface CustomerOrder {
+  id: number;
+  orderCode: string;
+  orderStatus: string;
+  createdAt: string;
+  items: OrderItemDetail[];
+}
 
 interface DbServiceItem {
   id: number;
@@ -67,10 +103,18 @@ const SERVICE_TYPE_LABELS: Record<string, { category: string; description: strin
   },
 };
 
-export default function ServicesPage() {
+function ServicesContent() {
   const { showToast } = useCart();
   const { user } = useAuth();
+  const searchParams = useSearchParams();
 
+  const initialType = searchParams.get("type");
+  const initialSerial = searchParams.get("serial") || "";
+  const initialWatch = searchParams.get("watch") || "";
+
+  const [bookingType, setBookingType] = useState<"warranty" | "service" | "return">(
+    initialType === "service" ? "service" : initialType === "return" ? "return" : "warranty"
+  );
   const [services, setServices] = useState<DbServiceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [bookingServiceId, setBookingServiceId] = useState<number | string>("");
@@ -78,9 +122,17 @@ export default function ServicesPage() {
   const [customerPhone, setCustomerPhone] = useState(user?.phone || "");
   const [watchInfo, setWatchInfo] = useState("");
   const [preferredDate, setPreferredDate] = useState("");
-  const [locationType, setLocationType] = useState<"salon" | "home">("salon");
+  const [timeSlot, setTimeSlot] = useState("");
+  const [note, setNote] = useState("");
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const dateInputRef = useRef<HTMLInputElement>(null);
+
+  // States chọn đơn hàng & Serial tự động
+  const [customerOrders, setCustomerOrders] = useState<CustomerOrder[]>([]);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>("");
+  const [selectedSerial, setSelectedSerial] = useState<string>("");
 
   useEffect(() => {
     if (user) {
@@ -88,6 +140,107 @@ export default function ServicesPage() {
       if (user.phone) setCustomerPhone(user.phone);
     }
   }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      setCustomerOrders([]);
+      return;
+    }
+    const fetchOrders = async () => {
+      try {
+        setLoadingOrders(true);
+        const res = await apiClient.get("/orders?limit=50");
+        if (res.data?.success && Array.isArray(res.data?.data)) {
+          const valid = res.data.data.filter((o: CustomerOrder) => o.orderStatus !== "cancelled");
+          setCustomerOrders(valid);
+        } else {
+          setCustomerOrders([]);
+        }
+      } catch {
+        setCustomerOrders([]);
+      } finally {
+        setLoadingOrders(false);
+      }
+    };
+    fetchOrders();
+  }, [user]);
+
+  const currentSelectedOrder = useMemo(() => {
+    if (!selectedOrderId) return null;
+    return customerOrders.find((o) => String(o.id) === String(selectedOrderId)) || null;
+  }, [selectedOrderId, customerOrders]);
+
+  const availableSerialsInOrder = useMemo(() => {
+    if (!currentSelectedOrder) return [];
+    const list: Array<{
+      productName: string;
+      sku?: string;
+      serialNumber: string;
+    }> = [];
+
+    currentSelectedOrder.items?.forEach((it) => {
+      const prodName = it.variant?.product?.name || "Cỗ máy cao cấp";
+      const sku = it.variant?.sku;
+      if (Array.isArray(it.serials) && it.serials.length > 0) {
+        it.serials.forEach((s) => {
+          list.push({
+            productName: prodName,
+            sku,
+            serialNumber: s.serialNumber,
+          });
+        });
+      } else {
+        list.push({
+          productName: prodName,
+          sku,
+          serialNumber: "",
+        });
+      }
+    });
+
+    return list;
+  }, [currentSelectedOrder]);
+
+  const handleSelectOrder = (orderId: string) => {
+    setSelectedOrderId(orderId);
+    setSelectedSerial("");
+    if (!orderId) return;
+
+    const ord = customerOrders.find((o) => String(o.id) === String(orderId));
+    if (ord) {
+      const firstItem = ord.items?.[0];
+      const prodName = firstItem?.variant?.product?.name || "Cỗ máy cao cấp";
+      const firstSerial = firstItem?.serials?.[0]?.serialNumber;
+      if (firstSerial) {
+        setSelectedSerial(firstSerial);
+        setWatchInfo(`Đơn #${ord.orderCode} - ${prodName} (SN: ${firstSerial})`);
+      } else {
+        setWatchInfo(`Đơn #${ord.orderCode} - ${prodName}`);
+      }
+    }
+  };
+
+  const handleSelectSerial = (serialVal: string) => {
+    setSelectedSerial(serialVal);
+    if (!serialVal || !currentSelectedOrder) return;
+    const match = availableSerialsInOrder.find((s) => s.serialNumber === serialVal);
+    const prodName = match?.productName || "Cỗ máy cao cấp";
+    setWatchInfo(`Đơn #${currentSelectedOrder.orderCode} - ${prodName} (SN: ${serialVal})`);
+  };
+
+  useEffect(() => {
+    if (initialType === "service") {
+      setBookingType("service");
+    } else if (initialType === "return") {
+      setBookingType("return");
+    } else if (initialType === "warranty") {
+      setBookingType("warranty");
+    }
+    if (initialSerial || initialWatch) {
+      const parts = [initialWatch, initialSerial ? `SN: ${initialSerial}` : ""].filter(Boolean);
+      if (parts.length > 0) setWatchInfo(parts.join(" - "));
+    }
+  }, [initialType, initialSerial, initialWatch]);
 
   useEffect(() => {
     const fetchServices = async () => {
@@ -129,16 +282,34 @@ export default function ServicesPage() {
       await apiClient.post("/services/bookings", {
         customerName: customerName.trim(),
         customerPhone: cleanPhone,
-        serviceId: bookingServiceId || undefined,
-        watchInfo: watchInfo || "Kiệt tác đồng hồ cao cấp",
+        serviceId: bookingType === "service" ? (bookingServiceId ? Number(bookingServiceId) : undefined) : undefined,
+        watchInfo:
+          watchInfo ||
+          (bookingType === "warranty"
+            ? "Đồng hồ bảo hành chính hãng"
+            : bookingType === "return"
+            ? "Cỗ máy yêu cầu tiếp nhận đổi trả"
+            : "Kiệt tác đồng hồ cao cấp"),
         preferredDate,
-        locationType,
-        timeSlot: "14:00 Chiều",
+        locationType: "salon",
+        timeSlot,
         salonBranch: "Showroom BRU_WATCH",
+        note:
+          (bookingType === "warranty"
+            ? "[Đặt Lịch Bảo Hành] "
+            : bookingType === "return"
+            ? "[Đặt Lịch Đổi Trả Sản Phẩm] "
+            : "") + (note.trim() || ""),
       });
       watchAudio.chime();
       setIsSubmitted(true);
-      showToast("Đã ghi nhận lịch hẹn kiểm định & bảo dưỡng cỗ máy thành công!");
+      showToast(
+        bookingType === "warranty"
+          ? "Đã ghi nhận lịch hẹn bảo hành chính hãng thành công!"
+          : bookingType === "return"
+          ? "Đã ghi nhận lịch hẹn tiếp nhận đổi trả sản phẩm thành công!"
+          : "Đã ghi nhận lịch hẹn gói dịch vụ kỹ thuật thành công!"
+      );
     } catch (err: any) {
       alert(err.response?.data?.message || "Không thể đặt lịch hẹn. Vui lòng thử lại sau.");
     } finally {
@@ -246,6 +417,7 @@ export default function ServicesPage() {
                           type="button"
                           onClick={() => {
                             watchAudio.click();
+                            setBookingType("service");
                             setBookingServiceId(srv.id);
                             const formElem = document.getElementById("booking-form");
                             if (formElem) formElem.scrollIntoView({ behavior: "smooth" });
@@ -301,23 +473,193 @@ export default function ServicesPage() {
               </div>
             ) : (
               <form onSubmit={handleSubmitBooking} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-mono uppercase text-muted-foreground">
-                    Gói Dịch Vụ Cần Thực Hiện
-                  </label>
-                  <select
-                    value={bookingServiceId}
-                    onChange={(e) => setBookingServiceId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#070e0a] border border-[#d4af37]/40 text-[#f3e3be] text-xs font-mono focus:outline-none focus:border-[#d4af37]"
+                {/* Switch Mode: Đặt Lịch Bảo Hành vs Gói Dịch Vụ vs Đặt Lịch Đổi Trả */}
+                <div className="grid grid-cols-3 p-1 rounded-2xl bg-white/[0.04] border border-white/[0.08] gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      watchAudio.tick();
+                      setBookingType("warranty");
+                    }}
+                    className={`py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-mono font-medium sm:font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      bookingType === "warranty"
+                        ? "bg-gradient-to-r from-emerald-600 to-teal-700 text-white shadow-md border border-emerald-400/30"
+                        : "text-stone-400 hover:text-white"
+                    }`}
                   >
-                    {services.map((s) => (
-                      <option key={s.id} value={s.id} className="bg-[#0c1610] text-[#f3e3be]">
-                        {s.name} - {formatPriceVND(s.basePrice)}
-                      </option>
-                    ))}
-                  </select>
+                    <FontAwesomeIcon icon={faShieldHalved} className="text-xs shrink-0" />
+                    <span className="truncate">Bảo Hành</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      watchAudio.tick();
+                      setBookingType("service");
+                    }}
+                    className={`py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-mono font-medium sm:font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      bookingType === "service"
+                        ? "bg-gradient-to-r from-[#d4af37] to-[#b38f28] text-black shadow-md border border-[#d4af37]/40"
+                        : "text-stone-400 hover:text-white"
+                    }`}
+                  >
+                    <FontAwesomeIcon icon={faWrench} className="text-xs shrink-0" />
+                    <span className="truncate">Gói Dịch Vụ</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      watchAudio.tick();
+                      setBookingType("return");
+                    }}
+                    className={`py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-mono font-medium sm:font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      bookingType === "return"
+                        ? "bg-gradient-to-r from-sky-600 to-indigo-700 text-white shadow-md border border-sky-400/30"
+                        : "text-stone-400 hover:text-white"
+                    }`}
+                  >
+                    <FontAwesomeIcon icon={faRotateLeft} className="text-xs shrink-0" />
+                    <span className="truncate">Đổi Trả Máy</span>
+                  </button>
                 </div>
 
+                {/* Chế độ Bảo Hành: Banner thông báo quyền lợi (Không cần chọn gói dịch vụ) */}
+                {bookingType === "warranty" && (
+                  <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-start gap-2.5 text-xs text-emerald-300 animate-in fade-in">
+                    <FontAwesomeIcon icon={faShieldHalved} className="text-emerald-400 text-sm mt-0.5 shrink-0" />
+                    <div>
+                      <span className="font-semibold block text-emerald-200">
+                        Bảo Hành Chính Hãng (Không Tính Phí)
+                      </span>
+                      <span className="text-[11px] text-emerald-300/80 leading-relaxed block mt-0.5">
+                        Áp dụng bảo dưỡng & căn chỉnh kỹ thuật miễn phí theo thẻ bảo hành điện tử hoặc sổ bảo hành cỗ máy.
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Chế độ Đổi Trả Sản Phẩm: Banner hướng dẫn thẩm định đổi trả */}
+                {bookingType === "return" && (
+                  <div className="space-y-3 animate-in fade-in">
+                    <div className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/25 flex items-start gap-2.5 text-xs text-sky-300">
+                      <FontAwesomeIcon icon={faRotateLeft} className="text-sky-400 text-sm mt-0.5 shrink-0" />
+                      <div>
+                        <span className="font-semibold block text-sky-200">
+                          Tiếp Nhận Đổi Trả Sản Phẩm Tại Salon
+                        </span>
+                        <span className="text-[11px] text-sky-300/80 leading-relaxed block mt-0.5">
+                          Áp dụng kiểm định ngoại quan, thẩm định điều kiện đổi mẫu mới hoặc hoàn tiền theo chính sách đổi trả của BRU_WATCH.
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Hộp chọn Đơn Hàng & Số Serial (Tùy chọn giúp nạp nhanh) */}
+                    <div className="p-3.5 rounded-2xl bg-[#08100c] border border-[#d4af37]/35 space-y-2.5">
+                      <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.06]">
+                        <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase text-[#d4af37] font-semibold">
+                          <FontAwesomeIcon icon={faReceipt} className="text-xs" />
+                          <span>Chọn Nhanh Từ Đơn Hàng Đã Mua (Tùy Chọn)</span>
+                        </div>
+                        {loadingOrders && (
+                          <span className="text-[10px] text-stone-400 font-mono flex items-center gap-1">
+                            <FontAwesomeIcon icon={faSpinner} className="animate-spin text-[10px]" />
+                            Đang tải đơn...
+                          </span>
+                        )}
+                      </div>
+
+                      {user ? (
+                        customerOrders.length > 0 ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {/* Dropdown 1: Chọn đơn hàng */}
+                            <div className="space-y-1">
+                              <label className="text-[10px] font-mono uppercase text-stone-300 flex items-center justify-between">
+                                <span>1. Đơn Hàng Cần Đổi</span>
+                                <span className="text-stone-500 font-normal">Tùy chọn</span>
+                              </label>
+                              <select
+                                value={selectedOrderId}
+                                onChange={(e) => handleSelectOrder(e.target.value)}
+                                className="w-full px-3 py-2 rounded-xl bg-[#030704] border border-[#d4af37]/40 text-[#f3e3be] text-xs font-mono focus:outline-none focus:border-[#d4af37] cursor-pointer"
+                              >
+                                <option value="">-- Bấm chọn đơn hàng --</option>
+                                {customerOrders.map((ord) => (
+                                  <option key={ord.id} value={ord.id} className="bg-[#0c1610] text-[#f3e3be]">
+                                    #{ord.orderCode} ({new Date(ord.createdAt).toLocaleDateString("vi-VN")} - {ord.items?.length || 1} cỗ máy)
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            {/* Dropdown 2: Chọn cỗ máy / Serial trong đơn */}
+                            <div className="space-y-1">
+                              <label className="text-[10px] font-mono uppercase text-stone-300 flex items-center justify-between">
+                                <span>2. Cỗ Máy / Serial</span>
+                                {availableSerialsInOrder.length > 0 && (
+                                  <span className="text-[9px] text-emerald-400 font-mono">
+                                    {availableSerialsInOrder.length} cỗ máy
+                                  </span>
+                                )}
+                              </label>
+                              <select
+                                disabled={!selectedOrderId}
+                                value={selectedSerial}
+                                onChange={(e) => handleSelectSerial(e.target.value)}
+                                className="w-full px-3 py-2 rounded-xl bg-[#030704] border border-[#d4af37]/40 text-[#f3e3be] text-xs font-mono focus:outline-none focus:border-[#d4af37] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                              >
+                                <option value="">
+                                  {selectedOrderId ? "-- Chọn cỗ máy trong đơn --" : "-- Hãy chọn đơn trước --"}
+                                </option>
+                                {availableSerialsInOrder.map((s, idx) => (
+                                  <option key={idx} value={s.serialNumber} className="bg-[#0c1610] text-[#f3e3be]">
+                                    {s.serialNumber ? `${s.serialNumber} • ${s.productName}` : s.productName}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-stone-400 font-light">
+                            Tài khoản chưa có đơn hàng nào trên web. Quý khách vui lòng nhập mã đơn hoặc serial trực tiếp bên dưới.
+                          </div>
+                        )
+                      ) : (
+                        <div className="text-[11px] text-stone-400 font-light flex items-center justify-between">
+                          <span>Quý khách có thể tự do nhập thông tin cỗ máy bên dưới.</span>
+                          <Link href="/login" className="text-[11px] text-[#d4af37] underline hover:text-white font-mono">
+                            Đăng nhập để chọn nhanh
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Chế độ Dịch Vụ Có Phí: Hiển thị chọn gói dịch vụ */}
+                {bookingType === "service" && (
+                  <div className="space-y-1.5 animate-in fade-in">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-mono uppercase text-muted-foreground">
+                        Gói Dịch Vụ Cần Thực Hiện
+                      </label>
+                      <span className="text-[10px] text-[#d4af37] font-mono">Bảng giá niêm yết</span>
+                    </div>
+                    <select
+                      value={bookingServiceId}
+                      onChange={(e) => setBookingServiceId(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#070e0a] border border-[#d4af37]/40 text-[#f3e3be] text-xs font-mono focus:outline-none focus:border-[#d4af37] cursor-pointer"
+                    >
+                      {services.map((s) => (
+                        <option key={s.id} value={s.id} className="bg-[#0c1610] text-[#f3e3be]">
+                          {s.name} - {formatPriceVND(s.basePrice)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Thông tin khách hàng */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <label className="text-[11px] font-mono uppercase text-muted-foreground">
@@ -348,63 +690,106 @@ export default function ServicesPage() {
                   </div>
                 </div>
 
+                {/* Thông tin cỗ máy */}
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-mono uppercase text-muted-foreground">
-                    Thương Hiệu & Mẫu Cỗ Máy (hoặc Serial nếu có)
+                  <label className="text-[11px] font-mono uppercase text-muted-foreground flex items-center justify-between">
+                    <span>
+                      {bookingType === "warranty"
+                        ? "Thông Tin Cỗ Máy & Số Serial Bảo Hành"
+                        : bookingType === "return"
+                        ? "Cỗ Máy / Serial Tiếp Nhận (Tự do nhập hoặc chọn từ đơn trên)"
+                        : "Thương Hiệu & Mẫu Cỗ Máy (hoặc Serial nếu có)"}
+                    </span>
+                    {bookingType === "return" && watchInfo && (
+                      <span className="text-[10px] text-emerald-400 font-mono font-normal">
+                        ✓ Đã xác nhận thông tin
+                      </span>
+                    )}
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="ví dụ: Rolex Submariner / Casio Edifice..."
+                    placeholder={
+                      bookingType === "warranty"
+                        ? "ví dụ: Cartier Ballon Bleu 33mm - SN-CAR-BB33-101"
+                        : bookingType === "return"
+                        ? "ví dụ: Đơn #ORD-2026-8889 - Rolex Datejust 36mm (SN-ROL-DJ36)"
+                        : "ví dụ: Rolex Submariner / Omega Speedmaster..."
+                    }
                     value={watchInfo}
                     onChange={(e) => setWatchInfo(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-xs text-foreground focus:outline-none focus:border-[#d4af37]"
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-mono uppercase text-muted-foreground">
-                    Ngày Hẹn Mong Muốn
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={preferredDate}
-                    onChange={(e) => setPreferredDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-xs text-foreground focus:outline-none focus:border-[#d4af37] font-mono"
-                  />
-                </div>
+                {/* Ngày Hẹn & Khung Giờ Hẹn (Cân đối hoàn hảo 2 cột) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                  {/* Ngày Hẹn Tiếp Nhận */}
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-mono uppercase text-muted-foreground flex items-center gap-1.5 h-5">
+                      <FontAwesomeIcon icon={faCalendarDays} className="text-[#d4af37]" />
+                      <span>Ngày Hẹn Tiếp Nhận</span>
+                      <span className="text-rose-400">*</span>
+                    </label>
+                    <input
+                      ref={dateInputRef}
+                      type="date"
+                      required
+                      min={new Date().toISOString().split("T")[0]}
+                      value={preferredDate}
+                      onChange={(e) => setPreferredDate(e.target.value)}
+                      onClick={(e) => {
+                        try {
+                          e.currentTarget.showPicker?.();
+                        } catch {}
+                      }}
+                      style={{ colorScheme: "dark" }}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border focus:border-[#d4af37] text-xs text-foreground focus:outline-none font-mono cursor-pointer [color-scheme:dark] transition-colors"
+                    />
+                  </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-mono uppercase text-muted-foreground">
-                    Địa Điểm Tiếp Nhận Cỗ Máy
-                  </label>
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setLocationType("salon")}
-                      className={`p-2.5 rounded-xl border text-xs font-mono transition-all cursor-pointer ${
-                        locationType === "salon"
-                          ? "border-[#d4af37] bg-[#d4af37]/15 text-foreground font-semibold"
-                          : "border-border bg-muted/20 text-muted-foreground"
-                      }`}
-                    >
-                      Tại Trung Tâm Kỹ Thuật
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLocationType("home")}
-                      className={`p-2.5 rounded-xl border text-xs font-mono transition-all cursor-pointer ${
-                        locationType === "home"
-                          ? "border-emerald-500 bg-emerald-500/15 text-emerald-400 font-semibold"
-                          : "border-border bg-muted/20 text-muted-foreground"
-                      }`}
-                    >
-                      Tiếp Nhận Tận Nơi
-                    </button>
+                  {/* Khung Giờ Hẹn (Khách tự do nhập) */}
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-mono uppercase text-muted-foreground flex items-center gap-1.5 h-5">
+                      <FontAwesomeIcon icon={faClock} className="text-[#d4af37]" />
+                      <span>Khung Giờ Hẹn Mong Muốn</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="ví dụ: 10:30 Sáng, 14:00, 16h30..."
+                      value={timeSlot}
+                      onChange={(e) => setTimeSlot(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border focus:border-[#d4af37] text-xs text-foreground focus:outline-none font-mono transition-colors"
+                    />
                   </div>
                 </div>
 
+                {/* Ghi Chú Yêu Cầu Kỹ Thuật / Đổi Trả */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-mono uppercase text-muted-foreground flex items-center gap-1.5">
+                    <FontAwesomeIcon icon={faCommentDots} className="text-[#d4af37]" />
+                    <span>
+                      {bookingType === "return"
+                        ? "Lý Do & Yêu Cầu Đổi Trả (Tùy chọn)"
+                        : "Ghi Chú Yêu Cầu / Tình Trạng Máy (Tùy chọn)"}
+                    </span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={
+                      bookingType === "warranty"
+                        ? "ví dụ: Cần kiểm tra sai số, máy hấp hơi nước, căn chỉnh theo bảo hành..."
+                        : bookingType === "return"
+                        ? "ví dụ: Muốn đổi sang mẫu mặt số xanh, máy chưa qua sử dụng còn nguyên seal hộp sổ thẻ..."
+                        : "ví dụ: Máy bị đứng kim, cần thay pin lấy liền, đánh bóng xước vành..."
+                    }
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-xs text-foreground focus:outline-none focus:border-[#d4af37]"
+                  />
+                </div>
+
+                {/* Nút Submit */}
                 <button
                   type="submit"
                   disabled={submitting}
@@ -418,7 +803,13 @@ export default function ServicesPage() {
                   ) : (
                     <>
                       <FontAwesomeIcon icon={faCalendarCheck} className="w-3.5 h-3.5" />
-                      <span>Xác Nhận Đặt Lịch Hẹn</span>
+                      <span>
+                        {bookingType === "warranty"
+                          ? "Xác Nhận Đặt Lịch Bảo Hành"
+                          : bookingType === "return"
+                          ? "Xác Nhận Đặt Lịch Đổi Trả"
+                          : "Xác Nhận Đặt Gói Dịch Vụ"}
+                      </span>
                     </>
                   )}
                 </button>
@@ -428,5 +819,19 @@ export default function ServicesPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ServicesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-background flex items-center justify-center text-[#d4af37] text-xs font-mono">
+          Đang tải thông tin dịch vụ & lịch hẹn...
+        </div>
+      }
+    >
+      <ServicesContent />
+    </Suspense>
   );
 }

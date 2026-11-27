@@ -24,6 +24,12 @@ export const CashierShift = sequelize.define('CashierShift', {
     allowNull: true,
     field: 'closed_at',
   },
+  closedByAdminId: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    field: 'closed_by_admin_id',
+    comment: 'ID nhân viên hoặc Admin thực tế bấm xác nhận chốt đóng ca',
+  },
   tienGiaoDauCa: {
     type: DataTypes.DECIMAL(15, 2),
     allowNull: true,
@@ -77,6 +83,12 @@ export const CashierShift = sequelize.define('CashierShift', {
     allowNull: true,
     field: 'Tien_Mat_Dem_Duoc_Khi_Nhan_Ca',
     comment: 'Tiền mặt thực tế nhân viên đếm được khi nhận ca',
+  },
+  tienQuyDauCaSauXuLy: {
+    type: DataTypes.DECIMAL(15, 2),
+    allowNull: true,
+    field: 'tien_quy_dau_ca_sau_xu_ly',
+    comment: 'Số tiền quỹ đầu ca thực tế được Admin phê duyệt vận hành khi có lệch quỹ',
   },
   previousShiftId: {
     type: DataTypes.INTEGER,

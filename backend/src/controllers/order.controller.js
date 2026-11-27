@@ -23,11 +23,15 @@ export const createOrder = asyncHandler(async (req, res) => {
 
   const orderData = result?.order || result;
   const paymentUrl = result?.paymentUrl;
+  const responseData = orderData && typeof orderData.toJSON === 'function' ? orderData.toJSON() : (typeof orderData === 'object' && orderData !== null ? { ...orderData } : orderData);
+  if (paymentUrl && typeof responseData === 'object' && responseData !== null) {
+    responseData.paymentUrl = paymentUrl;
+  }
 
   return successResponse(res, {
     statusCode: 201,
     message: 'Tạo đơn hàng thành công',
-    data: orderData,
+    data: responseData,
     meta: {
       paymentUrl,
     },
@@ -153,10 +157,35 @@ export const warehousePackOrder = asyncHandler(async (req, res) => {
   const { itemSerials } = req.body;
   const staffId = req.user?.id || null;
 
-  const order = await orderService.warehousePackOrder(id, { itemSerials }, staffId);
+  const order = await orderService.warehousePackOrder(id, { itemSerials }, staffId, req.user);
 
   return successResponse(res, {
     message: 'Kho đã đóng gói & niêm phong đúng số Seri đồng hồ thành công',
+    data: order,
+  });
+});
+
+export const confirmSingleSerial = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { orderItemId, serialId, oldSerialId } = req.body;
+  const staffId = req.user?.id || null;
+
+  const order = await orderService.confirmSingleSerial(id, { orderItemId, serialId, oldSerialId }, staffId, req.user);
+
+  return successResponse(res, {
+    message: 'Kho đã xác nhận nắp lưng số Seri thành công',
+    data: order,
+  });
+});
+
+export const finalizeOrderPacking = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const staffId = req.user?.id || null;
+
+  const order = await orderService.finalizeOrderPacking(id, staffId, req.user);
+
+  return successResponse(res, {
+    message: 'Kho đã xác nhận tổng kết niêm phong toàn bộ đơn hàng thành công',
     data: order,
   });
 });
@@ -165,7 +194,7 @@ export const dispatchOrderToGHN = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const staffId = req.user?.id || null;
 
-  const result = await orderService.dispatchOrderToGHN(id, staffId, staffId);
+  const result = await orderService.dispatchOrderToGHN(id, staffId, staffId, req.user);
 
   return successResponse(res, {
     message: `Đã xuất đơn sang GHN Express thành công! Mã vận đơn: ${result.trackingCode}`,
@@ -183,5 +212,7 @@ export default {
   retryOrderPayment,
   cancelOrder,
   warehousePackOrder,
+  confirmSingleSerial,
+  finalizeOrderPacking,
   dispatchOrderToGHN,
 };

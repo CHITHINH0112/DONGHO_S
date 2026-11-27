@@ -218,7 +218,7 @@ export default function AccountOrdersPage() {
   const getPaymentBadge = (method: string, status: string) => {
     let methodText = "Thanh toán khi nhận hàng (COD)";
     if (method === "vnpay") methodText = "Cổng VNPay";
-    if (method === "bank_transfer") methodText = "Chuyển khoản VietQR";
+    if (method === "bank_transfer") methodText = "Chuyển khoản ngân hàng";
 
     return (
       <div className="flex items-center gap-1.5 text-[11px] font-mono">
@@ -444,7 +444,7 @@ export default function AccountOrdersPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {order.orderStatus === "pending" && (
+                        {order.orderStatus === "pending" && order.paymentStatus !== "paid" && (
                           <button
                             onClick={() => {
                               watchAudio.click();
@@ -519,64 +519,131 @@ export default function AccountOrdersPage() {
                       const rawImg = v?.images?.[0]?.imageUrl || prod?.imageUrl || "/images/submariner-emerald.jpg";
                       const itemImg = normalizeImageUrl(rawImg);
                       const itemPrice = Number(item.giaSanPhamTaiLucDo || v?.price || 0);
-                      const serial = item.serials?.[0]?.serialNumber || `SN-${order.id}-${idx + 1}-GENEVE`;
+                      const isMultiQty = (item.quantity || 1) > 1;
+                      const singleSerial = item.serials?.[0]?.serialNumber || `SN-${order.id}-${idx + 1}-GENEVE`;
 
                       return (
                         <div
                           key={idx}
-                          className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                          className="py-4 first:pt-0 last:pb-0 space-y-3"
                         >
-                          <div className="flex items-center gap-4">
-                            <div className="relative w-16 h-16 rounded-2xl bg-black/50 border border-[#d4af37]/20 overflow-hidden shrink-0 shadow-inner">
-                              <Image
-                                src={itemImg}
-                                alt={prod?.name || "Watch"}
-                                fill
-                                unoptimized
-                                className="object-contain p-1.5"
-                              />
-                            </div>
-                            <div>
-                              <span className="text-[10px] font-mono text-[#d4af37] uppercase tracking-wider font-semibold">
-                                THỤY SĨ CHÍNH HÃNG
-                              </span>
-                              <h5 className="font-serif text-sm font-normal text-stone-100">
-                                {prod?.name || "Đồng Hồ Cơ Khí Chế Tác"}
-                              </h5>
-                              <div className="flex items-center gap-2 text-xs font-mono text-stone-400 mt-0.5">
-                                <span className="text-[#d4af37]">{v?.mauMatSo || "Mặt số cổ điển"}</span>
-                                <span>•</span>
-                                <span>Số lượng: {item.quantity}</span>
-                                <span>•</span>
-                                <span className="text-stone-200 font-semibold">
-                                  {formatPrice(Math.round(itemPrice / 25000), itemPrice)}
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="flex items-center gap-4">
+                              <div className="relative w-16 h-16 rounded-2xl bg-black/50 border border-[#d4af37]/20 overflow-hidden shrink-0 shadow-inner">
+                                <Image
+                                  src={itemImg}
+                                  alt={prod?.name || "Watch"}
+                                  fill
+                                  unoptimized
+                                  className="object-contain p-1.5"
+                                />
+                              </div>
+                              <div>
+                                <span className="text-[10px] font-mono text-[#d4af37] uppercase tracking-wider font-semibold">
+                                  THỤY SĨ CHÍNH HÃNG
                                 </span>
-                              </div>
+                                <h5 className="font-serif text-sm font-normal text-stone-100">
+                                  {prod?.name || "Đồng Hồ Cơ Khí Chế Tác"}
+                                </h5>
+                                <div className="flex items-center gap-2 text-xs font-mono text-stone-400 mt-0.5">
+                                  <span className="text-[#d4af37]">{v?.mauMatSo || "Mặt số cổ điển"}</span>
+                                  <span>•</span>
+                                  <span>Số lượng: <strong className="text-white">{item.quantity}</strong></span>
+                                  <span>•</span>
+                                  <span className="text-stone-200 font-semibold">
+                                    {formatPrice(Math.round(itemPrice / 25000), itemPrice * (item.quantity || 1))}
+                                  </span>
+                                </div>
 
-                              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#d4af37]/10 border border-[#d4af37]/25 text-[10px] font-mono text-[#d4af37] mt-1.5">
-                                <FontAwesomeIcon icon={faCertificate} className="w-2.5 h-2.5" />
-                                <span>Serial Máy: <strong>{serial}</strong></span>
+                                {/* Nếu chỉ mua 1 chiếc: hiển thị badge serial trực tiếp */}
+                                {!isMultiQty && (
+                                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#d4af37]/10 border border-[#d4af37]/25 text-[10px] font-mono text-[#d4af37] mt-1.5">
+                                    <FontAwesomeIcon icon={faCertificate} className="w-2.5 h-2.5" />
+                                    <span>Serial Máy: <strong>{singleSerial}</strong></span>
+                                  </div>
+                                )}
                               </div>
                             </div>
+
+                            {/* Nếu chỉ mua 1 chiếc: hiển thị nút tra cứu & đổi trả ở bên phải */}
+                            {!isMultiQty && (
+                              <div className="flex items-center gap-2 sm:self-center shrink-0">
+                                <Link
+                                  href={`/warranty?serial=${encodeURIComponent(singleSerial)}`}
+                                  className="px-3.5 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-mono transition-all flex items-center gap-1.5 text-stone-300 hover:text-white"
+                                >
+                                  <FontAwesomeIcon icon={faShieldHalved} className="w-3 h-3 text-[#d4af37]" />
+                                  <span>Tra Cứu Bảo Hành</span>
+                                </Link>
+
+                                <button
+                                  onClick={() => handleOpenReturnModal(order.id, singleSerial)}
+                                  className="px-3.5 py-2 rounded-xl border border-white/[0.08] hover:border-amber-500/50 text-xs font-mono transition-all text-stone-400 hover:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <FontAwesomeIcon icon={faWrench} className="w-3 h-3 text-amber-400" />
+                                  <span>Bảo Dưỡng / Đổi Trả</span>
+                                </button>
+                              </div>
+                            )}
                           </div>
 
-                          <div className="flex items-center gap-2 sm:self-center shrink-0">
-                            <Link
-                              href={`/warranty?serial=${encodeURIComponent(serial)}`}
-                              className="px-3.5 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-mono transition-all flex items-center gap-1.5 text-stone-300 hover:text-white"
-                            >
-                              <FontAwesomeIcon icon={faShieldHalved} className="w-3 h-3 text-[#d4af37]" />
-                              <span>Tra Cứu Bảo Hành</span>
-                            </Link>
+                          {/* Nếu mua nhiều hơn 1 chiếc: hiển thị danh sách từng cỗ máy với mã Serial và nút bảo hành riêng */}
+                          {isMultiQty && (
+                            <div className="pl-0 sm:pl-20 space-y-2 pt-1">
+                              <span className="text-[11px] font-mono uppercase tracking-wider text-stone-400 font-semibold block">
+                                Danh Sách Cỗ Máy & Mã Số Seri ({item.quantity} chiếc):
+                              </span>
+                              <div className="grid grid-cols-1 gap-2">
+                                {Array.from({ length: item.quantity }).map((_, sIdx) => {
+                                  const serialObj = item.serials?.[sIdx];
+                                  const currentSerial = serialObj?.serialNumber;
 
-                            <button
-                              onClick={() => handleOpenReturnModal(order.id, serial)}
-                              className="px-3.5 py-2 rounded-xl border border-white/[0.08] hover:border-amber-500/50 text-xs font-mono transition-all text-stone-400 hover:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <FontAwesomeIcon icon={faWrench} className="w-3 h-3 text-amber-400" />
-                              <span>Bảo Dưỡng / Đổi Trả</span>
-                            </button>
-                          </div>
+                                  return (
+                                    <div
+                                      key={sIdx}
+                                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2.5 rounded-xl bg-black/40 border border-white/[0.06] text-xs font-mono"
+                                    >
+                                      <div className="flex items-center gap-2.5">
+                                        <span className="px-2 py-0.5 rounded-md bg-[#d4af37]/10 border border-[#d4af37]/25 text-[10px] text-[#d4af37] font-semibold">
+                                          Chiếc #{sIdx + 1} / {item.quantity}
+                                        </span>
+                                        {currentSerial ? (
+                                          <div className="inline-flex items-center gap-1.5 text-stone-200">
+                                            <FontAwesomeIcon icon={faCertificate} className="w-2.5 h-2.5 text-[#d4af37]" />
+                                            <span>Mã Seri Niêm Phong: <strong className="text-[#d4af37]">#{currentSerial}</strong></span>
+                                          </div>
+                                        ) : (
+                                          <span className="text-stone-500 italic text-[11px]">
+                                            Đang chờ thủ kho niêm phong số Seri...
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      {currentSerial && (
+                                        <div className="flex items-center gap-2 shrink-0">
+                                          <Link
+                                            href={`/warranty?serial=${encodeURIComponent(currentSerial)}`}
+                                            className="px-2.5 py-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] transition-all flex items-center gap-1 text-stone-300 hover:text-white"
+                                          >
+                                            <FontAwesomeIcon icon={faShieldHalved} className="w-2.5 h-2.5 text-[#d4af37]" />
+                                            <span>Tra Cứu Bảo Hành</span>
+                                          </Link>
+
+                                          <button
+                                            onClick={() => handleOpenReturnModal(order.id, currentSerial)}
+                                            className="px-2.5 py-1.5 rounded-lg border border-white/[0.08] hover:border-amber-500/50 text-[11px] transition-all text-stone-400 hover:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1 cursor-pointer"
+                                          >
+                                            <FontAwesomeIcon icon={faWrench} className="w-2.5 h-2.5 text-amber-400" />
+                                            <span>Bảo Dưỡng / Đổi Trả</span>
+                                          </button>
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -723,6 +790,18 @@ export default function AccountOrdersPage() {
                           <div className="text-[10px] font-mono text-stone-400">
                             {v?.mauMatSo} • SKU: {v?.sku} • SL: {it.quantity}
                           </div>
+                          {it.serials && it.serials.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {it.serials.map((s, sIdx) => (
+                                <span
+                                  key={s.id || sIdx}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#d4af37]/10 text-[#d4af37] text-[9px] font-mono border border-[#d4af37]/20"
+                                >
+                                  #{s.serialNumber}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </div>
                       <span className="font-mono text-xs font-semibold text-[#d4af37]">

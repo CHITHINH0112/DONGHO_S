@@ -19,7 +19,6 @@ import {
   faTruck,
   faBuildingColumns,
   faCreditCard,
-  faQrcode,
   faMoneyBillWave,
   faLock,
   faArrowRight,
@@ -74,7 +73,14 @@ export default function CheckoutPage() {
   // Selected delivery option
   const [deliveryMethod, setDeliveryMethod] = useState<"armored" | "salon">("armored");
   // Selected payment method
-  const [paymentMethod, setPaymentMethod] = useState<"bank_transfer_qr" | "armored_cod" | "credit_card">("bank_transfer_qr");
+  const [paymentMethod, setPaymentMethod] = useState<"vnpay" | "armored_cod" | "credit_card">("vnpay");
+
+  // Dynamic Shipping Fee states (GHN Express dynamic rates)
+  const [shippingFee, setShippingFee] = useState<number>(28000);
+  const [shippingFeeLoading, setShippingFeeLoading] = useState<boolean>(false);
+  const [shippingCarrier, setShippingCarrier] = useState<string>("Giao Hàng Nhanh (GHN Express)");
+  const [shippingDeliveryType, setShippingDeliveryType] = useState<string>("GHN Nội Thành Hỏa Tốc");
+  const [shippingEstimatedTime, setShippingEstimatedTime] = useState<string>("Trong 24 giờ (Hỏa tốc)");
 
   // Shipping address form or selected saved address
   const defaultAddr = addresses.find((a) => a.isDefault) || addresses[0];
@@ -101,7 +107,10 @@ export default function CheckoutPage() {
       .get("/shipments/ghn/provinces")
       .then((res) => {
         if (isMounted && res.data?.success && Array.isArray(res.data?.data) && res.data.data.length > 0) {
-          setGhnProvinces(res.data.data.map((p: any) => ({ id: p.ProvinceID, name: p.ProvinceName })));
+          const pMapped = res.data.data
+            .filter((p: any) => p.ProvinceID !== 2002 && !p.ProvinceName?.includes("02") && !p.ProvinceName?.toLowerCase().includes("test"))
+            .map((p: any) => ({ id: p.ProvinceID, name: p.ProvinceName }));
+          setGhnProvinces(pMapped);
         }
       })
       .catch((err) => {
@@ -172,6 +181,63 @@ export default function CheckoutPage() {
     };
   }, [selectedDistrict, ghnDistricts]);
 
+  // 4. Tính toán phí vận chuyển GHN động theo địa chỉ thực
+  useEffect(() => {
+    if (deliveryMethod === "salon") {
+      setShippingFee(0);
+      return;
+    }
+
+    let isMounted = true;
+    let targetProvince = selectedProvince;
+    let targetDistrict = selectedDistrict;
+    let targetAddress = `${customAddress ? customAddress + ', ' : ''}${selectedWard}, ${selectedDistrict}, ${selectedProvince}`;
+    let toDistId: number | undefined = undefined;
+    let toWCode: string | undefined = undefined;
+
+    const matchedAddr = addresses.find((a) => a.id === selectedAddressId);
+    if (matchedAddr && selectedAddressId !== "custom") {
+      targetAddress = matchedAddr.address || "";
+      targetProvince = matchedAddr.city || matchedAddr.address || "";
+      targetDistrict = "";
+    } else {
+      const matchedD = ghnDistricts.find((d) => d.name.toLowerCase() === selectedDistrict.toLowerCase());
+      const matchedW = ghnWards.find((w) => w.name.toLowerCase() === selectedWard.toLowerCase());
+      toDistId = matchedD?.id;
+      toWCode = matchedW?.code;
+    }
+
+    setShippingFeeLoading(true);
+    apiClient
+      .post("/shipments/fee", {
+        province: targetProvince,
+        district: targetDistrict,
+        address: targetAddress,
+        toDistrictId: toDistId,
+        toWardCode: toWCode,
+        weight: 500,
+        value: subtotalVND,
+      })
+      .then((res) => {
+        if (isMounted && res.data?.success && res.data.data?.fee) {
+          setShippingFee(Number(res.data.data.fee));
+          if (res.data.data.delivery_type) setShippingDeliveryType(res.data.data.delivery_type);
+          if (res.data.data.estimated_deliver_time) setShippingEstimatedTime(res.data.data.estimated_deliver_time);
+          if (res.data.data.carrier) setShippingCarrier(res.data.data.carrier);
+        }
+      })
+      .catch((err) => {
+        console.warn("GHN Fee calculate fallback:", err);
+      })
+      .finally(() => {
+        if (isMounted) setShippingFeeLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedProvince, selectedDistrict, selectedWard, customAddress, deliveryMethod, ghnDistricts, ghnWards, subtotalVND, selectedAddressId, addresses]);
+
   const provinces = React.useMemo(() => {
     if (ghnProvinces.length > 0) return ghnProvinces.map((p) => p.name);
     return getAllProvinces();
@@ -193,21 +259,68 @@ export default function CheckoutPage() {
 
   const handleProvinceChange = (newP: string) => {
     setSelectedProvince(newP);
-    const dists = getDistricts(newP);
-    const firstD = dists.length > 0 ? dists[0] : "";
-    setSelectedDistrict(firstD);
-    if (firstD) {
-      const wList = getWards(newP, firstD);
-      setSelectedWard(wList.length > 0 ? wList[0] : "");
+    const matchedP = ghnProvinces.find(
+      (p) => p.name.toLowerCase() === newP.toLowerCase()
+    );
+    if (matchedP) {
+      apiClient
+        .get(`/shipments/ghn/districts?province_id=${matchedP.id}`)
+        .then((res) => {
+          if (res.data?.success && Array.isArray(res.data?.data) && res.data.data.length > 0) {
+            const dMapped = res.data.data.map((d: any) => ({ id: d.DistrictID, name: d.DistrictName }));
+            setGhnDistricts(dMapped);
+            const firstD = dMapped[0];
+            setSelectedDistrict(firstD.name);
+            return apiClient.get(`/shipments/ghn/wards?district_id=${firstD.id}`);
+          }
+        })
+        .then((res) => {
+          if (res?.data?.success && Array.isArray(res.data?.data) && res.data.data.length > 0) {
+            const wMapped = res.data.data.map((w: any) => ({ code: String(w.WardCode), name: w.WardName }));
+            setGhnWards(wMapped);
+            setSelectedWard(wMapped[0].name);
+          }
+        })
+        .catch((err) => {
+          console.warn("GHN cascade fetch error:", err);
+        });
     } else {
-      setSelectedWard("");
+      const dists = getDistricts(newP);
+      const firstD = dists.length > 0 ? dists[0] : "";
+      setSelectedDistrict(firstD);
+      if (firstD) {
+        const wList = getWards(newP, firstD);
+        setSelectedWard(wList.length > 0 ? wList[0] : "");
+      } else {
+        setSelectedWard("");
+      }
     }
   };
 
   const handleDistrictChange = (newD: string) => {
     setSelectedDistrict(newD);
-    const wList = getWards(selectedProvince, newD);
-    setSelectedWard(wList.length > 0 ? wList[0] : "");
+    const matchedD = ghnDistricts.find(
+      (d) => d.name.toLowerCase() === newD.toLowerCase()
+    );
+    if (matchedD) {
+      apiClient
+        .get(`/shipments/ghn/wards?district_id=${matchedD.id}`)
+        .then((res) => {
+          if (res.data?.success && Array.isArray(res.data?.data) && res.data.data.length > 0) {
+            const wMapped = res.data.data.map((w: any) => ({ code: String(w.WardCode), name: w.WardName }));
+            setGhnWards(wMapped);
+            if (wMapped.length > 0) {
+              setSelectedWard(wMapped[0].name);
+            }
+          }
+        })
+        .catch((err) => {
+          console.warn("GHN Wards fetch error:", err);
+        });
+    } else {
+      const wList = getWards(selectedProvince, newD);
+      setSelectedWard(wList.length > 0 ? wList[0] : "");
+    }
   };
 
   // Voucher Wallet State
@@ -278,7 +391,8 @@ export default function CheckoutPage() {
     voucherDiscountVND = Math.round(voucherDiscountVND);
   }
 
-  const finalSubtotalVND = Math.max(0, subtotalVND * (1 - discountRate) - voucherDiscountVND);
+  const effectiveShippingFee = deliveryMethod === "salon" ? 0 : shippingFee;
+  const finalSubtotalVND = Math.max(0, subtotalVND * (1 - discountRate) - voucherDiscountVND + effectiveShippingFee);
   const exchangeRate = subtotalVND > 0 ? subtotalUSD / subtotalVND : 0.00004;
   const finalSubtotalUSD = Math.max(0, finalSubtotalVND * exchangeRate);
 
@@ -304,7 +418,7 @@ export default function CheckoutPage() {
         ? `${customAddress.trim()}, ${effectiveWard}, ${effectiveDistrict}, ${selectedProvince}`
         : customAddress.trim()
           ? `${customAddress.trim()}, ${selectedProvince}`
-          : (deliveryMethod === "salon" ? "Boutique BRU_WATCH - Số 119 Cao Xuân Dục Phường Phú Định" : "");
+          : (deliveryMethod === "salon" ? "Boutique BRU_WATCH - Số 119 Cao Xuân Dục, Phường 12, Quận 8, TP. Hồ Chí Minh" : "");
 
       if (deliveryMethod === "armored" && !customAddress.trim()) {
         showToast("Quý khách vui lòng điền địa chỉ số nhà, tên đường nhận hàng.");
@@ -315,7 +429,7 @@ export default function CheckoutPage() {
         id: `ADDR-${Date.now()}`,
         receiverName: customReceiverName.trim() || user?.name || "Quý khách",
         phone: customPhone.trim() || user?.phone || "",
-        address: deliveryMethod === "salon" ? "Boutique BRU_WATCH - Số 119 Cao Xuân Dục Phường Phú Định" : fullAddr,
+        address: deliveryMethod === "salon" ? "Boutique BRU_WATCH - Số 119 Cao Xuân Dục, Phường 12, Quận 8, TP. Hồ Chí Minh" : fullAddr,
         city: selectedProvince,
         isDefault: false,
         tag: deliveryMethod === "salon" ? "Boutique" : "Tư gia",
@@ -367,15 +481,20 @@ export default function CheckoutPage() {
           variantId: c.selectedVariant?.id || 1,
           quantity: c.quantity,
         })),
-        paymentMethod: paymentMethod === "bank_transfer_qr" ? "bank_transfer" : paymentMethod === "armored_cod" ? "cod" : "credit_card",
+        paymentMethod: paymentMethod === "vnpay" ? "vnpay" : paymentMethod === "armored_cod" ? "cod" : "credit_card",
         banOnlineHoacOffline: "online",
         voucherId: selectedVoucher ? selectedVoucher.voucherId : null,
-        shippingFee: 0,
+        shippingFee: effectiveShippingFee,
       };
 
       const res = await apiClient.post("/orders", orderPayload);
       if (res.data?.success) {
         clearCart();
+        const paymentUrl = res.data?.meta?.paymentUrl || res.data?.data?.paymentUrl;
+        if (paymentUrl) {
+          window.location.href = paymentUrl;
+          return;
+        }
         router.push(`/checkout/success?orderId=${encodeURIComponent(newOrder.id)}`);
       } else {
         const errorMsg = res.data?.message || "Không thể khởi tạo đơn hàng. Vui lòng kiểm tra lại.";
@@ -468,7 +587,7 @@ export default function CheckoutPage() {
                       Giao Hàng Tận Nơi
                     </span>
                     <span className="text-[10px] font-mono text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                      MIỄN PHÍ
+                      {shippingFeeLoading ? "Đang tính phí..." : shippingFee > 0 ? formatPrice(0, shippingFee) : "GHN Express"}
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-2 font-light leading-relaxed">
@@ -692,7 +811,7 @@ export default function CheckoutPage() {
                   <div className="p-4 rounded-2xl bg-muted/40 border border-border text-xs text-foreground space-y-1">
                     <span className="font-semibold text-[#d4af37]">Địa Điểm Tiếp Đón Tại Boutique:</span>
                     <p className="text-muted-foreground leading-relaxed">
-                      BRU_WATCH Flagship Boutique - Số 119 Cao Xuân Dục Phường Phú Định.
+                      BRU_WATCH Flagship Boutique - Số 119 Cao Xuân Dục, Phường 12, Quận 8, TP. Hồ Chí Minh.
                     </p>
                   </div>
                 )}
@@ -731,37 +850,42 @@ export default function CheckoutPage() {
             </div>
 
             <div className="space-y-3 pt-2">
-              {/* Option 1: VietQR */}
+              {/* Option 1: VNPay Gateway (Sandbox) */}
               <label
                 onClick={() => {
                   watchAudio.tick();
-                  setPaymentMethod("bank_transfer_qr");
+                  setPaymentMethod("vnpay");
                 }}
-                className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${paymentMethod === "bank_transfer_qr"
-                  ? "bg-[#006039]/15 border-emerald-500/60 shadow-md"
+                className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${paymentMethod === "vnpay"
+                  ? "bg-[#006039]/15 border-emerald-500/60 shadow-md shadow-emerald-950/20"
                   : "bg-muted/20 border-border hover:border-border/80"
                   }`}
               >
                 <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-black/40 border border-border flex items-center justify-center text-[#d4af37]">
-                    <FontAwesomeIcon icon={faQrcode} className="w-5 h-5" />
+                  <div className="w-10 h-10 rounded-xl bg-black/40 border border-[#d4af37]/40 flex items-center justify-center text-[#d4af37]">
+                    <FontAwesomeIcon icon={faCreditCard} className="w-5 h-5 text-emerald-400" />
                   </div>
                   <div>
-                    <h5 className="font-serif text-sm font-medium text-foreground">
-                      Chuyển Khoản Ngân Hàng Tự Động (VietQR 24/7)
-                    </h5>
-                    <p className="text-xs text-muted-foreground font-light">
-                      Quét mã QR Napas sinh tự động, đối soát ngay lập tức 0 giây.
+                    <div className="flex items-center gap-2">
+                      <h5 className="font-serif text-sm font-medium text-foreground">
+                        Cổng VNPay (Thẻ ATM Nội Địa / VNPAY-QR)
+                      </h5>
+                      <span className="text-[9px] font-mono uppercase bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/30">
+                        Sandbox Active
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground font-light mt-0.5">
+                      Thanh toán qua cổng VNPAY an toàn bảo mật, chấp nhận mọi ngân hàng và ví VNPAY.
                     </p>
                   </div>
                 </div>
                 <div
-                  className={`w-5 h-5 rounded-full border flex items-center justify-center ${paymentMethod === "bank_transfer_qr"
+                  className={`w-5 h-5 rounded-full border flex items-center justify-center ${paymentMethod === "vnpay"
                     ? "border-emerald-400 bg-emerald-400 text-black text-[10px]"
                     : "border-border"
                     }`}
                 >
-                  {paymentMethod === "bank_transfer_qr" && <FontAwesomeIcon icon={faCheck} />}
+                  {paymentMethod === "vnpay" && <FontAwesomeIcon icon={faCheck} />}
                 </div>
               </label>
 
@@ -799,7 +923,7 @@ export default function CheckoutPage() {
                 </div>
               </label>
 
-              {/* Option 3: Credit Card */}
+              {/* Option 4: Credit Card */}
               <label
                 onClick={() => {
                   watchAudio.tick();
@@ -999,9 +1123,17 @@ export default function CheckoutPage() {
               )}
 
               <div className="flex justify-between text-muted-foreground">
-                <span>Vận chuyển bảo đảm</span>
-                <span className="text-emerald-400 font-semibold">MIỄN PHÍ</span>
+                <span>Vận chuyển ({deliveryMethod === "salon" ? "Tại Boutique" : "GHN Express"})</span>
+                <span className={effectiveShippingFee === 0 ? "text-emerald-400 font-semibold" : "text-foreground font-semibold"}>
+                  {deliveryMethod === "salon" ? "MIỄN PHÍ" : (shippingFeeLoading ? "Đang tính..." : formatPrice(0, effectiveShippingFee))}
+                </span>
               </div>
+              {deliveryMethod === "armored" && (
+                <div className="flex justify-between text-[11px] text-muted-foreground/80">
+                  <span>Dịch vụ & Thời gian</span>
+                  <span className="font-mono text-[#d4af37]">{shippingDeliveryType} • {shippingEstimatedTime}</span>
+                </div>
+              )}
               <div className="flex justify-between text-muted-foreground">
                 <span>Bảo hiểm rủi ro</span>
                 <span className="text-emerald-400 font-semibold">100% Giá trị</span>

@@ -110,8 +110,8 @@ class SepayService {
 
     const finalOrderCode = matchedOrder ? matchedOrder.orderCode : (extractedCode || payload.orderCode || payload.content || 'ORD-UNKNOWN');
     const transferNum = Number(transferAmount) || 0;
-    const expectedAmount = matchedOrder 
-      ? Number(matchedOrder.tongTienDonHang) 
+    const expectedAmount = matchedOrder
+      ? Number(matchedOrder.tongTienDonHang)
       : Number(payload.expectedAmount || payload.totalAmount || 0);
 
     // KIỂM TRA ĐỐI SOÁT SỐ TIỀN THANH TOÁN (Anti-Fraud / Underpaid Check)

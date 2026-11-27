@@ -229,7 +229,10 @@ export const updateClaimStatus = async (id, { status, returnedDate, note }) => {
  */
 export const getUserWarranties = async (userId) => {
   return await Warranty.findAll({
-    where: { userId },
+    where: {
+      userId,
+      status: { [Op.ne]: 'void' }, // Loại trừ thẻ đã bị thu hồi/vô hiệu do khách đã hoàn tất đổi/trả cỗ máy
+    },
     order: [['id', 'DESC']],
     include: [
       {

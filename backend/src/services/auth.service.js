@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { Op } from 'sequelize';
-import { User, Admin } from '../models/index.js';
+import { User, Admin, MemberTier } from '../models/index.js';
 import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'super_luxury_watch_secret_key_2026';
@@ -180,6 +180,7 @@ export const login = async ({ email, identifier, password }) => {
           { phone: rawInput },
         ],
       },
+      include: [{ model: MemberTier, as: 'tier' }],
     });
 
     if (!user) {
@@ -281,7 +282,9 @@ export const getProfile = async (userId, userType = 'user') => {
     if (userType === 'admin') {
       account = await Admin.findByPk(userId);
     } else {
-      account = await User.findByPk(userId);
+      account = await User.findByPk(userId, {
+        include: [{ model: MemberTier, as: 'tier' }],
+      });
     }
   } catch (err) {
     const error = new Error('Lỗi truy vấn cơ sở dữ liệu');
@@ -344,7 +347,10 @@ export const googleLogin = async ({ email, name, googleId, avatar, credential, a
   }
 
   try {
-    let user = await User.findOne({ where: { email: userEmail } });
+    let user = await User.findOne({
+      where: { email: userEmail },
+      include: [{ model: MemberTier, as: 'tier' }],
+    });
 
     if (!user) {
       // Tự động khởi tạo tài khoản thành viên mới từ Google
@@ -354,6 +360,9 @@ export const googleLogin = async ({ email, name, googleId, avatar, credential, a
         password: null,
         phone: null,
         status: 'active',
+      });
+      user = await User.findByPk(user.id, {
+        include: [{ model: MemberTier, as: 'tier' }],
       });
     } else {
       if (user.status !== 'active') {

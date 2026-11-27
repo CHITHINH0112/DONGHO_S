@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import AdminShell from '@/components/layout/AdminShell';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -28,6 +28,8 @@ import {
   faSun,
   faMoon,
   faCartShopping,
+  faMagnifyingGlass,
+  faFilter,
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
 import { useAdminAuth } from '@/context/AdminAuthContext';
@@ -44,19 +46,25 @@ interface CashierShiftData {
   openedByAdminId: number | null;
   openingCashStatus: 'pending' | 'confirmed' | 'discrepancy';
   tienMatDemDuocKhiNhanCa: number | null;
+  tienQuyDauCaSauXuLy?: number | null;
   openingConfirmedById?: number | null;
   openingConfirmedAt?: string | null;
+  closedByAdminId?: number | null;
   previousShiftId: number | null;
   note: string | null;
   cashier?: { id: number; name: string; staffCode: string; position: string };
   opener?: { id: number; name: string; staffCode: string };
   openingConfirmer?: { id: number; name: string; staffCode: string };
+  closer?: { id: number; name: string; staffCode: string };
   previousShift?: { id: number; cashier?: { name: string; staffCode: string } };
 }
 
 interface FinancialSummary {
   shift: CashierShiftData;
   initialCash: number;
+  tienGiaoDauCa?: number;
+  tienQuyDauCaSauXuLy?: number | null;
+  hasDiscrepancyResolved?: boolean;
   cashIn: number;
   cashOut: number;
   netCashChange: number;
@@ -127,6 +135,12 @@ export default function ShiftsPage() {
   // Detail Modal
   const [selectedShiftDetail, setSelectedShiftDetail] = useState<FinancialSummary | null>(null);
 
+  // Filter States for Shift History
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [filterDate, setFilterDate] = useState<string>('');
+  const [filterShiftType, setFilterShiftType] = useState<string>('all');
+  const [filterStatus, setFilterStatus] = useState<string>('all');
+
   const formatVND = (amount: number | string | null | undefined) => {
     if (amount === null || amount === undefined) return '0 ₫';
     return Number(amount).toLocaleString('vi-VN') + ' ₫';
@@ -140,6 +154,104 @@ export default function ShiftsPage() {
     }
     return dateStr;
   };
+
+  const getShiftDisplayName = (shift?: CashierShiftData | { id?: number; note?: string | null; openedAt?: string } | null) => {
+    if (!shift) return 'Ca Làm Việc';
+
+    let caName = '';
+    let isTakeover = false;
+    if (shift.note) {
+      const lowerNote = shift.note.toLowerCase();
+      if (lowerNote.includes('tiếp quản') || lowerNote.includes('lần 2')) {
+        isTakeover = true;
+      }
+      const match = shift.note.match(/Ca\s*\d+/i);
+      if (match) {
+        caName = match[0];
+      }
+    }
+
+    if (!caName && shift.openedAt) {
+      const hour = new Date(shift.openedAt).getHours();
+      if (hour < 13) caName = 'Ca 1';
+      else if (hour < 15) caName = 'Ca 2';
+      else caName = 'Ca 3';
+    }
+
+    let dateStr = '';
+    if (shift.openedAt) {
+      dateStr = new Date(shift.openedAt).toLocaleDateString('vi-VN');
+    }
+
+    const takeoverSuffix = isTakeover ? ' (Lần 2 - Tiếp Quản)' : '';
+    return `${caName || 'Ca'}${takeoverSuffix} ngày ${dateStr}`.trim();
+  };
+
+  // Helper: Kiểm tra xem ca dự định mở có phải là ca tiếp quản giữa chừng (do sale trước về sớm) hay không
+  const checkIsTakeoverShift = (targetDate: string, targetType: string) => {
+    if (!shiftHistory || shiftHistory.length === 0) return null;
+    const dateFormatted = formatDateDisplay(targetDate);
+    const caMatch = targetType.match(/Ca\s*\d+/i);
+    const targetCaNum = caMatch ? caMatch[0].toLowerCase() : '';
+    if (!targetCaNum) return null;
+
+    return shiftHistory.find((s) => {
+      const sDate = s.openedAt ? new Date(s.openedAt).toLocaleDateString('vi-VN') : '';
+      const sName = getShiftDisplayName(s).toLowerCase();
+      const isSameDate = sDate === dateFormatted || (targetDate && s.openedAt && s.openedAt.startsWith(targetDate));
+      const isSameCa = sName.includes(targetCaNum) || (s.note && s.note.toLowerCase().includes(targetCaNum));
+      return isSameDate && isSameCa;
+    });
+  };
+
+  // Lọc danh sách lịch sử ca làm việc
+  const filteredShifts = useMemo(() => {
+    return shiftHistory.filter((s) => {
+      // 1. Text Search (Tên nhân viên, mã nhân viên, người đóng ca, ghi chú, mã ca)
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const shiftName = getShiftDisplayName(s).toLowerCase();
+        const idMatch = `#${s.id}`.includes(q) || s.id.toString().includes(q);
+        const cashierNameMatch = s.cashier?.name?.toLowerCase().includes(q);
+        const cashierCodeMatch = s.cashier?.staffCode?.toLowerCase().includes(q);
+        const closerNameMatch = s.closer?.name?.toLowerCase().includes(q);
+        const closerCodeMatch = s.closer?.staffCode?.toLowerCase().includes(q);
+        const noteMatch = s.note?.toLowerCase().includes(q);
+
+        if (!idMatch && !shiftName.includes(q) && !cashierNameMatch && !cashierCodeMatch && !closerNameMatch && !closerCodeMatch && !noteMatch) {
+          return false;
+        }
+      }
+
+      // 2. Lọc theo ngày
+      if (filterDate) {
+        const sDate = s.openedAt ? new Date(s.openedAt).toISOString().split('T')[0] : '';
+        if (sDate !== filterDate) return false;
+      }
+
+      // 3. Lọc theo loại ca
+      if (filterShiftType !== 'all') {
+        const sName = getShiftDisplayName(s).toLowerCase();
+        const sNote = (s.note || '').toLowerCase();
+        if (filterShiftType === 'ca1' && !sName.includes('ca 1')) return false;
+        if (filterShiftType === 'ca2' && !sName.includes('ca 2')) return false;
+        if (filterShiftType === 'ca3' && !sName.includes('ca 3')) return false;
+        if (filterShiftType === 'takeover' && !sNote.includes('tiếp quản') && !sNote.includes('lần 2')) return false;
+      }
+
+      // 4. Lọc theo trạng thái ca
+      if (filterStatus !== 'all') {
+        if (filterStatus === 'open' && s.status !== 'open') return false;
+        if (filterStatus === 'closed' && s.status !== 'closed') return false;
+        if (filterStatus === 'discrepancy') {
+          const isLeth = s.openingCashStatus === 'discrepancy' || (s.tienQuyDauCaSauXuLy !== null && s.tienQuyDauCaSauXuLy !== undefined && Number(s.tienQuyDauCaSauXuLy) !== Number(s.tienGiaoDauCa));
+          if (!isLeth) return false;
+        }
+      }
+
+      return true;
+    });
+  }, [shiftHistory, searchQuery, filterDate, filterShiftType, filterStatus]);
 
   const loadData = async () => {
     setRefreshing(true);
@@ -270,9 +382,14 @@ export default function ShiftsPage() {
     setSubsequentSubmitting(true);
     try {
       const dateFormatted = formatDateDisplay(subsequentDate);
-      const prefix = `[${subsequentType}${dateFormatted ? ` | Ngày ${dateFormatted}` : ''}]`;
+      const takeoverShift = checkIsTakeoverShift(subsequentDate, subsequentType);
+      const isTakeover = Boolean(takeoverShift);
+      const takeoverLabel = isTakeover ? ' (Lần 2 - Tiếp Quản Giữa Ca)' : '';
+      const prefix = `[${subsequentType}${takeoverLabel}${dateFormatted ? ` | Ngày ${dateFormatted}` : ''}]`;
       const finalNote = subsequentNote
         ? `${prefix} ${subsequentNote}`
+        : isTakeover
+        ? `${prefix} Thu ngân ${admin?.name || ''} tiếp quản ca giữa chừng từ ${takeoverShift?.cashier?.name || 'ca trước'}. Kế thừa số dư bàn giao.`
         : `${prefix} Thu ngân ${admin?.name || ''} nhận bàn giao quỹ từ ca trước`;
 
       await apiClient.post('/shifts/subsequent-shift', {
@@ -388,7 +505,7 @@ export default function ShiftsPage() {
                 {currentShift ? (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                    Ca #{currentShift.id} Đang Mở
+                    {getShiftDisplayName(currentShift)} Đang Mở (#{currentShift.id})
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-stone-500/15 text-stone-400 border border-stone-500/30 whitespace-nowrap">
@@ -469,11 +586,11 @@ export default function ShiftsPage() {
             </div>
           </div>
 
-          {/* Card 2: Chuyển khoản ngân hàng / VietQR */}
+          {/* Card 2: Chuyển khoản ngân hàng */}
           <div className="luxury-card rounded-2xl p-4 border border-sky-500/25 bg-gradient-to-br from-[#061218] via-[#08100c] to-black relative overflow-hidden">
             <div className="flex items-center justify-between text-stone-400 text-xs">
               <span className="uppercase tracking-wider text-[11px] font-medium text-sky-300">
-                Chuyển Khoản / VietQR
+                Chuyển Khoản Ngân Hàng
               </span>
               <div className="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-400 flex items-center justify-center border border-sky-500/25">
                 <FontAwesomeIcon icon={faBuildingColumns} />
@@ -542,7 +659,7 @@ export default function ShiftsPage() {
                 <FontAwesomeIcon icon={faTriangleExclamation} className="text-red-400 text-xl mt-0.5" />
                 <div className="space-y-1">
                   <h4 className="text-sm font-semibold text-white tracking-wide">
-                    ⚠️ CẢNH BÁO SAI LỆCH TIỀN QUỸ ĐẦU CA #{currentShift.id}
+                    ⚠️ CẢNH BÁO SAI LỆCH TIỀN QUỸ ĐẦU {getShiftDisplayName(currentShift).toUpperCase()} (#{currentShift.id})
                   </h4>
                   <p className="text-xs text-red-200/90 leading-relaxed max-w-3xl">
                     Thu ngân <span className="font-semibold text-white">{currentShift.cashier?.name}</span> báo
@@ -602,7 +719,7 @@ export default function ShiftsPage() {
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
                     <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-                      Ca Trực
+                      {getShiftDisplayName(currentShift)}
                     </h3>
                   </div>
 
@@ -612,9 +729,18 @@ export default function ShiftsPage() {
                     </span>
                   )}
                   {currentShift?.openingCashStatus === 'confirmed' && (
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
-                      Đã khớp quỹ & Đang chạy
-                    </span>
+                    currentShift?.tienQuyDauCaSauXuLy !== null &&
+                    currentShift?.tienQuyDauCaSauXuLy !== undefined &&
+                    Number(currentShift?.tienQuyDauCaSauXuLy) !== Number(currentShift?.tienGiaoDauCa) ? (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/35 whitespace-nowrap flex items-center gap-1.5 shadow-sm">
+                        <FontAwesomeIcon icon={faShieldHalved} className="text-[9px]" />
+                        Đã xử lý lệch quỹ & Đang chạy
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
+                        Đã khớp quỹ & Đang chạy
+                      </span>
+                    )
                   )}
                   {currentShift?.openingCashStatus === 'discrepancy' && (
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-red-500/10 text-red-400 border border-red-500/30 whitespace-nowrap">
@@ -649,7 +775,7 @@ export default function ShiftsPage() {
                       {currentShift?.openedByAdminId
                         ? `Admin ${currentShift?.opener?.name || '#' + currentShift?.openedByAdminId}`
                         : currentShift?.previousShiftId
-                          ? `Kế thừa từ ca #${currentShift?.previousShiftId}`
+                          ? `Kế thừa từ ${getShiftDisplayName(currentShift?.previousShift)} (#${currentShift?.previousShiftId})`
                           : 'Hệ thống'}
                     </span>
                   </div>
@@ -690,24 +816,72 @@ export default function ShiftsPage() {
                     </div>
                   )}
 
-                  {/* Quỹ tiền bàn giao & thực đếm */}
-                  <div className="grid grid-cols-2 gap-3 pt-2">
-                    <div className="p-3 rounded-xl bg-black/50 border border-white/[0.06]">
-                      <span className="text-stone-400 text-[10px] block">Quỹ Bàn Giao:</span>
-                      <span className="font-mono font-bold text-[#d4af37] text-sm block mt-1">
-                        {formatVND(currentShift?.tienGiaoDauCa)}
-                      </span>
-                    </div>
+                  {/* Cảnh báo hồ sơ lệch quỹ đã được Admin xử lý */}
+                  {currentShift?.tienQuyDauCaSauXuLy !== null &&
+                    currentShift?.tienQuyDauCaSauXuLy !== undefined &&
+                    Number(currentShift?.tienQuyDauCaSauXuLy) !== Number(currentShift?.tienGiaoDauCa) && (
+                      <div className="p-3.5 rounded-xl bg-gradient-to-r from-amber-950/30 via-red-950/20 to-black/60 border border-amber-500/30 text-xs space-y-1.5 shadow-md">
+                        <div className="flex items-center gap-2 font-semibold text-amber-400 text-[11px]">
+                          <FontAwesomeIcon icon={faShieldHalved} />
+                          <span>Ca Đang Chạy Diện Đặc Biệt (Admin Đã Phê Duyệt Mở Ca Sau Lệch Quỹ)</span>
+                        </div>
+                        <p className="text-[11px] text-stone-300 leading-relaxed font-light">
+                          Hệ thống ghi nhận quỹ bàn giao gốc là <strong className="text-white font-mono">{formatVND(currentShift.tienGiaoDauCa)}</strong>, thu ngân thực đếm chỉ có <strong className="text-amber-300 font-mono">{formatVND(currentShift.tienMatDemDuocKhiNhanCa)}</strong> (Thất thoát / Chênh lệch: <strong className="text-red-400 font-mono">{formatVND(Number(currentShift.tienMatDemDuocKhiNhanCa) - Number(currentShift.tienGiaoDauCa))}</strong>).
+                          Admin đã duyệt mở ca bán hàng với quỹ thực có <strong className="text-emerald-400 font-mono">{formatVND(currentShift.tienQuyDauCaSauXuLy)}</strong>. Vụ việc lệch quỹ đang được lưu hồ sơ đối soát để điều tra riêng.
+                        </p>
+                      </div>
+                    )}
 
-                    <div className="p-3 rounded-xl bg-black/50 border border-white/[0.06]">
-                      <span className="text-stone-400 text-[10px] block">Thực Đếm Nhận Ca:</span>
-                      <span className="font-mono font-bold text-white text-sm block mt-1">
-                        {currentShift?.tienMatDemDuocKhiNhanCa !== null
-                          ? formatVND(currentShift?.tienMatDemDuocKhiNhanCa)
-                          : 'Chờ đếm...'}
-                      </span>
+                  {/* Quỹ tiền bàn giao & thực đếm & quỹ duyệt */}
+                  {currentShift?.tienQuyDauCaSauXuLy !== null &&
+                  currentShift?.tienQuyDauCaSauXuLy !== undefined &&
+                  Number(currentShift?.tienQuyDauCaSauXuLy) !== Number(currentShift?.tienGiaoDauCa) ? (
+                    <div className="grid grid-cols-3 gap-2.5 pt-2">
+                      <div className="p-3 rounded-xl bg-black/50 border border-white/[0.06] space-y-0.5">
+                        <span className="text-stone-400 text-[10px] block font-light">Quỹ Giao Gốc:</span>
+                        <span className="font-mono font-bold text-[#d4af37] text-xs sm:text-sm block">
+                          {formatVND(currentShift?.tienGiaoDauCa)}
+                        </span>
+                        <span className="text-[9px] text-stone-500 block truncate font-sans">Từ {getShiftDisplayName(currentShift?.previousShift)}</span>
+                      </div>
+
+                      <div className="p-3 rounded-xl bg-black/50 border border-red-500/20 space-y-0.5">
+                        <span className="text-stone-400 text-[10px] block font-light">Thực Đếm Nhận:</span>
+                        <span className="font-mono font-bold text-amber-300 text-xs sm:text-sm block">
+                          {formatVND(currentShift?.tienMatDemDuocKhiNhanCa)}
+                        </span>
+                        <span className="text-[9px] text-red-400 font-mono block truncate">
+                          Lệch: {formatVND(Number(currentShift?.tienMatDemDuocKhiNhanCa) - Number(currentShift?.tienGiaoDauCa))}
+                        </span>
+                      </div>
+
+                      <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 space-y-0.5">
+                        <span className="text-emerald-400 text-[10px] block font-medium">Quỹ Duyệt Bán:</span>
+                        <span className="font-mono font-bold text-emerald-300 text-xs sm:text-sm block">
+                          {formatVND(currentShift?.tienQuyDauCaSauXuLy)}
+                        </span>
+                        <span className="text-[9px] text-emerald-400/80 block truncate font-sans">Cơ sở tính két POS</span>
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-3 pt-2">
+                      <div className="p-3 rounded-xl bg-black/50 border border-white/[0.06]">
+                        <span className="text-stone-400 text-[10px] block">Quỹ Bàn Giao:</span>
+                        <span className="font-mono font-bold text-[#d4af37] text-sm block mt-1">
+                          {formatVND(currentShift?.tienGiaoDauCa)}
+                        </span>
+                      </div>
+
+                      <div className="p-3 rounded-xl bg-black/50 border border-white/[0.06]">
+                        <span className="text-stone-400 text-[10px] block">Thực Đếm Nhận Ca:</span>
+                        <span className="font-mono font-bold text-white text-sm block mt-1">
+                          {currentShift?.tienMatDemDuocKhiNhanCa !== null
+                            ? formatVND(currentShift?.tienMatDemDuocKhiNhanCa)
+                            : 'Chờ đếm...'}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Cashier Action Buttons */}
@@ -802,8 +976,18 @@ export default function ShiftsPage() {
                       {formatVND(activeShiftSummary.expectedCashInDrawer)}
                     </div>
                     <span className="text-[10px] text-stone-400 block pt-1 border-t border-emerald-500/20 font-mono">
-                      = Quỹ ({formatVND(activeShiftSummary.initialCash)}) + Thu ({formatVND(activeShiftSummary.cashIn)})
+                      = Quỹ Bàn Giao ({formatVND(activeShiftSummary.initialCash)}) + Thu ({formatVND(activeShiftSummary.cashIn)})
                     </span>
+                    {currentShift?.tienQuyDauCaSauXuLy !== null &&
+                      currentShift?.tienQuyDauCaSauXuLy !== undefined &&
+                      Number(currentShift?.tienQuyDauCaSauXuLy) !== Number(currentShift?.tienGiaoDauCa) && (
+                        <div className="pt-1.5 mt-1 border-t border-amber-500/20 text-[10px] text-amber-300/90 font-sans flex items-start gap-1.5">
+                          <FontAwesomeIcon icon={faShieldHalved} className="text-amber-400 text-[9px] mt-0.5 shrink-0" />
+                          <span>
+                            Thực đếm nhận ca: <strong className="text-white font-mono">{formatVND(currentShift.tienMatDemDuocKhiNhanCa)}</strong> (Thiếu hụt <strong className="text-red-400 font-mono">{formatVND(Number(currentShift.tienMatDemDuocKhiNhanCa) - Number(currentShift.tienGiaoDauCa))}</strong>). Thu ngân chịu trách nhiệm bồi hoàn / giải trình khi chốt ca.
+                          </span>
+                        </div>
+                    )}
                   </div>
 
                   {/* Tiền ngân hàng */}
@@ -824,7 +1008,7 @@ export default function ShiftsPage() {
                 {/* Thanh công thức đối soát két trực quan */}
                 <div className="p-3.5 rounded-xl bg-black/60 border border-white/[0.08] flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-stone-400 text-[11px]">Quỹ Đầu Ca:</span>
+                    <span className="text-stone-400 text-[11px]">Quỹ Bàn Giao:</span>
                     <span className="font-mono text-stone-200 font-semibold">{formatVND(activeShiftSummary.initialCash)}</span>
                   </div>
                   <span className="text-emerald-400 font-bold text-sm">+</span>
@@ -904,7 +1088,7 @@ export default function ShiftsPage() {
               <div className="pt-4 border-t border-white/[0.06] text-xs text-stone-400 max-w-lg mx-auto flex items-center justify-center gap-2">
                 <FontAwesomeIcon icon={faHistory} className="text-[#d4af37]" />
                 <span>Ca gần nhất:</span>
-                <strong className="text-white">#{shiftHistory[0].id}</strong>
+                <strong className="text-white">{getShiftDisplayName(shiftHistory[0])} (#{shiftHistory[0].id})</strong>
                 <span>• Thu ngân:</span>
                 <strong className="text-stone-200">{shiftHistory[0].cashier?.name}</strong>
                 <span>• Số dư két chốt:</span>
@@ -926,8 +1110,91 @@ export default function ShiftsPage() {
               <span>Nhật Ký Lịch Sử Ca Làm Việc & Đối Soát Két Tiền</span>
             </h3>
             <span className="text-xs font-mono font-medium text-stone-400 bg-white/[0.04] px-2.5 py-1 rounded-lg border border-white/[0.06]">
-              {shiftHistory.length} ca gần nhất
+              {filteredShifts.length === shiftHistory.length
+                ? `${shiftHistory.length} ca gần nhất`
+                : `${filteredShifts.length} / ${shiftHistory.length} ca phù hợp`}
             </span>
+          </div>
+
+          {/* Thanh công cụ tìm kiếm & Bộ lọc đa năng (Multi-filter Toolbar) */}
+          <div className="p-4 border-b border-white/[0.08] bg-black/40 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              {/* 1. Ô tìm kiếm thông minh */}
+              <div className="relative">
+                <FontAwesomeIcon
+                  icon={faMagnifyingGlass}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="Tìm thu ngân, người đóng, mã ca..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white placeholder-stone-500 focus:outline-none focus:border-[#d4af37] text-xs font-sans"
+                />
+              </div>
+
+              {/* 2. Lọc theo ngày làm việc */}
+              <div>
+                <input
+                  type="date"
+                  value={filterDate}
+                  onChange={(e) => setFilterDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-stone-200 focus:outline-none focus:border-[#d4af37] text-xs font-mono"
+                />
+              </div>
+
+              {/* 3. Lọc theo phân ca / Chặng tiếp quản */}
+              <div>
+                <select
+                  value={filterShiftType}
+                  onChange={(e) => setFilterShiftType(e.target.value)}
+                  className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-stone-200 focus:outline-none focus:border-[#d4af37] text-xs font-sans"
+                >
+                  <option value="all">Tất cả phân ca</option>
+                  <option value="ca1">Ca 1 - Sáng</option>
+                  <option value="ca2">Ca 2 - Trưa / Chiều</option>
+                  <option value="ca3">Ca 3 - Chiều / Tối</option>
+                  <option value="takeover">Chỉ ca Lần 2 (Tiếp Quản)</option>
+                </select>
+              </div>
+
+              {/* 4. Lọc theo trạng thái ca */}
+              <div>
+                <select
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                  className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-stone-200 focus:outline-none focus:border-[#d4af37] text-xs font-sans"
+                >
+                  <option value="all">Tất cả trạng thái</option>
+                  <option value="open">Đang trực ca</option>
+                  <option value="closed">Đã chốt ca</option>
+                  <option value="discrepancy">Có xử lý sai lệch quỹ</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Thông tin đếm & nút xóa bộ lọc */}
+            {(searchQuery || filterDate || filterShiftType !== 'all' || filterStatus !== 'all') && (
+              <div className="flex items-center justify-between pt-2 border-t border-white/[0.04] text-[11px]">
+                <div className="text-stone-400">
+                  Kết quả lọc: <strong className="text-[#d4af37]">{filteredShifts.length}</strong> ca (trên tổng số {shiftHistory.length} ca)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setFilterDate('');
+                    setFilterShiftType('all');
+                    setFilterStatus('all');
+                  }}
+                  className="text-[#d4af37] hover:underline flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <FontAwesomeIcon icon={faArrowsRotate} className="text-[10px]" />
+                  <span>Xóa bộ lọc & Xem tất cả</span>
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="overflow-x-auto">
@@ -952,19 +1219,23 @@ export default function ShiftsPage() {
                       Đang tải nhật ký ca...
                     </td>
                   </tr>
-                ) : shiftHistory.length === 0 ? (
+                ) : filteredShifts.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="text-center py-10 text-stone-500 whitespace-nowrap">
-                      Chưa có ca làm việc nào được ghi nhận trong hệ thống
+                      {shiftHistory.length === 0
+                        ? 'Chưa có ca làm việc nào được ghi nhận trong hệ thống'
+                        : 'Không tìm thấy ca làm việc nào phù hợp với bộ lọc tìm kiếm'}
                     </td>
                   </tr>
                 ) : (
-                  shiftHistory.map((s) => (
+                  filteredShifts.map((s) => (
                     <tr key={s.id} className="hover:bg-white/[0.02] transition-colors">
-                      <td className="py-3.5 px-4 whitespace-nowrap font-mono font-medium text-[#d4af37]">
-                        <div className="font-bold text-sm">#{s.id}</div>
-                        <div className="text-[10px] text-stone-400 font-normal">
-                          {new Date(s.openedAt).toLocaleDateString('vi-VN')}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="font-bold text-sm text-[#d4af37]">
+                          {getShiftDisplayName(s)}
+                        </div>
+                        <div className="text-[10px] text-stone-400 font-mono mt-0.5">
+                          Mã ca: #{s.id}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap text-white">
@@ -974,32 +1245,60 @@ export default function ShiftsPage() {
                       <td className="py-3.5 px-4 whitespace-nowrap text-stone-300 text-[11px] font-mono">
                         <div>{new Date(s.openedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</div>
                         {s.closedAt ? (
-                          <div className="text-[10px] text-stone-500">
-                            → {new Date(s.closedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
-                          </div>
+                          <>
+                            <div className="text-[10px] text-stone-500">
+                              → {new Date(s.closedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                            </div>
+                            {s.closer && (
+                              <div className="text-[10px] text-amber-400/90 font-sans mt-0.5 flex items-center gap-1">
+                                <span>Đóng: {s.closer.name}</span>
+                                <span className="text-stone-500 font-mono">({s.closer.staffCode})</span>
+                              </div>
+                            )}
+                          </>
                         ) : (
                           <div className="text-[10px] text-emerald-400">Đang trực ca</div>
                         )}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap text-stone-300 text-[11px]" title={s.note || ''}>
-                        {s.note ? (
-                          <span className="font-mono text-emerald-300 bg-emerald-950/30 px-2 py-0.5 rounded-md border border-emerald-500/20 max-w-xs truncate inline-block">
-                            {s.note}
-                          </span>
-                        ) : (
-                          <span className="text-stone-500 italic">Không có ghi chú</span>
-                        )}
+                        <div className="flex flex-col items-start gap-1 max-w-xs">
+                          {(s.note?.toLowerCase().includes('tiếp quản') || s.note?.toLowerCase().includes('lần 2')) && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30 whitespace-nowrap">
+                              <FontAwesomeIcon icon={faShieldHalved} className="text-[9px]" />
+                              Lần 2 - Tiếp Quản
+                            </span>
+                          )}
+                          {s.note ? (
+                            <span className="font-mono text-emerald-300 bg-emerald-950/30 px-2 py-0.5 rounded-md border border-emerald-500/20 truncate w-full inline-block">
+                              {s.note}
+                            </span>
+                          ) : (
+                            <span className="text-stone-500 italic">Không có ghi chú</span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap font-mono text-right text-stone-200">
-                        {formatVND(s.tienGiaoDauCa)}
+                        <div>{formatVND(s.tienGiaoDauCa)}</div>
+                        {s.tienQuyDauCaSauXuLy !== null && s.tienQuyDauCaSauXuLy !== undefined && Number(s.tienQuyDauCaSauXuLy) !== Number(s.tienGiaoDauCa) && (
+                          <div className="text-[10px] text-amber-400 font-sans mt-0.5">
+                            Duyệt bán: {formatVND(s.tienQuyDauCaSauXuLy)}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap text-center">
                         {s.openingCashStatus === 'confirmed' ? (
                           <div className="space-y-0.5">
-                            <span className="text-emerald-400 font-mono font-medium inline-flex items-center gap-1.5 whitespace-nowrap bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 text-[10px]">
-                              <FontAwesomeIcon icon={faCircleCheck} className="text-[9px]" />
-                              Khớp 100%
-                            </span>
+                            {s.tienQuyDauCaSauXuLy !== null && s.tienQuyDauCaSauXuLy !== undefined && Number(s.tienQuyDauCaSauXuLy) !== Number(s.tienGiaoDauCa) ? (
+                              <span className="text-amber-400 font-mono font-medium inline-flex items-center gap-1 whitespace-nowrap bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/25 text-[10px]">
+                                <FontAwesomeIcon icon={faShieldHalved} className="text-[9px]" />
+                                Đã xử lý lệch
+                              </span>
+                            ) : (
+                              <span className="text-emerald-400 font-mono font-medium inline-flex items-center gap-1.5 whitespace-nowrap bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 text-[10px]">
+                                <FontAwesomeIcon icon={faCircleCheck} className="text-[9px]" />
+                                Khớp 100%
+                              </span>
+                            )}
                             {(s.openingConfirmer || s.cashier) && (
                               <div className="text-[10px] text-stone-400 font-mono">
                                 Duyệt: {(s.openingConfirmer || s.cashier)?.name}
@@ -1290,14 +1589,35 @@ export default function ShiftsPage() {
                       onChange={(e) => setSubsequentType(e.target.value)}
                       className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-emerald-500"
                     >
+                      <option value="Ca 1 - Sáng (08:30 - 13:00)">Ca 1 - Sáng (08:30 - 13:00)</option>
                       <option value="Ca 2 - Trưa / Chiều (13:00 - 15:00)">Ca 2 - Trưa / Chiều (13:00 - 15:00)</option>
                       <option value="Ca 3 - Chiều / Tối (15:00 - 21:00)">Ca 3 - Chiều / Tối (15:00 - 21:00)</option>
                     </select>
                     <span className="text-[10px] text-stone-400 mt-1 block">
-                      Chỉ chọn ca kế tiếp trong ngày (Ca 2 hoặc Ca 3)
+                      Hệ thống tự động phát hiện tiếp quản nếu phân ca này đã mở trước đó
                     </span>
                   </div>
                 </div>
+
+                {/* Cảnh báo tiếp quản ca nếu phát hiện ca cùng ngày và cùng phân ca đã tồn tại */}
+                {(() => {
+                  const takeoverShift = checkIsTakeoverShift(subsequentDate, subsequentType);
+                  if (!takeoverShift) return null;
+                  return (
+                    <div className="p-3.5 rounded-xl bg-purple-950/30 border border-purple-500/40 text-purple-200 text-xs space-y-1">
+                      <div className="flex items-center gap-2 font-bold text-purple-300">
+                        <FontAwesomeIcon icon={faShieldHalved} />
+                        <span>Phát hiện tiếp quản ca giữa chừng (Lần 2 - Đổi người)</span>
+                      </div>
+                      <div className="text-[11px] text-purple-200/90 leading-relaxed">
+                        Hôm nay ngày <strong>{formatDateDisplay(subsequentDate)}</strong> đã từng có ca{' '}
+                        <strong>{getShiftDisplayName(takeoverShift)}</strong> do thu ngân{' '}
+                        <strong>{takeoverShift.cashier?.name} (#{takeoverShift.cashier?.staffCode})</strong> trực.
+                        Hệ thống sẽ tự động gắn nhãn <strong>[Lần 2 - Tiếp Quản Giữa Ca]</strong> để phân tách doanh thu và trách nhiệm độc lập giữa 2 chặng.
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* 2. Thu Ngân Nhận Ca: Tự động ghi nhận nhân viên đang đăng nhập */}
                 <div className="p-3.5 rounded-xl bg-black/50 border border-emerald-500/20 flex items-center justify-between">
@@ -1375,7 +1695,7 @@ export default function ShiftsPage() {
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
                 <h3 className="text-sm font-semibold text-white tracking-wide uppercase flex items-center gap-2">
                   <FontAwesomeIcon icon={faCalculator} className="text-[#d4af37]" />
-                  Kiểm Đếm Tiền Quỹ Đầu Ca #{currentShift.id}
+                  Kiểm Đếm Tiền Quỹ Đầu {getShiftDisplayName(currentShift)} (#{currentShift.id})
                 </h3>
                 <button
                   onClick={() => setIsOpenCountModal(false)}
@@ -1494,7 +1814,7 @@ export default function ShiftsPage() {
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
                 <h3 className="text-sm font-semibold text-white tracking-wide uppercase flex items-center gap-2">
                   <FontAwesomeIcon icon={faShieldHalved} className="text-red-400" />
-                  Xử Lý Sai Lệch Quỹ Đầu Ca #{currentShift.id}
+                  Xử Lý Sai Lệch Quỹ Đầu {getShiftDisplayName(currentShift)} (#{currentShift.id})
                 </h3>
                 <button
                   onClick={() => setIsOpenResolveModal(false)}
@@ -1576,7 +1896,7 @@ export default function ShiftsPage() {
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
                 <h3 className="text-sm font-semibold text-white tracking-wide uppercase flex items-center gap-2">
                   <FontAwesomeIcon icon={faLock} className="text-[#d4af37]" />
-                  Chốt Ca Làm Việc #{activeShiftSummary.shift.id}
+                  Chốt {getShiftDisplayName(activeShiftSummary.shift)} (#{activeShiftSummary.shift.id})
                 </h3>
                 <button
                   onClick={() => setIsOpenCloseModal(false)}
@@ -1588,6 +1908,12 @@ export default function ShiftsPage() {
 
               <form onSubmit={handleCloseShift} className="space-y-4 text-xs">
                 <div className="p-3 rounded-lg bg-black/50 border border-white/[0.06] space-y-1.5 text-stone-300">
+                  <div className="flex justify-between pb-1.5 border-b border-white/[0.04]">
+                    <span>Người chốt đóng ca:</span>
+                    <span className="font-semibold text-white">
+                      {admin?.name} <span className="font-mono text-emerald-400">({admin?.staffCode})</span>
+                    </span>
+                  </div>
                   <div className="flex justify-between">
                     <span>Tiền mặt phải có trong két:</span>
                     <span className="font-mono text-emerald-400 font-bold">

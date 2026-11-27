@@ -128,12 +128,21 @@ export const getApprovals = asyncHandler(async (req, res) => {
 
 // Nhật ký kiểm toán
 export const getAuditLogs = asyncHandler(async (req, res) => {
-  const { limit = 50 } = req.query;
-  const logs = await adminService.getAuditLogs(limit);
+  const { limit = 50, category } = req.query;
+  const logs = await adminService.getAuditLogs(limit, category);
 
   return successResponse(res, {
     message: 'Lấy nhật ký kiểm toán hệ thống thành công',
     data: logs,
+  });
+});
+
+export const getBadgeCounts = asyncHandler(async (req, res) => {
+  const counts = await adminService.getBadgeCounts();
+
+  return successResponse(res, {
+    message: 'Lấy số lượng thông báo thành công',
+    data: counts,
   });
 });
 
@@ -148,4 +157,5 @@ export default {
   processApproval,
   getApprovals,
   getAuditLogs,
+  getBadgeCounts,
 };

@@ -11,40 +11,133 @@ import { watchAudio } from "@/utils/audio";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faCircleCheck,
+  faCircleExclamation,
+  faTriangleExclamation,
+  faCreditCard,
   faTruck,
   faShieldHalved,
-  faQrcode,
   faCertificate,
   faBoxArchive,
-  faArrowRight,
-  faCopy,
   faHouse,
-  faDownload,
   faClock,
   faBolt,
   faSpinner,
   faCheck,
-  faBuildingColumns,
   faRotateRight,
 } from "@fortawesome/free-solid-svg-icons";
-import { BOUTIQUE_BANK_CONFIG, generateVietQrUrl } from "@/config/bankConfig";
+
+const VNPAY_RESPONSE_MESSAGES: Record<string, { title: string; desc: string }> = {
+  "00": {
+    title: "Giao Dịch Đã Hoàn Tất Thanh Toán",
+    desc: "Cổng VNPay đã xác nhận thanh toán thành công.",
+  },
+  "07": {
+    title: "Giao Dịch Nghi Ngờ",
+    desc: "Trừ tiền thành công nhưng giao dịch bị nghi ngờ (liên quan tới lừa đảo, bất thường).",
+  },
+  "09": {
+    title: "Thẻ Chưa Kích Hoạt Internet Banking",
+    desc: "Thẻ/Tài khoản của Quý khách chưa đăng ký dịch vụ Internet Banking tại ngân hàng.",
+  },
+  "10": {
+    title: "Xác Thực Quá Số Lần",
+    desc: "Khách hàng xác thực thông tin thẻ/tài khoản không đúng quá 3 lần.",
+  },
+  "11": {
+    title: "Phiên Giao Dịch Đã Quá Hạn",
+    desc: "Đã hết thời gian chờ thanh toán trên Cổng VNPay. Quý khách vui lòng bấm nút bên dưới để thanh toán lại.",
+  },
+  "12": {
+    title: "Thẻ/Tài Khoản Đang Bị Khóa",
+    desc: "Thẻ hoặc tài khoản thanh toán của Quý khách đang bị khóa.",
+  },
+  "13": {
+    title: "Mã OTP Không Chính Xác",
+    desc: "Quý khách đã nhập sai mã xác thực OTP giao dịch.",
+  },
+  "24": {
+    title: "Giao Dịch Thanh Toán VNPay Đã Bị Hủy",
+    desc: "Quý khách vừa bấm hủy phiên giao dịch trên Cổng VNPay. Đơn hàng của Quý khách vẫn được bảo lưu an toàn trong hệ thống.",
+  },
+  "51": {
+    title: "Số Dư Tài Khoản Không Đủ",
+    desc: "Tài khoản của Quý khách không đủ số dư để thực hiện giao dịch này.",
+  },
+  "65": {
+    title: "Vượt Quá Hạn Mức Giao Dịch",
+    desc: "Tài khoản của Quý khách đã vượt quá hạn mức thanh toán trong ngày.",
+  },
+  "75": {
+    title: "Ngân Hàng Đang Bảo Trì",
+    desc: "Ngân hàng phát hành thẻ đang trong thời gian bảo trì hệ thống.",
+  },
+  "79": {
+    title: "Nhập Sai Mật Khẩu Quá Số Lần",
+    desc: "Quý khách đã nhập sai mật khẩu quá số lần quy định của ngân hàng.",
+  },
+  "99": {
+    title: "Giao Dịch Không Thành Công",
+    desc: "Giao dịch bị từ chối hoặc phát sinh lỗi từ cổng thanh toán/ngân hàng.",
+  },
+};
 
 function CheckoutSuccessContent() {
   const searchParams = useSearchParams();
-  const orderId = searchParams.get("orderId");
+  const vnpTxnRef = searchParams.get("vnp_TxnRef");
+  const rawOrderId = searchParams.get("orderId") || vnpTxnRef;
+  const orderId = rawOrderId && rawOrderId.includes("_") ? rawOrderId.split("_")[0] : rawOrderId;
+  const vnpResponseCode = searchParams.get("vnp_ResponseCode");
   const { orders, markOrderAsPaid } = useAuth();
   const { formatPrice, showToast } = useCart();
 
-  const currentOrder = orders.find((o) => o.id === orderId) || orders[0];
+  const currentOrder = orders.find((o) => o.id === orderId || (orderId && String(o.id).includes(orderId))) || orders[0];
 
   const [isPaid, setIsPaid] = useState<boolean>(currentOrder?.paymentStatus === "paid");
   const [paidReceipt, setPaidReceipt] = useState<any>(null);
-  const [isSimulating, setIsSimulating] = useState(false);
-  const [underpaidInfo, setUnderpaidInfo] = useState<{
-    paidAmount: number;
-    expectedAmount: number;
-    remainingAmount: number;
-  } | null>(null);
+  const [vnpayVerified, setVnpayVerified] = useState<boolean>(false);
+  const [isRetryingVNPay, setIsRetryingVNPay] = useState(false);
+
+  // VNPay Return Callback Verification
+  useEffect(() => {
+    if (!vnpResponseCode || vnpayVerified) return;
+
+    const queryString = window.location.search.replace(/^\?/, "");
+    if (!queryString) return;
+
+    apiClient
+      .get(`/payment/vnpay/callback?${queryString}`)
+      .then((res) => {
+        setVnpayVerified(true);
+        if (res.data?.data?.isSuccess) {
+          setIsPaid(true);
+          const vnpData = res.data.data;
+          setPaidReceipt({
+            gateway: "Cổng Thanh Toán VNPay Sandbox",
+            referenceCode: vnpData.transactionNo || searchParams.get("vnp_TransactionNo") || `VNP-${Date.now()}`,
+            paidAmount: vnpData.amount || Number(searchParams.get("vnp_Amount") || 0) / 100,
+            paidAt: new Date().toISOString(),
+            bankCode: vnpData.bankCode || searchParams.get("vnp_BankCode") || "NCB",
+            cardType: vnpData.cardType || searchParams.get("vnp_CardType") || "ATM",
+          });
+          const targetId = vnpData.orderCode || vnpData.orderId || orderId;
+          if (targetId && markOrderAsPaid) {
+            markOrderAsPaid(String(targetId));
+          }
+          watchAudio.chime();
+          showToast("Xác thực thanh toán qua Cổng VNPay Sandbox thành công!");
+        } else {
+          setIsPaid(false);
+          if (vnpResponseCode === "24") {
+            showToast("Quý khách đã hủy phiên thanh toán trên Cổng VNPay.");
+          } else {
+            showToast(VNPAY_RESPONSE_MESSAGES[vnpResponseCode]?.desc || "Giao dịch VNPay không thành công.");
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn("Lỗi xác thực callback VNPay:", err);
+      });
+  }, [vnpResponseCode, vnpayVerified, orderId, markOrderAsPaid, showToast, searchParams]);
 
   // Đồng bộ trạng thái nếu order có cập nhật từ context
   useEffect(() => {
@@ -53,120 +146,53 @@ function CheckoutSuccessContent() {
     }
   }, [currentOrder?.paymentStatus]);
 
-  // SePay Real-time Auto-Polling (Tự động lắng nghe giao dịch 24/7 mỗi 2.5s)
-  useEffect(() => {
-    if (isPaid || !currentOrder?.id) return;
-
-    let isMounted = true;
-    const pollInterval = setInterval(async () => {
-      try {
-        const res = await apiClient.get(`/payment/sepay-status/${encodeURIComponent(currentOrder.id)}`);
-        if (isMounted && res.data?.data?.isPaid && !res.data?.data?.isUnderpaid) {
-          setIsPaid(true);
-          setUnderpaidInfo(null);
-          setPaidReceipt(res.data.data.receipt);
-          if (markOrderAsPaid) {
-            markOrderAsPaid(currentOrder.id);
-          }
-          watchAudio.chime();
-          showToast("Ting ting! SePay xác nhận đã nhận chuyển khoản thành công.");
-          clearInterval(pollInterval);
-        } else if (isMounted && (res.data?.data?.isUnderpaid || res.data?.data?.status === 'partially_paid')) {
-          setIsPaid(false);
-          const rec = res.data.data.receipt;
-          if (rec) {
-            setUnderpaidInfo({
-              paidAmount: rec.paidAmount,
-              expectedAmount: rec.expectedAmount,
-              remainingAmount: rec.remainingAmount,
-            });
-          }
-        }
-      } catch (err) {
-        // Im lặng để tiếp tục poll ngầm
-      }
-    }, 2500);
-
-    return () => {
-      isMounted = false;
-      clearInterval(pollInterval);
-    };
-  }, [currentOrder?.id, isPaid, markOrderAsPaid, showToast]);
-
-  // Tính số tiền thiếu: Luôn bằng 50% số tiền của đơn hàng (đảm bảo luôn < totalVND kể cả đơn giá trị nhỏ như 123đ)
-  const underpaidSimAmount = currentOrder?.totalVND > 1
-    ? Math.floor(currentOrder.totalVND / 2)
-    : 0;
-
-  // Dev Webhook Simulator (Bắn webhook SePay giả lập để test ngay lập tức)
-  const handleSimulateSepayWebhook = async (simulateUnderpaid = false) => {
+  // Thanh toán lại bằng VNPay
+  const handleRetryVNPay = async () => {
     if (!currentOrder) return;
-    setIsSimulating(true);
+    setIsRetryingVNPay(true);
     try {
-      const transferAmount = simulateUnderpaid ? underpaidSimAmount : currentOrder.totalVND;
-      const mockPayload = {
-        isSimulated: true,
-        gateway: BOUTIQUE_BANK_CONFIG.bankName || "Vietcombank",
-        transactionDate: new Date().toISOString(),
-        accountNumber: BOUTIQUE_BANK_CONFIG.accountNumber,
-        content: currentOrder.id,
-        description: `Thanh toan don hang ${currentOrder.id}`,
-        transferType: "in",
-        transferAmount: transferAmount,
-        expectedAmount: currentOrder.totalVND,
-        referenceCode: `SEPAY_MBVCB.${Date.now()}`,
-      };
-
-      const res = await apiClient.post("/payment/sepay-webhook", mockPayload);
-      if (res.data?.success && !simulateUnderpaid && !res.data?.data?.isUnderpaid) {
-        setIsPaid(true);
-        setUnderpaidInfo(null);
-        setPaidReceipt({
-          gateway: mockPayload.gateway,
-          referenceCode: mockPayload.referenceCode,
-          paidAmount: mockPayload.transferAmount,
-          paidAt: mockPayload.transactionDate,
-          accountNumber: mockPayload.accountNumber,
-        });
-        if (markOrderAsPaid) {
-          markOrderAsPaid(currentOrder.id);
-        }
-        watchAudio.chime();
-        showToast("⚡ [DEV TEST] SePay: Đã xác nhận thanh toán ĐỦ 100%!");
+      const res = await apiClient.post("/payment/vnpay/create-url", {
+        orderId: currentOrder.id,
+        amount: currentOrder.totalVND,
+        bankCode: "",
+        orderInfo: `Thanh toan don hang #${currentOrder.id} tai BRU_WATCH`,
+      });
+      if (res.data?.data?.paymentUrl) {
+        window.location.href = res.data.data.paymentUrl;
       } else {
-        const remaining = Math.max(0, currentOrder.totalVND - transferAmount);
-        setIsPaid(false);
-        setUnderpaidInfo({
-          paidAmount: transferAmount,
-          expectedAmount: currentOrder.totalVND,
-          remainingAmount: remaining,
-        });
-        showToast(`⚠️ [DEV TEST] Khách chỉ chuyển ${transferAmount.toLocaleString("vi-VN")}₫ / Tổng ${currentOrder.totalVND.toLocaleString("vi-VN")}₫!`);
+        showToast("Không thể tạo liên kết thanh toán VNPay. Vui lòng thử lại!");
       }
     } catch (err: any) {
-      showToast("Lỗi bắn Webhook SePay: " + (err.response?.data?.message || err.message));
+      showToast("Lỗi kết nối Cổng VNPay: " + (err.response?.data?.message || err.message));
     } finally {
-      setIsSimulating(false);
+      setIsRetryingVNPay(false);
     }
   };
 
-  // Reset trạng thái thanh toán về chưa thanh toán (dành cho Dev Test vòng lặp)
-  const handleResetPayment = async () => {
+  // Dev Giả Lập VNPay Thành Công
+  const handleSimulateVNPaySuccess = () => {
     if (!currentOrder) return;
-    try {
-      await apiClient.post(`/payment/sepay-reset/${encodeURIComponent(currentOrder.id)}`);
-      setIsPaid(false);
-      setUnderpaidInfo(null);
-      setPaidReceipt(null);
-      showToast("🔄 Đã reset đơn hàng về trạng thái Chưa Thanh Toán để test tiếp!");
-    } catch (err: any) {
-      showToast("Lỗi reset đơn: " + (err.response?.data?.message || err.message));
+    setIsPaid(true);
+    setPaidReceipt({
+      gateway: "Cổng Thanh Toán VNPay Sandbox",
+      referenceCode: `VNP_SIM_${Date.now()}`,
+      paidAmount: currentOrder.totalVND,
+      paidAt: new Date().toISOString(),
+      bankCode: "NCB",
+      cardType: "ATM",
+    });
+    if (markOrderAsPaid) {
+      markOrderAsPaid(currentOrder.id);
     }
+    watchAudio.chime();
+    showToast("⚡ [DEV TEST] Đã giả lập thanh toán VNPay thành công!");
   };
 
-  const handleCopy = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
-    showToast(`Đã sao chép ${label}.`);
+  // Reset trạng thái thanh toán về chưa thanh toán
+  const handleResetPayment = () => {
+    setIsPaid(false);
+    setPaidReceipt(null);
+    showToast("🔄 Đã reset đơn hàng về trạng thái Chưa Thanh Toán để tiếp tục thử nghiệm!");
   };
 
   if (!currentOrder) {
@@ -180,274 +206,277 @@ function CheckoutSuccessContent() {
     );
   }
 
-  // VietQR parameters generated dynamically by standard Napas EMVCo
-  const vietQrUrl = generateVietQrUrl(currentOrder.totalVND, currentOrder.id, BOUTIQUE_BANK_CONFIG);
+  // Phân tích trạng thái giao dịch
+  const isCODMethod = currentOrder.paymentMethod === "armored_cod" || (currentOrder.paymentMethod as string) === "cod";
+  const isCancelledVNPay = !isCODMethod && !isPaid && vnpResponseCode === "24";
+  const isFailedVNPay = !isCODMethod && !isPaid && !!vnpResponseCode && vnpResponseCode !== "00" && vnpResponseCode !== "24";
+  const isPendingVNPay = !isCODMethod && !isPaid && !vnpResponseCode;
+
+  // Cấu hình tiêu đề & biểu tượng Hero
+  let heroIcon = faCircleCheck;
+  let heroIconWrapper = "bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-emerald-950/50 scale-105";
+  let heroBadge = "BIÊN NHẬN ĐIỆN TỬ BẢO MẬT BRU_WATCH";
+  let heroTitle = "Giao Dịch Đã Hoàn Tất Thanh Toán";
+  let heroDescription = (
+    <span>Đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong> đã hoàn tất thanh toán. Xin cảm ơn quý khách đã tin tưởng.</span>
+  );
+
+  if (isPaid) {
+    heroIcon = faCircleCheck;
+    heroIconWrapper = "bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-emerald-950/50 scale-105";
+    heroBadge = "XÁC NHẬN THANH TOÁN THÀNH CÔNG";
+    heroTitle = "Giao Dịch Đã Hoàn Tất Thanh Toán";
+    heroDescription = (
+      <span>Thanh toán cho đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong> đã được xác nhận thành công qua {paidReceipt?.gateway || "Cổng VNPay"}. Bộ phận Giám Đốc An Ninh đang tiến hành niêm phong kẹp chì bàn giao.</span>
+    );
+  } else if (isCancelledVNPay) {
+    heroIcon = faCircleExclamation;
+    heroIconWrapper = "bg-amber-500/20 border-amber-500/50 text-amber-400 shadow-amber-950/30 animate-pulse";
+    heroBadge = "PHIÊN GIAO DỊCH VNPAY ĐÃ BỊ HỦY (MÃ 24)";
+    heroTitle = "Giao Dịch Thanh Toán VNPay Đã Bị Hủy";
+    heroDescription = (
+      <span>Quý khách vừa bấm hủy phiên giao dịch trên Cổng VNPay. Đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong> vẫn đang được bảo lưu an toàn trong 24 giờ. Quý khách có thể tiến hành thanh toán lại ngay bên dưới.</span>
+    );
+  } else if (isFailedVNPay) {
+    heroIcon = faTriangleExclamation;
+    heroIconWrapper = "bg-rose-500/20 border-rose-500/50 text-rose-400 shadow-rose-950/30 animate-pulse";
+    heroBadge = `THANH TOÁN VNPAY CHƯA HOÀN TẤT (MÃ ${vnpResponseCode})`;
+    heroTitle = "Giao Dịch VNPay Chưa Thành Công";
+    heroDescription = (
+      <span>{VNPAY_RESPONSE_MESSAGES[vnpResponseCode!]?.desc || `Giao dịch VNPay không thành công (Mã lỗi: ${vnpResponseCode}).`} Đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong> vẫn đang được bảo lưu an toàn.</span>
+    );
+  } else if (isPendingVNPay) {
+    heroIcon = faClock;
+    heroIconWrapper = "bg-amber-500/20 border-amber-500/50 text-amber-400 shadow-amber-950/30";
+    heroBadge = "CHỜ THANH TOÁN CỔNG VNPAY";
+    heroTitle = "Đơn Đặt Mua Đang Chờ Thanh Toán VNPay";
+    heroDescription = (
+      <span>Kính gửi Quý khách, đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong> đã được lưu trong hệ thống và đang chờ hoàn tất thanh toán qua Cổng VNPay.</span>
+    );
+  } else if (isCODMethod) {
+    heroIcon = faTruck;
+    heroIconWrapper = "bg-[#006039]/20 border-emerald-500/50 text-emerald-400 shadow-emerald-950/30";
+    heroBadge = "TIẾP NHẬN ĐƠN HÀNG COD THƯỢNG LƯU";
+    heroTitle = "Đơn Đặt Mua Đã Được Tiếp Nhận (COD)";
+    heroDescription = (
+      <span>Đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong> sẽ được thanh toán trực tiếp khi nhân viên an ninh bàn giao và Quý khách kiểm định sản phẩm trên tay.</span>
+    );
+  }
 
   return (
     <div className="min-h-screen pt-28 pb-20 px-4 sm:px-8 max-w-4xl mx-auto">
-      {/* Success Badge & Header */}
+      {/* Success / Warning Badge & Header */}
       <div className="text-center space-y-3 mb-10">
-        <div className={`w-18 h-18 rounded-full border-2 flex items-center justify-center mx-auto text-3xl shadow-xl transition-all duration-500 ${isPaid
-          ? "bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-emerald-950/50 scale-105"
-          : "bg-[#006039]/20 border-emerald-500/50 text-emerald-400 shadow-emerald-950/30 animate-scaleUp"
-          }`}>
-          <FontAwesomeIcon icon={faCircleCheck} />
+        <div className={`w-18 h-18 rounded-full border-2 flex items-center justify-center mx-auto text-3xl shadow-xl transition-all duration-500 ${heroIconWrapper}`}>
+          <FontAwesomeIcon icon={heroIcon} />
         </div>
         <span className="text-[11px] font-mono tracking-[0.3em] uppercase text-[#d4af37] block">
-          BIÊN NHẬN ĐIỆN TỬ BẢO MẬT BRU_WATCH
+          {heroBadge}
         </span>
         <h1 className="font-serif text-2xl sm:text-4xl font-normal text-foreground">
-          {isPaid ? "Giao Dịch Đã Hoàn Tất Thanh Toán" : "Đơn Đặt Mua Đã Được Tiếp Nhận"}
+          {heroTitle}
         </h1>
         <p className="text-xs text-muted-foreground font-light max-w-lg mx-auto leading-relaxed">
-          {isPaid ? (
-            <span>SePay đã xác nhận thanh toán cho đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong>. Bộ phận Giám Đốc An Ninh đang tiến hành niêm phong kẹp chì bàn giao.</span>
-          ) : (
-            <span>Kính gửi Quý khách, đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong> đã được lưu trong hệ thống và sẵn sàng tiếp nhận thanh toán VietQR.</span>
-          )}
+          {heroDescription}
         </p>
       </div>
 
       <div className="space-y-8">
-        {/* If Bank Transfer: Show QR Code & Account Info OR Paid Certificate */}
-        {(currentOrder.paymentMethod === "bank_transfer_qr" || currentOrder.paymentMethod === "bank_transfer") && (
-          isPaid ? (
-            /* Luxury Paid Card (SePay Verified) */
-            <div className="rounded-3xl bg-gradient-to-br from-[#006039]/25 via-card to-[#070e0a] border-2 border-emerald-500/60 p-6 sm:p-8 shadow-2xl relative overflow-hidden space-y-5 animate-scaleUp">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-emerald-500/30 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center text-xl shadow-lg shadow-emerald-950/40">
-                    <FontAwesomeIcon icon={faCheck} />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-mono tracking-widest text-[#d4af37] uppercase block">
-                      SEPAY INSTANT SETTLEMENT • NAPAS 24/7
-                    </span>
-                    <h3 className="font-serif text-lg sm:text-xl font-normal text-emerald-300">
-                      Giao Dịch Đã Được Xác Nhận Thành Công
-                    </h3>
-                  </div>
+        {/* ======================================================== */}
+        {/* KHỐI 1: NẾU ĐÃ THANH TOÁN THÀNH CÔNG VNPAY                */}
+        {/* ======================================================== */}
+        {isPaid && (
+          <div className="rounded-3xl bg-gradient-to-br from-[#006039]/25 via-card to-[#070e0a] border-2 border-emerald-500/60 p-6 sm:p-8 shadow-2xl relative overflow-hidden space-y-5 animate-scaleUp">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-emerald-500/30 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center text-xl shadow-lg shadow-emerald-950/40">
+                  <FontAwesomeIcon icon={faCheck} />
                 </div>
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-xs font-mono">
-                  <FontAwesomeIcon icon={faBolt} className="text-emerald-400 text-xs" />
-                  <span>Đã Khớp Lệnh Tự Động</span>
+                <div>
+                  <span className="text-[10px] font-mono tracking-widest text-[#d4af37] uppercase block">
+                    {paidReceipt?.gateway || "CỔNG THANH TOÁN VNPAY SANDBOX"} • GIAO DỊCH TRỰC TUYẾN
+                  </span>
+                  <h3 className="font-serif text-lg sm:text-xl font-normal text-emerald-300">
+                    Giao Dịch Đã Được Xác Nhận Thành Công
+                  </h3>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-                <div className="p-3.5 rounded-2xl bg-black/40 border border-emerald-500/20 space-y-1">
-                  <span className="text-muted-foreground block text-[10px] uppercase">Số Tiền Tiếp Nhận</span>
-                  <span className="text-emerald-400 font-serif text-base font-semibold block">
-                    {formatPrice(currentOrder.totalUSD, currentOrder.totalVND)}
-                  </span>
-                </div>
-                <div className="p-3.5 rounded-2xl bg-black/40 border border-emerald-500/20 space-y-1">
-                  <span className="text-muted-foreground block text-[10px] uppercase">Ngân Hàng Thụ Hưởng</span>
-                  <span className="text-foreground font-semibold block">
-                    {paidReceipt?.gateway || BOUTIQUE_BANK_CONFIG.bankName}
-                  </span>
-                </div>
-                <div className="p-3.5 rounded-2xl bg-black/40 border border-emerald-500/20 space-y-1">
-                  <span className="text-muted-foreground block text-[10px] uppercase">Mã Tham Chiếu GD</span>
-                  <span className="text-[#d4af37] font-semibold block truncate">
-                    {paidReceipt?.referenceCode || `SEPAY_${currentOrder.id}`}
-                  </span>
-                </div>
-              </div>
+            </div>
 
-              <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 text-xs text-emerald-300/90 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                <p className="leading-relaxed">
-                  Sản phẩm của Quý khách đã chính thức bước vào khâu niêm phong và chuẩn bị bàn giao vận chuyển.
-                </p>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-emerald-400 font-mono text-[11px] px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-                    ✓ Kích Hoạt Bảo Hành Toàn Cầu
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleResetPayment}
-                    className="px-3 py-1 rounded-lg bg-black/40 hover:bg-black/60 border border-emerald-500/30 text-[11px] font-mono text-emerald-300 hover:text-white flex items-center gap-1.5 cursor-pointer transition-all"
-                    title="Reset đơn hàng về trạng thái chưa thanh toán để test lại các kịch bản khác"
-                  >
-                    <FontAwesomeIcon icon={faRotateRight} className="w-2.5 h-2.5 text-[#d4af37]" />
-                    <span>🔄 [DEV TEST] Reset Đơn</span>
-                  </button>
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+              <div className="p-3.5 rounded-2xl bg-black/40 border border-emerald-500/20 space-y-1">
+                <span className="text-muted-foreground block text-[10px] uppercase">Số Tiền Tiếp Nhận</span>
+                <span className="text-emerald-400 font-serif text-base font-semibold block">
+                  {formatPrice(currentOrder.totalUSD, currentOrder.totalVND)}
+                </span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-black/40 border border-emerald-500/20 space-y-1">
+                <span className="text-muted-foreground block text-[10px] uppercase">Ngân Hàng Thanh Toán</span>
+                <span className="text-foreground font-semibold block">
+                  {paidReceipt?.bankCode || "Ngân hàng NCB (VNPay)"}
+                </span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-black/40 border border-emerald-500/20 space-y-1">
+                <span className="text-muted-foreground block text-[10px] uppercase">Mã Tham Chiếu GD</span>
+                <span className="text-[#d4af37] font-semibold block truncate">
+                  {paidReceipt?.referenceCode || `VNP_${currentOrder.id}`}
+                </span>
               </div>
             </div>
-          ) : (
-            /* Unpaid: Show QR Code & Account Info & Dev Simulator */
-            <div className="rounded-3xl bg-card border border-[#d4af37]/40 p-6 sm:p-8 shadow-2xl relative overflow-hidden">
-              <div className="flex flex-col md:flex-row items-center gap-8">
-                {/* QR Image Box */}
-                <div className="flex flex-col items-center gap-3 shrink-0">
-                  <div className="relative w-56 aspect-square rounded-2xl bg-white p-3 shadow-xl border border-[#d4af37]/30 flex flex-col items-center justify-center">
-                    <Image
-                      src={vietQrUrl}
-                      alt="Mã QR Chuyển Khoản VietQR Napas"
-                      fill
-                      className="object-contain p-2"
-                      unoptimized
-                    />
-                  </div>
-                  <a
-                    href={vietQrUrl}
-                    download={`VietQR-${currentOrder.id}.png`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-mono text-stone-300 hover:text-white transition-all cursor-pointer"
-                  >
-                    <FontAwesomeIcon icon={faDownload} className="text-[#d4af37]" />
-                    <span>Tải Ảnh Mã QR</span>
-                  </a>
+
+            <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 text-xs text-emerald-300/90 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <p className="leading-relaxed">
+                Sản phẩm của Quý khách đã chính thức bước vào khâu niêm phong và chuẩn bị bàn giao vận chuyển.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* KHỐI 2: NẾU ĐƠN VNPAY CHƯA THANH TOÁN (HỦY / LỖI / CHỜ THANH TOÁN)        */}
+        {/* ========================================================================= */}
+        {!isPaid && !isCODMethod && (
+          <div className="rounded-3xl bg-gradient-to-br from-amber-950/20 via-card to-black/60 border-2 border-amber-500/50 p-6 sm:p-8 shadow-2xl relative overflow-hidden space-y-6 animate-scaleUp">
+            {/* Header Card */}
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-amber-500/20 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center justify-center text-xl shadow-lg shadow-amber-950/30">
+                  <FontAwesomeIcon icon={faCreditCard} />
                 </div>
+                <div>
+                  <span className="text-[10px] font-mono tracking-widest text-[#d4af37] uppercase block">
+                    CỔNG THANH TOÁN TRỰC TUYẾN VNPAY • ATM NỘI ĐỊA & VNPAY-QR
+                  </span>
+                  <h3 className="font-serif text-lg sm:text-xl font-normal text-amber-200">
+                    {isCancelledVNPay ? "Phiên Giao Dịch Đã Bị Hủy Bỏ" : isFailedVNPay ? "Giao Dịch VNPay Chưa Hoàn Tất" : "Đang Chờ Quý Khách Thanh Toán"}
+                  </h3>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-mono">
+                <FontAwesomeIcon icon={faCircleExclamation} className="text-amber-400 text-xs" />
+                <span>{isCancelledVNPay ? "ĐÃ HỦY (MÃ 24)" : isFailedVNPay ? `LỖI (MÃ ${vnpResponseCode})` : "CHƯA THANH TOÁN"}</span>
+              </div>
+            </div>
 
-                {/* Bank Details */}
-                <div className="flex-1 space-y-3 text-xs font-mono">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-emerald-400 font-semibold uppercase tracking-wider text-xs">
-                      <FontAwesomeIcon icon={faQrcode} className="w-3.5 h-3.5" />
-                      <span>Quét Mã VietQR Hoặc Chuyển Khoản Nhanh 24/7</span>
-                    </div>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                      <FontAwesomeIcon icon={faBolt} className="text-[9px]" />
-                      <span>Napas 24/7</span>
-                    </span>
-                  </div>
+            {/* Thông báo lý do rõ ràng */}
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200/90 space-y-1.5 leading-relaxed">
+              <div className="flex items-center gap-2 text-amber-300 font-semibold font-mono text-xs uppercase">
+                <FontAwesomeIcon icon={faCircleExclamation} className="text-amber-400" />
+                <span>
+                  {isCancelledVNPay
+                    ? "Quý khách vừa bấm Hủy giao dịch trên Cổng VNPay"
+                    : isFailedVNPay
+                      ? (VNPAY_RESPONSE_MESSAGES[vnpResponseCode!]?.title || "Giao dịch VNPay chưa hoàn tất")
+                      : "Đơn hàng đang chờ thanh toán qua VNPay"}
+                </span>
+              </div>
+              <p className="text-[11px] text-amber-200/80">
+                {isCancelledVNPay ? (
+                  <>
+                    Quý khách đã chủ động hủy thanh toán tại trang thanh toán của VNPay. Đơn hàng của Quý khách vẫn được <strong>bảo lưu trong 24 giờ</strong> với đầy đủ giá trị ưu đãi và phân bổ số serial cấp tạm. Quý khách có thể bấm <strong>&ldquo;Thanh Toán Lại Bằng Cổng VNPay&rdquo;</strong> bên dưới để hoàn tất giao dịch bất cứ lúc nào.
+                  </>
+                ) : isFailedVNPay ? (
+                  <>
+                    {VNPAY_RESPONSE_MESSAGES[vnpResponseCode!]?.desc || "Giao dịch không thành công."} Quý khách có thể bấm thanh toán lại bằng VNPay để chọn lại ngân hàng hoặc thử lại.
+                  </>
+                ) : (
+                  <>
+                    Đơn hàng đã được lưu an toàn trong hệ thống. Quý khách vui lòng hoàn tất thanh toán để kích hoạt quy trình niêm phong kẹp chì và xuất kho vận chuyển.
+                  </>
+                )}
+              </p>
+            </div>
 
-                  <div className="space-y-2 pt-1 text-foreground/80">
-                    <div className="flex justify-between p-2.5 rounded-xl bg-muted/40 border border-border">
-                      <span className="text-muted-foreground">Ngân Hàng:</span>
-                      <strong className="text-foreground">{BOUTIQUE_BANK_CONFIG.bankName}</strong>
-                    </div>
+            {/* Tóm tắt số tiền */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+              <div className="p-3.5 rounded-2xl bg-black/40 border border-amber-500/20 space-y-1">
+                <span className="text-muted-foreground block text-[10px] uppercase">Số Tiền Cần Thanh Toán</span>
+                <span className="text-[#d4af37] font-serif text-base font-semibold block">
+                  {formatPrice(currentOrder.totalUSD, currentOrder.totalVND)}
+                </span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-black/40 border border-amber-500/20 space-y-1">
+                <span className="text-muted-foreground block text-[10px] uppercase">Cổng Thanh Toán</span>
+                <span className="text-foreground font-semibold block">
+                  VNPay Sandbox (ATM / VNPAY-QR)
+                </span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-black/40 border border-amber-500/20 space-y-1">
+                <span className="text-muted-foreground block text-[10px] uppercase">Mã Đơn Hàng</span>
+                <span className="text-foreground font-semibold block truncate">
+                  {currentOrder.id}
+                </span>
+              </div>
+            </div>
 
-                    <div className="flex justify-between items-center p-2.5 rounded-xl bg-muted/40 border border-border">
-                      <span className="text-muted-foreground">Số Tài Khoản:</span>
-                      <div className="flex items-center gap-2">
-                        <strong className="text-[#d4af37] text-sm">{BOUTIQUE_BANK_CONFIG.accountNumber}</strong>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(BOUTIQUE_BANK_CONFIG.accountNumber, "số tài khoản")}
-                          className="text-muted-foreground hover:text-foreground cursor-pointer"
-                          title="Sao chép"
-                        >
-                          <FontAwesomeIcon icon={faCopy} className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="flex justify-between p-2.5 rounded-xl bg-muted/40 border border-border">
-                      <span className="text-muted-foreground">Chủ Tài Khoản:</span>
-                      <strong className="text-foreground">{BOUTIQUE_BANK_CONFIG.accountHolder}</strong>
-                    </div>
-
-                    <div className="flex justify-between items-center p-2.5 rounded-xl bg-muted/40 border border-border">
-                      <span className="text-muted-foreground">Số Tiền Cần Chuyển:</span>
-                      <div className="flex items-center gap-2">
-                        <strong className="text-emerald-400 text-sm font-serif">
-                          {formatPrice(currentOrder.totalUSD, currentOrder.totalVND)}
-                        </strong>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(String(currentOrder.totalVND), "số tiền")}
-                          className="text-muted-foreground hover:text-foreground cursor-pointer"
-                          title="Sao chép số tiền"
-                        >
-                          <FontAwesomeIcon icon={faCopy} className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="flex justify-between items-center p-2.5 rounded-xl bg-muted/40 border border-border">
-                      <span className="text-muted-foreground">Nội Dung Chuyển Khoản:</span>
-                      <div className="flex items-center gap-2">
-                        <strong className="text-[#d4af37] font-bold">{currentOrder.id}</strong>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(currentOrder.id, "nội dung chuyển khoản")}
-                          className="text-muted-foreground hover:text-foreground cursor-pointer"
-                          title="Sao chép"
-                        >
-                          <FontAwesomeIcon icon={faCopy} className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 text-[11px] text-muted-foreground font-light leading-relaxed flex items-start gap-1.5">
-                    <FontAwesomeIcon icon={faClock} className="text-[#d4af37] mt-0.5" />
-                    <span>
-                      Đơn hàng được bảo lưu trong 24 giờ. Quý khách vui lòng giữ đúng nội dung chuyển khoản <strong className="text-white font-mono">{currentOrder.id}</strong> để SePay đối soát tự động nhanh chóng nhất.
-                    </span>
-                  </div>
-
-                  {/* Cảnh báo nếu chuyển thiếu tiền */}
-                  {underpaidInfo && (
-                    <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-amber-300 text-xs flex items-start gap-2.5 animate-fadeIn">
-                      <FontAwesomeIcon icon={faShieldHalved} className="text-amber-400 mt-0.5 shrink-0" />
-                      <div className="space-y-1">
-                        <strong className="text-white block font-semibold">⚠️ CẢNH BÁO ĐỐI SOÁT: Khách Hàng Chuyển Thiếu Tiền</strong>
-                        <p className="text-amber-200/90 text-[11px] leading-relaxed">
-                          Hệ thống đã ghi nhận: <span className="font-mono font-bold text-white">{underpaidInfo.paidAmount.toLocaleString("vi-VN")}₫</span> / Tổng hóa đơn: <span className="font-mono text-white">{underpaidInfo.expectedAmount.toLocaleString("vi-VN")}₫</span>.
-                          <br />
-                          Còn thiếu <span className="font-mono font-bold text-amber-300 underline">{underpaidInfo.remainingAmount.toLocaleString("vi-VN")}₫</span> để hệ thống duyệt đơn và bàn giao kiệt tác.
-                        </p>
-                      </div>
-                    </div>
+            {/* Hàng nút hành động chính */}
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="w-full sm:w-auto">
+                {/* Nút Thanh Toán Lại VNPay */}
+                <button
+                  type="button"
+                  disabled={isRetryingVNPay}
+                  onClick={handleRetryVNPay}
+                  className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-[#d4af37] hover:bg-[#b8952b] text-black font-semibold text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2.5 shadow-xl shadow-amber-950/40 transition-all hover:scale-102 cursor-pointer"
+                >
+                  {isRetryingVNPay ? (
+                    <FontAwesomeIcon icon={faSpinner} className="animate-spin text-black" />
+                  ) : (
+                    <FontAwesomeIcon icon={faBolt} className="text-black" />
                   )}
+                  <span>{isRetryingVNPay ? "Đang Kết Nối VNPay..." : "Thanh Toán Lại Bằng Cổng VNPay"}</span>
+                </button>
+              </div>
 
-                  {/* Real-time Status & Dev Simulator */}
-                  <div className="pt-3 border-t border-border/60 flex flex-col sm:flex-row items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-[11px] font-mono text-muted-foreground">
-                      <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                      </span>
-                      <span>Đang lắng nghe SePay 24/7 (tự động nhận lệnh)...</span>
-                    </div>
+              {/* Dev Test Controls */}
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <button
+                  type="button"
+                  onClick={handleSimulateVNPaySuccess}
+                  className="px-3 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 hover:text-white text-[11px] font-mono flex items-center gap-1.5 cursor-pointer transition-all"
+                  title="Giả lập thanh toán VNPay thành công ngay lập tức để test giao diện nhận hàng"
+                >
+                  <FontAwesomeIcon icon={faCheck} className="text-emerald-400 text-xs" />
+                  <span>⚡ [TEST] Giả Lập Trả Tiền Thành Công</span>
+                </button>
 
-                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                      <button
-                        type="button"
-                        disabled={isSimulating}
-                        onClick={() => handleSimulateSepayWebhook(false)}
-                        className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 hover:text-white text-xs font-mono flex items-center justify-center gap-2 cursor-pointer transition-all hover:scale-102"
-                        title="Bắn webhook giả lập thanh toán ĐỦ 100% số tiền đơn hàng"
-                      >
-                        {isSimulating ? (
-                          <FontAwesomeIcon icon={faSpinner} className="animate-spin text-emerald-400" />
-                        ) : (
-                          <FontAwesomeIcon icon={faBolt} className="text-emerald-400" />
-                        )}
-                        <span>⚡ [TEST] Giả Lập Chuyển ĐỦ Tiền</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={isSimulating}
-                        onClick={() => handleSimulateSepayWebhook(true)}
-                        className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/40 text-amber-300 hover:text-white text-xs font-mono flex items-center justify-center gap-2 cursor-pointer transition-all hover:scale-102"
-                        title={`Bắn webhook giả lập chỉ chuyển ${underpaidSimAmount.toLocaleString("vi-VN")}₫ (50% giá trị đơn hàng) để kiểm tra đối soát`}
-                      >
-                        <FontAwesomeIcon icon={faShieldHalved} className="text-amber-400" />
-                        <span>⚠️ [TEST] Chuyển Thiếu ({underpaidSimAmount.toLocaleString("vi-VN")}₫)</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleResetPayment}
-                        className="flex-1 sm:flex-none px-3 py-2 rounded-xl bg-muted/30 hover:bg-muted/60 border border-border text-muted-foreground hover:text-white text-xs font-mono flex items-center justify-center gap-1.5 cursor-pointer transition-all"
-                        title="Xóa cache và đưa đơn về trạng thái chưa thanh toán để test lại"
-                      >
-                        <FontAwesomeIcon icon={faRotateRight} className="w-3 h-3 text-[#d4af37]" />
-                        <span>🔄 Reset</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  onClick={handleResetPayment}
+                  className="px-3 py-2 rounded-xl bg-muted/30 hover:bg-muted/60 border border-border text-muted-foreground hover:text-white text-[11px] font-mono flex items-center gap-1 cursor-pointer transition-all"
+                  title="Xóa cache và đưa đơn về trạng thái chưa thanh toán để test lại"
+                >
+                  <FontAwesomeIcon icon={faRotateRight} className="w-2.5 h-2.5 text-[#d4af37]" />
+                  <span>🔄 Reset</span>
+                </button>
               </div>
             </div>
-          )
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* KHỐI 3: NẾU LÀ ĐƠN COD (THANH TOÁN KHI NHẬN HÀNG)                         */}
+        {/* ========================================================================= */}
+        {!isPaid && isCODMethod && (
+          <div className="rounded-3xl bg-card border border-emerald-500/30 p-6 sm:p-8 shadow-2xl relative overflow-hidden space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center text-xl">
+                <FontAwesomeIcon icon={faTruck} />
+              </div>
+              <div>
+                <span className="text-[10px] font-mono tracking-widest text-[#d4af37] uppercase block">
+                  PHƯƠNG THỨC COD • KIỂM ĐỊNH TRỰC TIẾP
+                </span>
+                <h3 className="font-serif text-lg sm:text-xl font-normal text-foreground">
+                  Thanh Toán Tiền Mặt Khi Nhận Hàng
+                </h3>
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground font-light leading-relaxed">
+              Quý khách sẽ được mở hộp niêm phong, kiểm định máy đo cơ khí và số serial chính hãng trên cổ tay trước khi tiến hành thanh toán cho nhân viên bảo an vận chuyển.
+            </p>
+          </div>
         )}
 
         {/* Security Dispatch Route & Armored Vehicle Details */}

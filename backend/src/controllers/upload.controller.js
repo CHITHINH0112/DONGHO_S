@@ -5,7 +5,7 @@ export const handleUploadImage = asyncHandler(async (req, res) => {
   if (!req.file) {
     return errorResponse(res, {
       statusCode: 400,
-      message: 'Vui lòng đính kèm tệp hình ảnh hợp lệ (dưới 5MB).',
+      message: 'Vui lòng đính kèm tệp hình ảnh hợp lệ (dưới 10MB).',
     });
   }
 
@@ -54,8 +54,35 @@ export const handleUploadMultipleImages = asyncHandler(async (req, res) => {
   });
 });
 
+export const handleUploadBannerMedia = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    return errorResponse(res, {
+      statusCode: 400,
+      message: 'Vui lòng đính kèm tệp hình ảnh hoặc video hợp lệ (ảnh tối đa 10MB, video tối đa 100MB).',
+    });
+  }
+
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const relativePath = `/uploads/banners/${req.file.filename}`;
+  const fullUrl = `${baseUrl}${relativePath}`;
+  const isVideo = req.file.mimetype.startsWith('video/');
+
+  return successResponse(res, {
+    statusCode: 201,
+    message: isVideo ? 'Tải lên video clip thành công' : 'Tải lên hình ảnh banner thành công',
+    data: {
+      url: fullUrl,
+      relativePath,
+      filename: req.file.filename,
+      size: req.file.size,
+      mimetype: req.file.mimetype,
+      mediaType: isVideo ? 'video' : 'image',
+    },
+  });
+});
+
 export default {
   handleUploadImage,
   handleUploadMultipleImages,
+  handleUploadBannerMedia,
 };
-

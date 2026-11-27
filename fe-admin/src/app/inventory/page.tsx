@@ -27,6 +27,7 @@ import {
   faBox,
   faLocationDot,
   faLock,
+  faRotateLeft,
 } from '@fortawesome/free-solid-svg-icons';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { hasPermission } from '@/utils/permissions';
@@ -438,6 +439,19 @@ export default function InventoryWarehousePage() {
             Hàng Lỗi / Hỏng
           </span>
         );
+      case 'returned_to_warehouse':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+            <FontAwesomeIcon icon={faRotateLeft} className="text-[9px]" />
+            Đã Nhập Kho (Hàng Trả)
+          </span>
+        );
+      case 'in_repair':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-orange-500/15 text-orange-300 border border-orange-500/30">
+            Đang Sửa Chữa / Bảo Dưỡng
+          </span>
+        );
       case 'sold':
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
@@ -454,6 +468,31 @@ export default function InventoryWarehousePage() {
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-stone-500/15 text-stone-400 border border-stone-500/30">
             {status}
+          </span>
+        );
+    }
+  };
+
+  // Helper render badge tình trạng máy (new / like_new / pre_owned)
+  const renderConditionBadge = (condition?: string) => {
+    switch (condition) {
+      case 'pre_owned':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+            Hàng Cũ (Pre-owned)
+          </span>
+        );
+      case 'like_new':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+            Like New 99%
+          </span>
+        );
+      case 'new':
+      default:
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+            Mới 100%
           </span>
         );
     }
@@ -1041,8 +1080,9 @@ export default function InventoryWarehousePage() {
                   <option value="all">Tất cả trạng thái</option>
                   <option value="available">Sẵn sàng mở bán (Available)</option>
                   <option value="pending_warehouse_check">Chờ kho kiểm tra (Pending)</option>
-                  <option value="missing_on_import">Thiếu hàng khi nhập</option>
+                  <option value="returned_to_warehouse">Hàng đổi trả đã nhập lại kho (Returned)</option>
                   <option value="defective">Hàng lỗi / Hỏng hóc</option>
+                  <option value="missing_on_import">Thiếu hàng khi nhập</option>
                   <option value="sold">Đã xuất bán (Sold)</option>
                   <option value="reserved">Đang giữ chỗ (Reserved)</option>
                 </select>
@@ -1061,7 +1101,8 @@ export default function InventoryWarehousePage() {
                     <th className="py-3 px-3">Số Serial</th>
                     <th className="py-3 px-3">Mã SKU</th>
                     <th className="py-3 px-3">Mẫu Đồng Hồ</th>
-                    <th className="py-3 px-3 text-center">Trạng Thái</th>
+                    <th className="py-3 px-3 text-center">Tình Trạng</th>
+                    <th className="py-3 px-3 text-center">Trạng Thái Kho</th>
                     <th className="py-3 px-3">Thủ Kho Đã Xác Nhận</th>
                     <th className="py-3 px-3">Ghi Chú</th>
                   </tr>
@@ -1069,14 +1110,14 @@ export default function InventoryWarehousePage() {
                 <tbody className="divide-y divide-white/[0.04]">
                   {loading ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-stone-400">
+                      <td colSpan={7} className="py-8 text-center text-stone-400">
                         <FontAwesomeIcon icon={faSpinner} className="fa-spin text-xl text-[#d4af37] mb-2" />
                         <p>Đang tải danh sách serial...</p>
                       </td>
                     </tr>
                   ) : allSerials.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-stone-500 italic">
+                      <td colSpan={7} className="py-8 text-center text-stone-500 italic">
                         Không tìm thấy số Serial nào với bộ lọc này.
                       </td>
                     </tr>
@@ -1097,6 +1138,9 @@ export default function InventoryWarehousePage() {
                           <span className="text-stone-300 font-medium">
                             {s.variant?.product?.name || 'Đồng hồ cao cấp'}
                           </span>
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          {renderConditionBadge(s.itemCondition)}
                         </td>
                         <td className="py-3 px-3 text-center">
                           {renderStatusBadge(s.status)}

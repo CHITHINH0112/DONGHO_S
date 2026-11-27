@@ -13,7 +13,7 @@ export const ApprovalRequest = sequelize.define('ApprovalRequest', {
     field: 'request_type',
   },
   idBangLienQuan: {
-    type: DataTypes.INTEGER,
+    type: DataTypes.STRING(50),
     allowNull: false,
     field: 'Id_Bang_Lien_Quan',
   },

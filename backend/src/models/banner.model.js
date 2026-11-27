@@ -10,25 +10,49 @@ export const Banner = sequelize.define('Banner', {
   title: {
     type: DataTypes.STRING(255),
     allowNull: false,
-    comment: 'Tiêu đề banner (quản lý nội bộ)',
+    comment: 'Tiêu đề banner (quản lý nội bộ & hiển thị)',
   },
-  imageUrl: {
-    type: DataTypes.STRING(255),
-    allowNull: false,
-    field: 'image_url',
-    comment: 'Đường dẫn hình ảnh banner',
-  },
-  linkUrl: {
+  subtitle: {
     type: DataTypes.STRING(255),
     allowNull: true,
+    comment: 'Phụ đề / Thông điệp cao cấp',
+  },
+  mediaType: {
+    type: DataTypes.ENUM('image', 'video', 'both'),
+    allowNull: false,
+    defaultValue: 'image',
+    field: 'media_type',
+    comment: 'Loại media: image (chỉ ảnh), video (chỉ video), both (video kèm poster)',
+  },
+  imageUrl: {
+    type: DataTypes.STRING(500),
+    allowNull: true,
+    field: 'image_url',
+    comment: 'Đường dẫn hình ảnh banner hoặc poster video',
+  },
+  videoUrl: {
+    type: DataTypes.STRING(500),
+    allowNull: true,
+    field: 'video_url',
+    comment: 'Đường dẫn video clip MP4/WebM',
+  },
+  linkUrl: {
+    type: DataTypes.STRING(500),
+    allowNull: true,
     field: 'link_url',
-    comment: 'Link liên kết khi click vào banner',
+    comment: 'Link liên kết khi click vào banner/nút hành động',
+  },
+  buttonText: {
+    type: DataTypes.STRING(100),
+    allowNull: true,
+    field: 'button_text',
+    comment: 'Chữ hiển thị trên nút kêu gọi hành động',
   },
   position: {
     type: DataTypes.STRING(50),
     allowNull: false,
     defaultValue: 'slider_home',
-    comment: 'Vị trí hiển thị: slider_home, sidebar, popup...',
+    comment: 'Vị trí hiển thị: slider_home, hero_cinema, popup...',
   },
   sortOrder: {
     type: DataTypes.INTEGER,
@@ -42,6 +66,12 @@ export const Banner = sequelize.define('Banner', {
     allowNull: false,
     defaultValue: 'active',
     comment: 'Trạng thái: active=hiển thị, inactive=ẩn',
+  },
+  createdByAdminId: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    field: 'created_by_admin_id',
+    comment: 'Admin tạo/cập nhật banner',
   },
   startDate: {
     type: DataTypes.DATE,

@@ -3,6 +3,7 @@ import {
   getServices,
   createService,
   updateService,
+  deleteService,
   getRepairTickets,
   createRepairTicket,
   updateTicketStatus,
@@ -45,6 +46,14 @@ router.put(
   authorizeRoles('admin', 'staff'),
   authorizePositions('manager', 'technician'),
   updateService
+);
+
+router.delete(
+  '/:id',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  authorizePositions('manager'),
+  deleteService
 );
 
 // Quản lý phiếu sửa chữa (Yêu cầu đăng nhập)

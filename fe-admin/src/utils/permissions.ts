@@ -25,7 +25,10 @@ export type PermissionKey =
   | 'AUDIT_LOGS_VIEW'
   | 'SETTINGS_MANAGE'
   | 'VOUCHERS_MANAGE'
-  | 'SHIPMENTS_MANAGE';
+  | 'SHIPMENTS_MANAGE'
+  | 'BANNERS_MANAGE'
+  | 'RETURNS_VIEW'
+  | 'RETURNS_MANAGE';
 
 // Matrix mapping permissions to positions
 const POSITION_PERMISSIONS: Record<string, PermissionKey[]> = {
@@ -54,12 +57,13 @@ const POSITION_PERMISSIONS: Record<string, PermissionKey[]> = {
     'SETTINGS_MANAGE',
     'VOUCHERS_MANAGE',
     'SHIPMENTS_MANAGE',
+    'BANNERS_MANAGE',
+    'RETURNS_VIEW',
+    'RETURNS_MANAGE',
   ],
 
-  // Sales: Tư vấn bán hàng kiêm Thu ngân trực két
+  // Sales: Tư vấn bán hàng kiêm Thu ngân trực két (Không có quyền xem Báo cáo & Thống kê doanh thu)
   sales: [
-    'DASHBOARD_VIEW',
-    'DASHBOARD_FINANCIALS',
     'PRODUCTS_VIEW',
     'ORDERS_VIEW',
     'ORDERS_CREATE',
@@ -69,26 +73,30 @@ const POSITION_PERMISSIONS: Record<string, PermissionKey[]> = {
     'APPROVALS_VIEW',
     'APPROVALS_REQUEST',
     'VOUCHERS_MANAGE',
+    'RETURNS_VIEW',
+    'RETURNS_MANAGE',
   ],
 
   // Warehouse: Thủ kho (Chỉ kiểm định đối chiếu Serial, tình trạng hàng và xác nhận nhập kho)
   warehouse: [
-    'DASHBOARD_VIEW',
     'PRODUCTS_VIEW', // Chỉ xem danh sách và thông số mẫu đồng hồ (Read-only, KHÔNG được tạo/sửa/xóa)
     'INVENTORY_VIEW', // Vào trang Kiểm Kho & Serial
     'INVENTORY_CONFIRM', // Xác nhận serial & báo sai lệch
     'ORDERS_VIEW', // Xem đơn để điều phối đóng gói & xuất kho
     'SHIPMENTS_MANAGE', // Quản lý đóng gói & giao vận GHN
+    'RETURNS_VIEW',
+    'RETURNS_MANAGE',
   ],
 
   // Technician: Kỹ thuật viên đồng hồ, phòng lab bảo hành
   technician: [
-    'DASHBOARD_VIEW',
     'PRODUCTS_VIEW', // Xem thông số bộ máy calibre
     'WARRANTIES_VIEW',
     'WARRANTIES_MANAGE',
     'APPROVALS_VIEW',
     'APPROVALS_REQUEST',
+    'RETURNS_VIEW',
+    'RETURNS_MANAGE',
   ],
 };
 
@@ -101,12 +109,15 @@ const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
   '/categories': 'CATEGORIES_MANAGE',
   '/features': 'FEATURES_MANAGE',
   '/orders': 'ORDERS_VIEW',
+  '/returns': 'RETURNS_VIEW',
   '/shipments': 'SHIPMENTS_MANAGE',
   '/shifts': 'SHIFTS_VIEW',
   '/warranties': 'WARRANTIES_VIEW',
+  '/services': 'WARRANTIES_VIEW',
   '/approvals': 'APPROVALS_VIEW',
   '/staff': 'STAFF_MANAGE',
   '/vouchers': 'VOUCHERS_MANAGE',
+  '/banners': 'BANNERS_MANAGE',
   '/settings': 'SETTINGS_MANAGE',
 };
 

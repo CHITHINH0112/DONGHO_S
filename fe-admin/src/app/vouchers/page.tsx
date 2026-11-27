@@ -478,7 +478,7 @@ export default function VouchersManagementPage() {
         method: 'bank_transfer',
         amount: finalAmount,
         referenceCode: posRefCode,
-        note: '100% Chuyển khoản VietQR',
+        note: '100% Chuyển khoản ngân hàng',
       });
     } else {
       if (cash + bank !== finalAmount) {
@@ -494,7 +494,7 @@ export default function VouchersManagementPage() {
         method: 'bank_transfer',
         amount: bank,
         referenceCode: posRefCode,
-        note: 'Chuyển khoản VietQR ngân hàng',
+        note: 'Chuyển khoản ngân hàng',
       });
     }
 
@@ -1696,7 +1696,7 @@ export default function VouchersManagementPage() {
                       <div className="flex justify-between items-center mb-1">
                         <label className="text-stone-300 flex items-center gap-1.5">
                           <FontAwesomeIcon icon={faBuildingColumns} className="text-sky-400" />
-                          Chuyển Khoản / VietQR (Nạp Vào Ngân Hàng):
+                          Chuyển Khoản Ngân Hàng (Nạp Vào STK):
                         </label>
                         <span className="text-[11px] font-mono text-sky-400 font-semibold">
                           {formatVND(posBankAmount)}

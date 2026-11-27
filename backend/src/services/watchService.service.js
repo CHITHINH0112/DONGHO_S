@@ -30,6 +30,22 @@ export const updateService = async (id, data) => {
   return service;
 };
 
+export const deleteService = async (id) => {
+  const service = await WatchService.findByPk(id);
+  if (!service) return null;
+
+  const usedTickets = await RepairTicket.count({ where: { serviceId: id } });
+  const usedBookings = await ServiceBooking.count({ where: { serviceId: id } });
+  if (usedTickets > 0 || usedBookings > 0) {
+    const error = new Error(`Dịch vụ này đã được liên kết với phiếu sửa chữa hoặc lịch hẹn, không thể xóa vĩnh viễn. Vui lòng chuyển sang trạng thái ngưng hoạt động.`);
+    error.statusCode = 400;
+    throw error;
+  }
+
+  await service.destroy();
+  return true;
+};
+
 export const createRepairTicket = async (data) => {
   return await RepairTicket.create(data);
 };
@@ -162,6 +178,7 @@ export default {
   getAllServices,
   createService,
   updateService,
+  deleteService,
   createRepairTicket,
   getRepairTickets,
   updateRepairTicketStatus,

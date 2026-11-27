@@ -6,10 +6,36 @@ import sepayService from '../services/sepay.service.js';
 export const createVNPayUrl = asyncHandler(async (req, res) => {
   const { orderId, amount, bankCode, orderInfo } = req.body;
 
-  if (!orderId || !amount) {
+  if (!orderId) {
     return errorResponse(res, {
       statusCode: 400,
-      message: 'orderId và amount là bắt buộc',
+      message: 'orderId là bắt buộc',
+    });
+  }
+
+  let finalAmount = amount;
+  if (!finalAmount) {
+    const { Order } = await import('../models/index.js');
+    const { Op } = await import('sequelize');
+    const order = await Order.findOne({
+      where: isNaN(Number(orderId))
+        ? { orderCode: orderId }
+        : {
+            [Op.or]: [
+              { id: Number(orderId) },
+              { orderCode: String(orderId) },
+            ],
+          },
+    });
+    if (order) {
+      finalAmount = Number(order.tongTienDonHang);
+    }
+  }
+
+  if (!finalAmount) {
+    return errorResponse(res, {
+      statusCode: 400,
+      message: 'Không tìm thấy số tiền cần thanh toán cho đơn hàng',
     });
   }
 
@@ -21,8 +47,8 @@ export const createVNPayUrl = asyncHandler(async (req, res) => {
 
   const paymentUrl = vnpayService.createPaymentUrl({
     orderId,
-    amount,
-    bankCode,
+    amount: finalAmount,
+    bankCode: bankCode || '',
     orderInfo: orderInfo || `Thanh toan don hang #${orderId} tai BRU_WATCH`,
     ipAddr: typeof ipAddr === 'string' ? ipAddr.split(',')[0].trim() : '127.0.0.1',
   });

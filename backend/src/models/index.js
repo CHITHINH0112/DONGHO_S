@@ -34,6 +34,8 @@ import RepairTicket from './repairTicket.model.js';
 import Warranty from './warranty.model.js';
 import WarrantyClaim from './warrantyClaim.model.js';
 import ServiceBooking from './serviceBooking.model.js';
+import ServiceTicket from './serviceTicket.model.js';
+import ServiceTicketItem from './serviceTicketItem.model.js';
 
 // 5. Nhóm CRM, Khuyến Mãi & Hạng Thành Viên
 import MemberTier from './memberTier.model.js';
@@ -43,14 +45,15 @@ import OrderVoucher from './orderVoucher.model.js';
 
 // 6. CMS
 import Banner from './banner.model.js';
+import SystemSetting from './systemSetting.model.js';
 
 // ==========================================
 // THIẾT LẬP CÁC QUAN HỆ (ASSOCIATIONS)
 // ==========================================
 
 // --- Approval Requests ---
-ApprovalRequest.belongsTo(Admin, { as: 'requester', foreignKey: 'Nguoi_Yeu_Cau' });
-ApprovalRequest.belongsTo(Admin, { as: 'approver', foreignKey: 'Nguoi_Phe_Duyet' });
+ApprovalRequest.belongsTo(Admin, { as: 'requester', foreignKey: 'nguoiYeuCau' });
+ApprovalRequest.belongsTo(Admin, { as: 'approver', foreignKey: 'nguoiPheDuyet' });
 
 // --- Carts & Cart Items ---
 User.hasOne(Cart, { foreignKey: 'user_id', as: 'cart', onDelete: 'CASCADE' });
@@ -66,6 +69,7 @@ ProductVariant.hasMany(CartItem, { foreignKey: 'variant_id', as: 'cartItems' });
 CashierShift.belongsTo(Admin, { as: 'cashier', foreignKey: 'cashier_id' });
 CashierShift.belongsTo(Admin, { as: 'opener', foreignKey: 'opened_by_admin_id' });
 CashierShift.belongsTo(Admin, { as: 'openingConfirmer', foreignKey: 'opening_confirmed_by_id' });
+CashierShift.belongsTo(Admin, { as: 'closer', foreignKey: 'closed_by_admin_id' });
 CashierShift.belongsTo(CashierShift, { as: 'previousShift', foreignKey: 'previous_shift_id' });
 CashierShift.hasMany(Order, { foreignKey: 'shift_id', as: 'orders' });
 CashierShift.hasMany(PaymentTransaction, { foreignKey: 'shift_id', as: 'transactions' });
@@ -168,8 +172,16 @@ Voucher.belongsToMany(Order, { through: OrderVoucher, foreignKey: 'voucher_id', 
 // --- Order Returns ---
 Order.hasMany(OrderReturn, { foreignKey: 'order_id', as: 'returns' });
 OrderReturn.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
+OrderReturn.belongsTo(Order, { foreignKey: 'exchange_order_id', as: 'exchangeOrder' });
+Order.hasOne(OrderReturn, { foreignKey: 'exchange_order_id', as: 'sourceReturn' });
 OrderReturn.belongsTo(SerialNumber, { as: 'oldSerial', foreignKey: 'old_serial_number_id' });
 OrderReturn.belongsTo(SerialNumber, { as: 'newSerial', foreignKey: 'new_serial_number_id' });
+OrderReturn.belongsTo(Admin, { as: 'technician', foreignKey: 'technician_id' });
+OrderReturn.belongsTo(Admin, { as: 'approver', foreignKey: 'approved_by_admin_id' });
+OrderReturn.belongsTo(Admin, { as: 'warehouseStaff', foreignKey: 'warehouse_staff_id' });
+OrderReturn.belongsTo(Admin, { as: 'cashierStaff', foreignKey: 'cashier_staff_id' });
+OrderReturn.hasMany(PaymentTransaction, { foreignKey: 'order_return_id', as: 'paymentTransactions' });
+PaymentTransaction.belongsTo(OrderReturn, { foreignKey: 'order_return_id', as: 'orderReturn' });
 
 // --- Shipments ---
 Order.hasOne(Shipment, { foreignKey: 'order_id', as: 'shipment', onDelete: 'CASCADE' });
@@ -204,6 +216,33 @@ ServiceBooking.belongsTo(WatchService, { foreignKey: 'service_id', as: 'service'
 WatchService.hasMany(ServiceBooking, { foreignKey: 'service_id', as: 'bookings' });
 ServiceBooking.belongsTo(SerialNumber, { foreignKey: 'serial_number_id', as: 'serialNumber', onDelete: 'SET NULL' });
 
+// --- Unified Workshop Service Tickets (Phiếu Dịch Vụ Tiếp Nhận Kỹ Thuật Tổng) ---
+ServiceTicket.hasMany(ServiceTicketItem, { foreignKey: 'ticket_id', as: 'items', onDelete: 'CASCADE' });
+ServiceTicketItem.belongsTo(ServiceTicket, { foreignKey: 'ticket_id', as: 'ticket' });
+ServiceTicketItem.belongsTo(WatchService, { foreignKey: 'service_id', as: 'service', onDelete: 'SET NULL' });
+WatchService.hasMany(ServiceTicketItem, { foreignKey: 'service_id', as: 'ticketItems' });
+
+ServiceTicket.belongsTo(User, { foreignKey: 'customer_id', as: 'customer', onDelete: 'SET NULL' });
+User.hasMany(ServiceTicket, { foreignKey: 'customer_id', as: 'serviceTickets' });
+
+ServiceTicket.belongsTo(Admin, { foreignKey: 'assigned_technician_id', as: 'technician', onDelete: 'SET NULL' });
+ServiceTicket.belongsTo(Admin, { foreignKey: 'cashier_admin_id', as: 'cashierAdmin', onDelete: 'SET NULL' });
+
+ServiceTicket.belongsTo(SerialNumber, { foreignKey: 'serial_number_id', as: 'serialNumber', onDelete: 'SET NULL' });
+SerialNumber.hasMany(ServiceTicket, { foreignKey: 'serial_number_id', as: 'serviceTickets' });
+
+ServiceTicket.belongsTo(Warranty, { foreignKey: 'warranty_id', as: 'warranty', onDelete: 'SET NULL' });
+Warranty.hasMany(ServiceTicket, { foreignKey: 'warranty_id', as: 'serviceTickets' });
+
+ServiceTicket.belongsTo(CashierShift, { foreignKey: 'cashier_shift_id', as: 'shift', onDelete: 'SET NULL' });
+CashierShift.hasMany(ServiceTicket, { foreignKey: 'cashier_shift_id', as: 'serviceTickets' });
+
+ServiceTicket.hasMany(PaymentTransaction, { foreignKey: 'repair_ticket_id', as: 'paymentTransactions' });
+PaymentTransaction.belongsTo(ServiceTicket, { foreignKey: 'repair_ticket_id', as: 'serviceTicket' });
+
+// --- Banner Creator ---
+Banner.belongsTo(Admin, { foreignKey: 'created_by_admin_id', as: 'creator', onDelete: 'SET NULL' });
+
 // Khả năng tương thích ngược
 export const Watch = Product;
 
@@ -236,11 +275,14 @@ export {
   Warranty,
   WarrantyClaim,
   ServiceBooking,
+  ServiceTicket,
+  ServiceTicketItem,
   MemberTier,
   Voucher,
   UserVoucher,
   OrderVoucher,
   Banner,
+  SystemSetting,
 };
 
 export default {
@@ -272,9 +314,12 @@ export default {
   Warranty,
   WarrantyClaim,
   ServiceBooking,
+  ServiceTicket,
+  ServiceTicketItem,
   MemberTier,
   Voucher,
   UserVoucher,
   OrderVoucher,
   Banner,
+  SystemSetting,
 };

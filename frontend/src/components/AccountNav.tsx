@@ -79,14 +79,24 @@ export default function AccountNav() {
   ];
 
   const getTierIcon = (tier: string) => {
-    if (tier.includes("Platinum")) return faGem;
-    if (tier.includes("Diamond")) return faBuildingColumns;
+    if (!tier) return faCrown;
+    if (tier.includes("VIP") || tier.includes("Diamond")) return faCrown;
+    if (tier.includes("Vàng") || tier.includes("Gold")) return faGem;
+    if (tier.includes("Bạc") || tier.includes("Silver") || tier.includes("Platinum")) return faShieldHalved;
     return faCrown;
   };
 
   const getTierBadgeClass = (tier: string) => {
-    if (tier.includes("Platinum")) return "text-slate-300 bg-slate-400/10 border-slate-400/30";
-    if (tier.includes("Diamond")) return "text-[#d4af37] bg-[#d4af37]/10 border-[#d4af37]/30";
+    if (!tier) return "text-emerald-400 bg-emerald-500/10 border-emerald-500/30";
+    if (tier.includes("VIP") || tier.includes("Diamond")) {
+      return "text-[#d4af37] bg-[#d4af37]/15 border-[#d4af37]/40 shadow-sm";
+    }
+    if (tier.includes("Vàng") || tier.includes("Gold")) {
+      return "text-amber-300 bg-amber-500/15 border-amber-500/35";
+    }
+    if (tier.includes("Bạc") || tier.includes("Silver") || tier.includes("Platinum")) {
+      return "text-slate-200 bg-slate-400/15 border-slate-400/35";
+    }
     return "text-emerald-400 bg-emerald-500/10 border-emerald-500/30";
   };
 
@@ -108,11 +118,11 @@ export default function AccountNav() {
                 </h1>
                 <span
                   className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full border uppercase tracking-wider font-semibold flex items-center gap-1.5 ${getTierBadgeClass(
-                    user.vipTier
+                    user.tierName || user.vipTier
                   )}`}
                 >
-                  <FontAwesomeIcon icon={getTierIcon(user.vipTier)} className="w-2.5 h-2.5" />
-                  <span>{user.vipTier}</span>
+                  <FontAwesomeIcon icon={getTierIcon(user.tierName || user.vipTier)} className="w-2.5 h-2.5" />
+                  <span>{user.tierName || user.vipTier}</span>
                 </span>
               </div>
               <div className="flex items-center gap-4 text-xs font-mono text-white/50 mt-1 flex-wrap">

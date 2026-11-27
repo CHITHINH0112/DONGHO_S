@@ -31,6 +31,30 @@ export default function AdminShell({
   const pathname = usePathname();
   const { admin, isAuthenticated, isLoading } = useAdminAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(true);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('bru_admin_desktop_sidebar');
+      if (saved !== null) {
+        setIsDesktopSidebarOpen(saved === 'true');
+      }
+    } catch {}
+  }, []);
+
+  const handleToggleSidebar = () => {
+    if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+      setIsDesktopSidebarOpen((prev) => {
+        const next = !prev;
+        try {
+          localStorage.setItem('bru_admin_desktop_sidebar', String(next));
+        } catch {}
+        return next;
+      });
+    } else {
+      setSidebarOpen((prev) => !prev);
+    }
+  };
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -72,12 +96,17 @@ export default function AdminShell({
       <AdminSidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        isDesktopOpen={isDesktopSidebarOpen}
+        onToggleDesktop={handleToggleSidebar}
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col lg:pl-72 z-10 min-w-0">
+      <div className={`flex-1 flex flex-col z-10 min-w-0 transition-all duration-300 ${
+        isDesktopSidebarOpen ? 'lg:pl-72' : 'lg:pl-0'
+      }`}>
         <AdminHeader
-          onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+          onToggleSidebar={handleToggleSidebar}
+          isSidebarOpen={isDesktopSidebarOpen}
           title={title}
           subtitle={subtitle}
         />

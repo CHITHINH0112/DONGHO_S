@@ -12,18 +12,30 @@ export const getBanners = asyncHandler(async (req, res) => {
   });
 });
 
+export const getBannersAdmin = asyncHandler(async (req, res) => {
+  const banners = await bannerService.getBannersAdmin(req.query);
+
+  return successResponse(res, {
+    message: 'Lấy toàn bộ danh sách banners cho quản trị thành công',
+    data: banners,
+  });
+});
+
 export const createBanner = asyncHandler(async (req, res) => {
-  const banner = await bannerService.createBanner(req.body);
+  const adminId = req.admin?.id || req.user?.id || null;
+  const banner = await bannerService.createBanner(req.body, adminId);
+
   return successResponse(res, {
     statusCode: 201,
-    message: 'Tạo banner mới thành công',
+    message: 'Tạo banner / video cinema mới thành công',
     data: banner,
   });
 });
 
 export const updateBanner = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const updatedBanner = await bannerService.updateBanner(id, req.body);
+  const adminId = req.admin?.id || req.user?.id || null;
+  const updatedBanner = await bannerService.updateBanner(id, req.body, adminId);
 
   if (!updatedBanner) {
     return errorResponse(res, {
@@ -35,6 +47,23 @@ export const updateBanner = asyncHandler(async (req, res) => {
   return successResponse(res, {
     message: 'Cập nhật banner thành công',
     data: updatedBanner,
+  });
+});
+
+export const toggleBannerStatus = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const banner = await bannerService.toggleBannerStatus(id);
+
+  if (!banner) {
+    return errorResponse(res, {
+      statusCode: 404,
+      message: `Không tìm thấy banner ID '${id}'`,
+    });
+  }
+
+  return successResponse(res, {
+    message: `Đã ${banner.status === 'active' ? 'bật hiển thị' : 'tắt ẩn'} banner thành công`,
+    data: banner,
   });
 });
 
@@ -56,7 +85,9 @@ export const deleteBanner = asyncHandler(async (req, res) => {
 
 export default {
   getBanners,
+  getBannersAdmin,
   createBanner,
   updateBanner,
+  toggleBannerStatus,
   deleteBanner,
 };

@@ -36,6 +36,22 @@ export const updateService = asyncHandler(async (req, res) => {
   });
 });
 
+export const deleteService = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const deleted = await watchServiceService.deleteService(id);
+
+  if (!deleted) {
+    return errorResponse(res, {
+      statusCode: 404,
+      message: `Không tìm thấy dịch vụ ID '${id}'`,
+    });
+  }
+
+  return successResponse(res, {
+    message: 'Xóa dịch vụ kỹ thuật thành công',
+  });
+});
+
 export const getRepairTickets = asyncHandler(async (req, res) => {
   const tickets = await watchServiceService.getRepairTickets(req.query, req.user);
   return successResponse(res, {

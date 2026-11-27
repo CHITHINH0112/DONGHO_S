@@ -5,8 +5,41 @@ import {
   Admin,
   Order,
   PaymentTransaction,
+  ServiceTicket,
   AuditLog,
 } from '../models/index.js';
+import { recordAuditLog } from '../middlewares/audit.middleware.js';
+
+/**
+ * Helper: Tạo nhãn hiển thị tên ca và ngày làm việc thân thiện cho con người (tránh ID cộc lốc)
+ */
+export const getShiftDisplayName = (shift) => {
+  if (!shift) return 'Ca làm việc';
+  let caName = '';
+  if (shift.note) {
+    const m = shift.note.match(/Ca\s*\d+(\s*-\s*[^|\n\],]+)?/i);
+    if (m) caName = m[0].trim();
+  }
+  if (!caName && shift.openedAt) {
+    const hour = new Date(shift.openedAt).getHours();
+    if (hour < 13) caName = 'Ca 1 - Sáng (09:00 - 13:00)';
+    else if (hour < 15) caName = 'Ca 2 - Trưa / Chiều (13:00 - 15:00)';
+    else caName = 'Ca 3 - Chiều / Tối (15:00 - 21:00)';
+  }
+  const isTakeover = shift.note && (shift.note.toLowerCase().includes('tiếp quản') || shift.note.toLowerCase().includes('lần 2'));
+  const takeoverSuffix = isTakeover ? ' (Tiếp Quản)' : '';
+
+  let dateStr = '';
+  if (shift.note) {
+    const dm = shift.note.match(/Ngày\s*\d{1,2}\/\d{1,2}\/\d{4}/i);
+    if (dm) dateStr = dm[0].replace(/Ngày\s*/i, '').trim();
+  }
+  if (!dateStr && shift.openedAt) {
+    dateStr = new Date(shift.openedAt).toLocaleDateString('vi-VN');
+  }
+
+  return `[${caName || 'Ca'}${takeoverSuffix} ngày ${dateStr}]`.trim();
+};
 
 /**
  * Lấy danh sách toàn bộ nhân viên có thể phân ca thu ngân (chỉ sales kiêm thu ngân, hoặc manager/admin)
@@ -85,13 +118,19 @@ export const openFirstShift = async ({ cashierId, tienGiaoDauCa, note, adminId, 
   });
 
   // Ghi nhật ký kiểm toán
-  await AuditLog.create({
-    adminId: Number(adminId),
-    action: 'OPEN_FIRST_SHIFT',
-    targetType: 'cashier_shifts',
-    targetId: shift.id,
-    details: `Admin ID #${adminId} bàn giao ${Number(tienGiaoDauCa).toLocaleString('vi-VN')}₫ cho thu ngân ID #${cashierId} (${cashier.name})`,
-  }).catch(() => {});
+  const adminObj = await Admin.findByPk(adminId, { attributes: ['id', 'name', 'staffCode', 'position'] });
+  const adminName = adminObj ? `${adminObj.name} (${adminObj.staffCode || 'AD001'})` : 'Quản lý';
+  const cashierName = cashier ? `${cashier.name} (${cashier.staffCode || 'NV'})` : 'Thu ngân';
+  const shiftDisplay = getShiftDisplayName(shift);
+
+  await recordAuditLog({
+    actorType: 'admin',
+    actorId: Number(adminId),
+    action: 'insert',
+    tableName: 'cashier_shifts',
+    recordId: shift.id,
+    note: `Quản lý ${adminName} bàn giao quỹ ${Number(tienGiaoDauCa).toLocaleString('vi-VN')}₫ cho Thu ngân ${cashierName} để mở ${shiftDisplay}`,
+  });
 
   return await getShiftById(shift.id);
 };
@@ -171,13 +210,20 @@ export const openSubsequentShift = async ({ cashierId, note, shiftType, workDate
     openedAt: new Date(),
   });
 
-  await AuditLog.create({
-    adminId: Number(cashierId),
-    action: 'OPEN_SUBSEQUENT_SHIFT',
-    targetType: 'cashier_shifts',
-    targetId: shift.id,
-    details: `Thu ngân ID #${cashierId} mở ca sau #${shift.id}, nhận bàn giao ${handoverAmount.toLocaleString('vi-VN')}₫ từ ca #${previousShift.id}`,
-  }).catch(() => {});
+  const cashierObj = await Admin.findByPk(cashierId, { attributes: ['id', 'name', 'staffCode', 'position'] });
+  const cashierName = cashierObj ? `${cashierObj.name} (${cashierObj.staffCode || 'NV'})` : 'Thu ngân';
+  const prevCashierName = previousShift.cashier?.name ? `${previousShift.cashier.name} (${previousShift.cashier.staffCode || ''})`.trim() : 'ca trước';
+  const shiftDisplay = getShiftDisplayName(shift);
+  const prevShiftDisplay = getShiftDisplayName(previousShift);
+
+  await recordAuditLog({
+    actorType: 'admin',
+    actorId: Number(cashierId),
+    action: 'insert',
+    tableName: 'cashier_shifts',
+    recordId: shift.id,
+    note: `Thu ngân ${cashierName} mở ${shiftDisplay}, nhận bàn giao quỹ ${handoverAmount.toLocaleString('vi-VN')}₫ từ ${prevShiftDisplay} của ${prevCashierName}`,
+  });
 
   return await getShiftById(shift.id);
 };
@@ -227,6 +273,9 @@ export const confirmOpeningCash = async ({ shiftId, cashierId, tienMatDemDuoc, n
   shift.openingConfirmedById = Number(cashierId);
   shift.openingConfirmedAt = new Date();
 
+  const cashierName = shift.cashier ? `${shift.cashier.name} (${shift.cashier.staffCode || 'NV'})` : 'Thu ngân';
+  const shiftDisplay = getShiftDisplayName(shift);
+
   if (delta === 0) {
     // KHỚP 100%
     shift.openingCashStatus = 'confirmed';
@@ -235,13 +284,14 @@ export const confirmOpeningCash = async ({ shiftId, cashierId, tienMatDemDuoc, n
     }
     await shift.save();
 
-    await AuditLog.create({
-      adminId: Number(cashierId),
-      action: 'CONFIRM_OPENING_CASH_MATCHED',
-      targetType: 'cashier_shifts',
-      targetId: shift.id,
-      details: `Thu ngân ID #${cashierId} đã đếm khớp 100% số tiền ${expectedCash.toLocaleString('vi-VN')}₫ và kích hoạt ca bán hàng.`,
-    }).catch(() => {});
+    await recordAuditLog({
+      actorType: 'admin',
+      actorId: Number(cashierId),
+      action: 'update',
+      tableName: 'cashier_shifts',
+      recordId: shift.id,
+      note: `Thu ngân ${cashierName} đã đếm khớp 100% số tiền ${expectedCash.toLocaleString('vi-VN')}₫ và kích hoạt ${shiftDisplay}.`,
+    });
 
     return {
       shift: await getShiftById(shift.id),
@@ -256,13 +306,14 @@ export const confirmOpeningCash = async ({ shiftId, cashierId, tienMatDemDuoc, n
     shift.note = shift.note ? `${shift.note}\n${warningText}` : warningText;
     await shift.save();
 
-    await AuditLog.create({
-      adminId: Number(cashierId),
-      action: 'CONFIRM_OPENING_CASH_DISCREPANCY',
-      targetType: 'cashier_shifts',
-      targetId: shift.id,
-      details: `[LỆCH QUỸ] Thu ngân ID #${cashierId} đếm ${countedCash.toLocaleString('vi-VN')}₫ so với tiền giao ${expectedCash.toLocaleString('vi-VN')}₫. Lệch: ${delta.toLocaleString('vi-VN')}₫.`,
-    }).catch(() => {});
+    await recordAuditLog({
+      actorType: 'admin',
+      actorId: Number(cashierId),
+      action: 'update',
+      tableName: 'cashier_shifts',
+      recordId: shift.id,
+      note: `[LỆCH QUỸ] Thu ngân ${cashierName} đếm ${countedCash.toLocaleString('vi-VN')}₫ so với tiền giao ${expectedCash.toLocaleString('vi-VN')}₫ tại ${shiftDisplay}. Lệch: ${delta > 0 ? '+' : ''}${delta.toLocaleString('vi-VN')}₫.`,
+    });
 
     return {
       shift: await getShiftById(shift.id),
@@ -291,22 +342,29 @@ export const adminResolveDiscrepancy = async ({ shiftId, adminId, approvedAmount
   }
 
   const finalAmount = Number(approvedAmount);
-  shift.tienGiaoDauCa = finalAmount;
+  // Lưu số tiền quỹ đầu ca thực tế được Admin phê duyệt vận hành cho ca này
+  shift.tienQuyDauCaSauXuLy = finalAmount;
+  // BẢO LƯU TIỀN GIAO BAN ĐẦU: Tuyệt đối không ghi đè shift.tienGiaoDauCa để giữ bằng chứng bàn giao từ ca trước/Admin!
   shift.openingCashStatus = 'confirmed';
   shift.openingConfirmedById = Number(adminId);
   shift.openingConfirmedAt = new Date();
 
-  const auditNote = `\n[ADMIN ĐÃ XỬ LÝ lúc ${new Date().toLocaleTimeString('vi-VN')}]: Admin #${adminId} đã phê duyệt số tiền quỹ chính thức là ${finalAmount.toLocaleString('vi-VN')}₫. Hướng xử lý: ${resolutionNote || 'Đã kiểm tra và đồng ý mức thực đếm'}`;
+  const adminObj = await Admin.findByPk(adminId, { attributes: ['id', 'name', 'staffCode', 'position'] });
+  const adminName = adminObj ? `${adminObj.name} (${adminObj.staffCode || 'AD001'})` : 'Quản lý';
+  const shiftDisplay = getShiftDisplayName(shift);
+
+  const auditNote = `\n[ADMIN ĐÃ XỬ LÝ lúc ${new Date().toLocaleTimeString('vi-VN')}]: Quản lý ${adminName} đã phê duyệt số tiền quỹ chính thức cho ${shiftDisplay} là ${finalAmount.toLocaleString('vi-VN')}₫. Hướng xử lý: ${resolutionNote || 'Đã kiểm tra và đồng ý mức thực đếm'}`;
   shift.note = shift.note ? `${shift.note}${auditNote}` : auditNote;
   await shift.save();
 
-  await AuditLog.create({
-    adminId: Number(adminId),
-    action: 'RESOLVE_OPENING_CASH_DISCREPANCY',
-    targetType: 'cashier_shifts',
-    targetId: shift.id,
-    details: `Admin #${adminId} phê duyệt quỹ ca #${shift.id} thành ${finalAmount.toLocaleString('vi-VN')}₫.`,
-  }).catch(() => {});
+  await recordAuditLog({
+    actorType: 'admin',
+    actorId: Number(adminId),
+    action: 'update',
+    tableName: 'cashier_shifts',
+    recordId: shift.id,
+    note: `Quản lý ${adminName} phê duyệt quỹ ${shiftDisplay} thành ${finalAmount.toLocaleString('vi-VN')}₫. Hướng xử lý: ${resolutionNote || 'Đồng ý mức thực đếm'}`,
+  });
 
   return await getShiftById(shift.id);
 };
@@ -344,16 +402,31 @@ export const getShiftFinancialSummary = async (shiftId) => {
     }
   }
 
+  // Nghiệp vụ kế toán tài sản & chống thất thoát:
+  // Tiền mặt BẮT BUỘC PHẢI CÓ trong két luôn luôn được tính toán dựa trên Quỹ bàn giao gốc (32.000.000đ).
+  // Nếu lúc nhận ca đếm thiếu thì nhân viên/ca trực chịu trách nhiệm bồi hoàn/đền bù khi chốt ca.
   const initialCash = Number(shift.tienGiaoDauCa || 0);
   const netCashChange = cashIn - cashOut;
   const expectedCashInDrawer = initialCash + netCashChange;
 
-  // Đếm đơn hàng
+  // Đếm đơn hàng bán lẻ và đơn dịch vụ kỹ thuật
   const ordersCount = await Order.count({ where: { shiftId } });
+  const serviceTickets = await ServiceTicket.findAll({
+    where: { cashierShiftId: shiftId, paymentStatus: 'paid' },
+    attributes: ['id', 'ticketCode', 'customerName', 'finalAmount', 'paymentMethod', 'paidAt'],
+  });
+  const serviceTicketsCount = serviceTickets.length;
+  let serviceRevenue = 0;
+  for (const st of serviceTickets) {
+    serviceRevenue += Number(st.finalAmount) || 0;
+  }
 
   return {
     shift,
     initialCash,
+    tienGiaoDauCa: Number(shift.tienGiaoDauCa || 0),
+    tienQuyDauCaSauXuLy: shift.tienQuyDauCaSauXuLy !== null && shift.tienQuyDauCaSauXuLy !== undefined ? Number(shift.tienQuyDauCaSauXuLy) : null,
+    hasDiscrepancyResolved: shift.tienQuyDauCaSauXuLy !== null && shift.tienQuyDauCaSauXuLy !== undefined && Number(shift.tienQuyDauCaSauXuLy) !== Number(shift.tienGiaoDauCa),
     cashIn,
     cashOut,
     netCashChange,
@@ -363,6 +436,9 @@ export const getShiftFinancialSummary = async (shiftId) => {
     otherIn,
     totalRevenueInShift: cashIn + bankIn + cardIn + otherIn,
     ordersCount,
+    serviceTicketsCount,
+    serviceRevenue,
+    serviceTickets,
     transactions,
   };
 };
@@ -398,6 +474,7 @@ export const closeShift = async ({ shiftId, cashierId, tienMatDemDuocKhiChotCa, 
   }
 
   // Lấy số tiền phải có theo tính toán của hệ thống
+  // Lấy số tiền phải có theo tính toán của hệ thống (căn cứ trên Quỹ bàn giao 32tr + tiền thu)
   const summary = await getShiftFinancialSummary(shiftId);
   const expectedCash = summary ? summary.expectedCashInDrawer : Number(shift.tienGiaoDauCa || 0);
   const countedCash = Number(tienMatDemDuocKhiChotCa) || 0;
@@ -407,19 +484,25 @@ export const closeShift = async ({ shiftId, cashierId, tienMatDemDuocKhiChotCa, 
   shift.tienMatDemDuocKhiChotCa = countedCash;
   shift.status = 'closed';
   shift.closedAt = new Date();
+  shift.closedByAdminId = Number(cashierId);
 
   const closeNote = `[CHỐT CA]: Tiền két tính toán: ${expectedCash.toLocaleString('vi-VN')}₫ | Tiền mặt thực đếm: ${countedCash.toLocaleString('vi-VN')}₫ (Lệch: ${delta > 0 ? '+' : ''}${delta.toLocaleString('vi-VN')}₫). ${note ? `Ghi chú: ${note}` : ''}`;
   shift.note = shift.note ? `${shift.note}\n${closeNote}` : closeNote;
 
   await shift.save();
 
-  await AuditLog.create({
-    adminId: Number(cashierId),
-    action: 'CLOSE_SHIFT',
-    targetType: 'cashier_shifts',
-    targetId: shift.id,
-    details: `Thu ngân ID #${cashierId} chốt ca #${shift.id}. Thực đếm: ${countedCash.toLocaleString('vi-VN')}₫ so với phải có: ${expectedCash.toLocaleString('vi-VN')}₫`,
-  }).catch(() => {});
+  const cashierObj = await Admin.findByPk(cashierId, { attributes: ['id', 'name', 'staffCode', 'position'] });
+  const cashierName = cashierObj ? `${cashierObj.name} (${cashierObj.staffCode || 'NV'})` : 'Thu ngân';
+  const shiftDisplay = getShiftDisplayName(shift);
+
+  await recordAuditLog({
+    actorType: 'admin',
+    actorId: Number(cashierId),
+    action: 'update',
+    tableName: 'cashier_shifts',
+    recordId: shift.id,
+    note: `Thu ngân ${cashierName} chốt ${shiftDisplay}. Thực đếm: ${countedCash.toLocaleString('vi-VN')}₫ so với phải có: ${expectedCash.toLocaleString('vi-VN')}₫ (Lệch: ${delta > 0 ? '+' : ''}${delta.toLocaleString('vi-VN')}₫)`,
+  });
 
   return {
     shift: await getShiftById(shift.id),
@@ -464,6 +547,7 @@ export const getShiftById = async (id) => {
       { model: Admin, as: 'cashier', attributes: ['id', 'name', 'staffCode', 'position', 'email'] },
       { model: Admin, as: 'opener', attributes: ['id', 'name', 'staffCode', 'email'] },
       { model: Admin, as: 'openingConfirmer', attributes: ['id', 'name', 'staffCode'] },
+      { model: Admin, as: 'closer', attributes: ['id', 'name', 'staffCode'] },
       {
         model: CashierShift,
         as: 'previousShift',
@@ -494,6 +578,7 @@ export const getAllShifts = async (query = {}) => {
       { model: Admin, as: 'cashier', attributes: ['id', 'name', 'staffCode', 'position'] },
       { model: Admin, as: 'opener', attributes: ['id', 'name', 'staffCode'] },
       { model: Admin, as: 'openingConfirmer', attributes: ['id', 'name', 'staffCode'] },
+      { model: Admin, as: 'closer', attributes: ['id', 'name', 'staffCode'] },
       {
         model: CashierShift,
         as: 'previousShift',

@@ -25,6 +25,7 @@ import vnpayService from './vnpay.service.js';
 import ghnService from './ghn.service.js';
 import emailService from './email.service.js';
 import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
+import { recordAuditLog } from '../middlewares/audit.middleware.js';
 
 export const createOrder = async ({
   orderCode = null,
@@ -298,6 +299,18 @@ export const createOrder = async ({
         throw error;
       }
 
+      // RÀNG BUỘC KÉT TIỀN: Bắt buộc thu ngân phải xác nhận đếm khớp tiền nhận ca trước khi phát sinh giao dịch bán hàng
+      if (openShift.openingCashStatus !== 'confirmed') {
+        const reasonMsg = openShift.openingCashStatus === 'discrepancy'
+          ? 'đang phát sinh lệch quỹ đầu ca và chưa được Quản lý phê duyệt'
+          : 'chưa được Thu ngân xác nhận số tiền đếm được khi nhận ca';
+        const error = new Error(
+          `Không thể lập đơn hàng tại quầy vì Ca trực #${openShift.id} ${reasonMsg}. Vui lòng hoàn tất xác nhận tiền quỹ két tại trang Ca Làm Việc trước khi bán hàng.`
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
       resolvedShiftId = openShift.id;
     } else {
       // Đơn hàng online: Không bắt buộc ca showroom trực tiếp
@@ -361,6 +374,7 @@ export const createOrder = async ({
         receiverName: bodyReceiverName || (typeof bodyShippingAddress === 'object' ? bodyShippingAddress.receiverName : '') || 'Khách Hàng',
         phone: checkPhone || (typeof bodyShippingAddress === 'object' ? bodyShippingAddress.phone : '') || '0964694715',
         address: detailedAddress,
+        shippingFee: Number(shippingFee) || 0,
       };
     } else if (resolvedUserAddressId) {
       const addrObj = await UserAddress.findByPk(resolvedUserAddressId, { transaction });
@@ -369,6 +383,7 @@ export const createOrder = async ({
           receiverName: addrObj.receiverName,
           phone: addrObj.phone,
           address: addrObj.address,
+          shippingFee: Number(shippingFee) || 0,
         };
       }
     }
@@ -571,6 +586,35 @@ export const createOrder = async ({
 
     await transaction.commit();
 
+    // Ghi nhận nhật ký kiểm toán cho đơn hàng mới
+    try {
+      const isPos = banOnlineHoacOffline === 'offline';
+      const typeTag = isPos ? '[ĐƠN POS TẠI QUẦY]' : '[ĐƠN ONLINE]';
+      const methodLabelMap = {
+        cash: 'Tiền mặt',
+        bank_transfer: 'Chuyển khoản',
+        cod: 'COD',
+        vnpay: 'VNPay QR',
+        credit_card: 'Quẹt POS thẻ',
+        mixed: 'Hỗn hợp (Tiền mặt + CK)',
+      };
+      const methodText = methodLabelMap[finalPaymentMethod] || finalPaymentMethod;
+      const amountFmt = new Intl.NumberFormat('vi-VN').format(tongTienDonHang) + '₫';
+      const staffInfo = saleStaffId ? `Nhân viên #${saleStaffId}` : (userId ? `Khách hàng #${userId}` : 'Khách vãng lai');
+
+      await recordAuditLog({
+        actorType: saleStaffId ? 'admin' : (userId ? 'user' : 'system'),
+        actorId: saleStaffId || userId || null,
+        action: 'insert',
+        tableName: 'orders',
+        recordId: order.id,
+        ipAddress: ipAddr,
+        note: `${typeTag} Tạo đơn #${order.orderCode} - Tổng: ${amountFmt} - HTTT: ${methodText} - Trạng thái: ${orderStatus} (${staffInfo})`,
+      });
+    } catch (auditErr) {
+      console.warn('[Audit Log Warning] Lỗi ghi audit log đơn hàng:', auditErr.message);
+    }
+
     const savedOrder = await getOrderById(order.id);
 
     // 1. Tạo link thanh toán VNPay nếu khách chọn phương thức vnpay
@@ -582,6 +626,7 @@ export const createOrder = async ({
           amount: order.tongTienDonHang,
           orderInfo: `Thanh toan don hang ${order.orderCode} tai ChronoLuxe`,
           ipAddr,
+          bankCode: '',
         });
       } catch (err) {
         console.warn('[VNPay Service Warning]:', err.message);
@@ -927,6 +972,23 @@ export const getOrderById = async (orderId, reqUser = null) => {
     }
   }
 
+  // Tự động kiểm tra nếu đơn hàng online trả trước đã quá hạn 15 phút chưa thanh toán thì tự động hủy
+  if (
+    order &&
+    order.banOnlineHoacOffline === 'online' &&
+    order.orderStatus === 'pending' &&
+    order.paymentStatus === 'unpaid' &&
+    ['vnpay', 'bank_transfer', 'card', 'momo'].includes(order.paymentMethod) &&
+    new Date(order.createdAt).getTime() <= Date.now() - 15 * 60 * 1000
+  ) {
+    try {
+      await cancelOrder(order.id, { reason: 'Hệ thống tự động hủy do quá hạn thanh toán online (15 phút)' });
+      order.orderStatus = 'cancelled';
+    } catch (cancelErr) {
+      console.warn('[AutoCancel OnDemand Warning]', cancelErr.message);
+    }
+  }
+
   // Tự động kiểm tra và gán số Seri giữ chỗ cho các đơn hàng chưa có Seri
   if (order && ['pending', 'confirmed', 'packing'].includes(order.orderStatus)) {
     let hasMissingSerial = false;
@@ -1024,6 +1086,22 @@ export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus },
     throw error;
   }
 
+  // PHÂN QUYỀN ĐÓNG GÓI & VẬN CHUYỂN: Thu ngân / Sales KHÔNG được chuyển đơn sang 'packing' hoặc 'shipping'
+  if ((orderStatus === 'packing' || orderStatus === 'shipping') && reqUser?.position === 'sales') {
+    const error = new Error('Thu ngân không có thẩm quyền đóng gói hoặc xuất vận chuyển. Khâu này do Bộ phận Kho phụ trách.');
+    error.statusCode = 403;
+    throw error;
+  }
+
+  // BẢO VỆ TÀI SẢN BOUTIQUE: Đối với đơn trả trước trực tuyến (VNPay, Thẻ, Chuyển khoản), BẮT BUỘC phải thanh toán xong ('paid') mới được phép duyệt hoặc xuất kho
+  const isPrepaid = ['vnpay', 'credit_card', 'bank_transfer'].includes(order.paymentMethod);
+  const targetPaymentStatus = paymentStatus || order.paymentStatus;
+  if (['confirmed', 'packing', 'shipping'].includes(orderStatus) && isPrepaid && targetPaymentStatus !== 'paid') {
+    const error = new Error('Đơn hàng thanh toán trực tuyến chưa hoàn tất thanh toán (hoặc khách đã hủy giao dịch). Không thể duyệt đơn xuất kho.');
+    error.statusCode = 400;
+    throw error;
+  }
+
   const previousStatus = order.orderStatus;
 
   if (orderStatus) {
@@ -1062,6 +1140,31 @@ export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus },
     } catch (refundErr) {
       console.error('[Voucher Refund Error]', refundErr);
     }
+  }
+
+  // Ghi nhận nhật ký kiểm toán cập nhật đơn hàng
+  try {
+    const changes = [];
+    if (orderStatus && orderStatus !== previousStatus) {
+      changes.push(`Trạng thái: ${previousStatus} ➔ ${orderStatus}`);
+    }
+    if (paymentStatus && paymentStatus !== order.paymentStatus) {
+      changes.push(`Thanh toán: ${order.paymentStatus} ➔ ${paymentStatus}`);
+    }
+    if (changes.length > 0) {
+      const staffName = reqUser?.name || (reqUser?.id ? `Nhân viên #${reqUser.id}` : 'Hệ thống');
+      const posTag = reqUser?.position ? ` [${reqUser.position}]` : '';
+      await recordAuditLog({
+        actorType: reqUser?.userType === 'admin' || reqUser?.position ? 'admin' : (reqUser?.id ? 'user' : 'system'),
+        actorId: reqUser?.id || null,
+        action: 'update',
+        tableName: 'orders',
+        recordId: order.id,
+        note: `Cập nhật đơn #${order.orderCode}: ${changes.join(' | ')} bởi ${staffName}${posTag}`,
+      });
+    }
+  } catch (auditErr) {
+    console.warn('[Audit Log Warning] Lỗi ghi audit log cập nhật đơn hàng:', auditErr.message);
   }
 
   return await getOrderById(order.id, reqUser);
@@ -1129,6 +1232,7 @@ export const retryOrderPayment = async (orderId, { paymentMethod, ipAddr = '127.
       amount: order.tongTienDonHang,
       orderInfo: `Thanh toan lai don hang luxury ${order.orderCode}`,
       ipAddr,
+      bankCode: '',
     });
   }
 
@@ -1164,9 +1268,19 @@ export const cancelOrder = async (orderId, { reason = '' } = {}, reqUser = null)
     throw error;
   }
 
+  // Điều kiện: Đơn hàng chưa giao cho shipper (phải ở trạng thái pending)
   if (order.orderStatus !== 'pending') {
     const error = new Error(
-      `Không thể hủy đơn hàng này vì đơn đã được chuyển sang trạng thái '${order.orderStatus}'. Vui lòng liên hệ Hotline Concierge để được hỗ trợ.`
+      `Không thể hủy đơn hàng này vì đơn đã được chuyển sang trạng thái '${order.orderStatus}' (đã duyệt hoặc bàn giao đóng gói/vận chuyển). Vui lòng liên hệ Hotline Concierge để được hỗ trợ.`
+    );
+    error.statusCode = 400;
+    throw error;
+  }
+
+  // Khách hàng không thể tự hủy đơn trực tuyến nếu đơn đã thanh toán thành công
+  if (!isStaffOrAdmin && order.paymentStatus === 'paid') {
+    const error = new Error(
+      'Đơn hàng đã được thanh toán thành công. Để hủy đơn và yêu cầu hoàn tiền, Quý khách vui lòng liên hệ Hotline Concierge để được bộ phận Kế toán đối soát hỗ trợ hoàn tiền.'
     );
     error.statusCode = 400;
     throw error;
@@ -1191,6 +1305,32 @@ export const cancelOrder = async (orderId, { reason = '' } = {}, reqUser = null)
         await s.save();
       }
     }
+  }
+
+  // Hoàn trả voucher nếu có sử dụng
+  const orderVouchers = await OrderVoucher.findAll({ where: { orderId: order.id } });
+  for (const ov of orderVouchers) {
+    if (ov.voucherId) {
+      await Voucher.decrement('currentUses', {
+        by: 1,
+        where: { id: ov.voucherId, currentUses: { [Op.gt]: 0 } },
+      }).catch(() => {});
+    }
+  }
+
+  // Ghi Audit Log hệ thống chuẩn
+  try {
+    const actorName = reqUser?.name || (isStaffOrAdmin ? `Nhân viên #${reqUser.id}` : `Khách hàng #${reqUser?.id || 'N/A'}`);
+    await recordAuditLog({
+      actorType: isStaffOrAdmin ? 'admin' : 'user',
+      actorId: reqUser?.id || null,
+      action: 'update',
+      tableName: 'orders',
+      recordId: order.id,
+      note: `${actorName} đã hủy đơn hàng #${order.orderCode}. Lý do: ${reason || 'Không cung cấp'}`,
+    });
+  } catch (auditErr) {
+    console.warn('[Audit Log Warning] Lỗi ghi audit log hủy đơn hàng:', auditErr.message);
   }
 
   return order;
@@ -1269,7 +1409,12 @@ export const autoActivateOrderWarranties = async (orderId) => {
 /**
  * Kho đóng gói đơn hàng & gán số Seri thực tế kiểm định niêm phong
  */
-export const warehousePackOrder = async (orderId, { itemSerials }, warehouseStaffId = null) => {
+export const warehousePackOrder = async (orderId, { itemSerials }, warehouseStaffId = null, reqUser = null) => {
+  if (reqUser?.position === 'sales') {
+    const error = new Error('Thu ngân không có thẩm quyền đóng gói đơn hàng. Khâu này do Bộ phận Kho phụ trách.');
+    error.statusCode = 403;
+    throw error;
+  }
   const order = await Order.findByPk(orderId, {
     include: [
       {
@@ -1286,98 +1431,126 @@ export const warehousePackOrder = async (orderId, { itemSerials }, warehouseStaf
     throw error;
   }
 
+  // BẢO VỆ TÀI SẢN BOUTIQUE: Đơn trả trước trực tuyến bắt buộc phải thanh toán thành công mới được gắp số seri xuất kho
+  const isPrepaid = ['vnpay', 'credit_card', 'bank_transfer'].includes(order.paymentMethod);
+  if (isPrepaid && order.paymentStatus !== 'paid') {
+    const error = new Error('Đơn hàng thanh toán trực tuyến chưa hoàn tất thanh toán (hoặc đã bị hủy). Không thể gắp số seri đóng gói xuất kho!');
+    error.statusCode = 400;
+    throw error;
+  }
+
   if (!Array.isArray(itemSerials) || itemSerials.length === 0) {
     const error = new Error('Vui lòng chọn mã số Serial đồng hồ để đóng gói');
     error.statusCode = 400;
     throw error;
   }
 
+  // Nhóm các số serial theo từng orderItemId để hỗ trợ trường hợp 1 sản phẩm mua nhiều số lượng (quantity > 1)
+  const submittedByItem = {};
   for (const { orderItemId, serialId } of itemSerials) {
-    const orderItem = order.items?.find((i) => i.id === Number(orderItemId));
+    const oId = Number(orderItemId);
+    const sId = Number(serialId);
+    if (!oId || !sId) continue;
+    if (!submittedByItem[oId]) {
+      submittedByItem[oId] = [];
+    }
+    if (!submittedByItem[oId].includes(sId)) {
+      submittedByItem[oId].push(sId);
+    }
+  }
+
+  for (const [orderItemIdStr, newSerialIds] of Object.entries(submittedByItem)) {
+    const orderItemId = Number(orderItemIdStr);
+    const orderItem = order.items?.find((i) => i.id === orderItemId);
     if (!orderItem) continue;
 
-    const serial = await SerialNumber.findByPk(serialId);
-    if (!serial) {
-      const error = new Error(`Không tìm thấy số Serial ID '${serialId}'`);
-      error.statusCode = 404;
-      throw error;
-    }
-
-    if (serial.status !== 'available' && serial.status !== 'sold' && serial.status !== 'reserved') {
-      const error = new Error(`Số Serial ${serial.serialNumber} không ở trạng thái sẵn sàng để xuất kho`);
-      error.statusCode = 400;
-      throw error;
-    }
-
-    // Nếu trước đó món hàng này đang được gán giữ chỗ (reserved) cho số Seri khác, giải phóng số Seri cũ
+    // 1. Kiểm tra các serial hiện tại của orderItem này:
+    // Nếu có serial cũ không nằm trong danh sách mới (thủ kho đổi sang mã khác), giải phóng số Seri cũ
     const existingSerials = await OrderItemSerial.findAll({
       where: { orderItemId: orderItem.id },
     });
+
     for (const es of existingSerials) {
-      if (es.serialNumberId !== serial.id) {
+      if (!newSerialIds.includes(es.serialNumberId)) {
         const oldSerial = await SerialNumber.findByPk(es.serialNumberId);
         if (oldSerial && oldSerial.status === 'reserved') {
           oldSerial.status = 'available';
-          oldSerial.note = `[HỦY GIỮ CHỖ] Đổi sang Seri #${serial.serialNumber} cho đơn #${order.orderCode}`;
+          oldSerial.note = `[HỦY GIỮ CHỖ] Thay thế bởi thủ kho đơn #${order.orderCode}`;
           await oldSerial.save();
         }
         await es.destroy();
       }
     }
 
-    // Gắn vào OrderItemSerial hoặc cập nhật
-    const [itemSerial] = await OrderItemSerial.findOrCreate({
-      where: {
-        orderItemId: orderItem.id,
-        serialNumberId: serial.id,
-      },
-      defaults: {
-        orderItemId: orderItem.id,
-        serialNumberId: serial.id,
-        serialNumberSnapshot: serial.serialNumber,
-        warehouseStaffId,
-        handoverToSaleAt: new Date(),
-        saleConfirmedReceived: true,
-        itemStatus: 'normal',
-      },
-    });
+    // 2. Xác nhận và gắn từng số serial mới
+    for (const serialId of newSerialIds) {
+      const serial = await SerialNumber.findByPk(serialId);
+      if (!serial) {
+        const error = new Error(`Không tìm thấy số Serial ID '${serialId}'`);
+        error.statusCode = 404;
+        throw error;
+      }
 
-    itemSerial.warehouseStaffId = warehouseStaffId;
-    itemSerial.handoverToSaleAt = new Date();
-    itemSerial.saleConfirmedReceived = true;
-    await itemSerial.save();
+      if (serial.status !== 'available' && serial.status !== 'sold' && serial.status !== 'reserved') {
+        const error = new Error(`Số Serial ${serial.serialNumber} không ở trạng thái sẵn sàng để xuất kho`);
+        error.statusCode = 400;
+        throw error;
+      }
 
-    // Cập nhật trạng thái Serial
-    serial.status = 'sold';
-    serial.location = 'warehouse';
-    serial.warehouseConfirmedById = warehouseStaffId;
-    serial.warehouseConfirmedAt = new Date();
-    serial.note = `[ĐÃ ĐÓNG GÓI NIÊM PHONG XUẤT KHO] Đơn #${order.orderCode} - Thủ kho #${warehouseStaffId || 'Vault'}`;
-    await serial.save();
-
-    // Tạo sẵn thẻ bảo hành ở trạng thái pending_activation (sẽ tự active khi giao hàng thành công)
-    if (order.userId) {
-      const prod = orderItem.variant?.product;
-      const warrantyMonths = prod?.warrantyMonths || 60;
-      const startDate = new Date();
-      const endDate = new Date(startDate.getTime() + warrantyMonths * 30 * 24 * 60 * 60 * 1000);
-      const cardCode = `WRT-${serial.serialNumber}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-      await Warranty.findOrCreate({
+      // Gắn vào OrderItemSerial hoặc cập nhật
+      const [itemSerial] = await OrderItemSerial.findOrCreate({
         where: {
+          orderItemId: orderItem.id,
           serialNumberId: serial.id,
-          orderId: order.id,
         },
         defaults: {
+          orderItemId: orderItem.id,
           serialNumberId: serial.id,
-          userId: order.userId,
-          orderId: order.id,
-          cardCode,
-          startDate,
-          ngayHetBaoHanh: endDate,
-          status: 'pending_activation',
+          serialNumberSnapshot: serial.serialNumber,
+          warehouseStaffId,
+          handoverToSaleAt: new Date(),
+          saleConfirmedReceived: true,
+          itemStatus: 'normal',
         },
       });
+
+      itemSerial.warehouseStaffId = warehouseStaffId;
+      itemSerial.handoverToSaleAt = new Date();
+      itemSerial.saleConfirmedReceived = true;
+      await itemSerial.save();
+
+      // Cập nhật trạng thái Serial
+      serial.status = 'sold';
+      serial.location = 'warehouse';
+      serial.warehouseConfirmedById = warehouseStaffId;
+      serial.warehouseConfirmedAt = new Date();
+      serial.note = `[ĐÃ ĐÓNG GÓI NIÊM PHONG XUẤT KHO] Đơn #${order.orderCode} - Thủ kho #${warehouseStaffId || 'Vault'}`;
+      await serial.save();
+
+      // Tạo sẵn thẻ bảo hành ở trạng thái pending_activation (sẽ tự active khi giao hàng thành công)
+      if (order.userId) {
+        const prod = orderItem.variant?.product;
+        const warrantyMonths = prod?.warrantyMonths || 60;
+        const startDate = new Date();
+        const endDate = new Date(startDate.getTime() + warrantyMonths * 30 * 24 * 60 * 60 * 1000);
+        const cardCode = `WRT-${serial.serialNumber}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+        await Warranty.findOrCreate({
+          where: {
+            serialNumberId: serial.id,
+            orderId: order.id,
+          },
+          defaults: {
+            serialNumberId: serial.id,
+            userId: order.userId,
+            orderId: order.id,
+            cardCode,
+            startDate,
+            ngayHetBaoHanh: endDate,
+            status: 'pending_activation',
+          },
+        });
+      }
     }
   }
 
@@ -1389,9 +1562,195 @@ export const warehousePackOrder = async (orderId, { itemSerials }, warehouseStaf
 };
 
 /**
+ * Kho xác nhận nắp lưng cho 1 chiếc máy đơn lẻ trong đơn hàng
+ */
+export const confirmSingleSerial = async (orderId, { orderItemId, serialId, oldSerialId }, warehouseStaffId = null, reqUser = null) => {
+  if (reqUser?.position === 'sales') {
+    const error = new Error('Thu ngân không có thẩm quyền đóng gói đơn hàng. Khâu này do Bộ phận Kho phụ trách.');
+    error.statusCode = 403;
+    throw error;
+  }
+  const order = await Order.findByPk(orderId, {
+    include: [
+      {
+        model: OrderItem,
+        as: 'items',
+        include: [{ model: ProductVariant, as: 'variant', include: [{ model: Product, as: 'product' }] }],
+      },
+    ],
+  });
+  if (!order) {
+    const error = new Error(`Không tìm thấy đơn hàng ID '${orderId}'`);
+    error.statusCode = 404;
+    throw error;
+  }
+
+  // BẢO VỆ TÀI SẢN BOUTIQUE: Đơn trả trước trực tuyến bắt buộc phải thanh toán thành công mới được gắp số seri
+  const isPrepaid = ['vnpay', 'credit_card', 'bank_transfer'].includes(order.paymentMethod);
+  if (isPrepaid && order.paymentStatus !== 'paid') {
+    const error = new Error('Đơn hàng thanh toán trực tuyến chưa hoàn tất thanh toán. Không thể gắp số seri xuất kho!');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const orderItem = order.items?.find((i) => i.id === Number(orderItemId));
+  if (!orderItem) {
+    const error = new Error(`Không tìm thấy sản phẩm trong đơn hàng`);
+    error.statusCode = 404;
+    throw error;
+  }
+
+  // Nếu có oldSerialId khác serialId được chỉ định thay thế, giải phóng oldSerial
+  if (oldSerialId && Number(oldSerialId) !== Number(serialId)) {
+    const oldEs = await OrderItemSerial.findOne({
+      where: { orderItemId: orderItem.id, serialNumberId: oldSerialId },
+    });
+    if (oldEs) {
+      const oldSerial = await SerialNumber.findByPk(oldSerialId);
+      if (oldSerial && (oldSerial.status === 'reserved' || oldSerial.status === 'sold')) {
+        oldSerial.status = 'available';
+        oldSerial.note = `[HỦY GIỮ CHỖ] Đổi sang Seri mới cho đơn #${order.orderCode}`;
+        await oldSerial.save();
+      }
+      await oldEs.destroy();
+    }
+  }
+
+  const serial = await SerialNumber.findByPk(serialId);
+  if (!serial) {
+    const error = new Error(`Không tìm thấy số Serial ID '${serialId}'`);
+    error.statusCode = 404;
+    throw error;
+  }
+
+  if (serial.status !== 'available' && serial.status !== 'sold' && serial.status !== 'reserved') {
+    const error = new Error(`Số Serial ${serial.serialNumber} không ở trạng thái sẵn sàng để xuất kho`);
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const [itemSerial] = await OrderItemSerial.findOrCreate({
+    where: {
+      orderItemId: orderItem.id,
+      serialNumberId: serial.id,
+    },
+    defaults: {
+      orderItemId: orderItem.id,
+      serialNumberId: serial.id,
+      serialNumberSnapshot: serial.serialNumber,
+      warehouseStaffId,
+      handoverToSaleAt: new Date(),
+      saleConfirmedReceived: true,
+      itemStatus: 'normal',
+    },
+  });
+
+  itemSerial.warehouseStaffId = warehouseStaffId;
+  itemSerial.handoverToSaleAt = new Date();
+  itemSerial.saleConfirmedReceived = true;
+  await itemSerial.save();
+
+  serial.status = 'sold';
+  serial.location = 'warehouse';
+  serial.warehouseConfirmedById = warehouseStaffId;
+  serial.warehouseConfirmedAt = new Date();
+  serial.note = `[ĐÃ ĐỐI CHIẾU KIỂM ĐỊNH NẮP LƯNG] Đơn #${order.orderCode} - Thủ kho #${warehouseStaffId || 'Vault'}`;
+  await serial.save();
+
+  // Tạo Warranty pending_activation nếu có userId
+  if (order.userId) {
+    const prod = orderItem.variant?.product;
+    const warrantyMonths = prod?.warrantyMonths || 60;
+    const startDate = new Date();
+    const endDate = new Date(startDate.getTime() + warrantyMonths * 30 * 24 * 60 * 60 * 1000);
+    const cardCode = `WRT-${serial.serialNumber}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    await Warranty.findOrCreate({
+      where: {
+        serialNumberId: serial.id,
+        orderId: order.id,
+      },
+      defaults: {
+        serialNumberId: serial.id,
+        userId: order.userId,
+        orderId: order.id,
+        cardCode,
+        startDate,
+        ngayHetBaoHanh: endDate,
+        status: 'pending_activation',
+      },
+    });
+  }
+
+  return await getOrderById(order.id);
+};
+
+/**
+ * Kho xác nhận tổng kết toàn bộ số Seri máy và khóa đơn hàng sẵn sàng xuất GHN
+ */
+export const finalizeOrderPacking = async (orderId, warehouseStaffId = null, reqUser = null) => {
+  if (reqUser?.position === 'sales') {
+    const error = new Error('Thu ngân không có thẩm quyền đóng gói đơn hàng. Khâu này do Bộ phận Kho phụ trách.');
+    error.statusCode = 403;
+    throw error;
+  }
+  const order = await Order.findByPk(orderId, {
+    include: [
+      {
+        model: OrderItem,
+        as: 'items',
+        include: [{ model: SerialNumber, as: 'serials' }],
+      },
+    ],
+  });
+  if (!order) {
+    const error = new Error(`Không tìm thấy đơn hàng ID '${orderId}'`);
+    error.statusCode = 404;
+    throw error;
+  }
+
+  // BẢO VỆ TÀI SẢN BOUTIQUE: Đơn trả trước trực tuyến bắt buộc phải thanh toán thành công mới được đóng gói
+  const isPrepaid = ['vnpay', 'credit_card', 'bank_transfer'].includes(order.paymentMethod);
+  if (isPrepaid && order.paymentStatus !== 'paid') {
+    const error = new Error('Đơn hàng thanh toán trực tuyến chưa hoàn tất thanh toán. Không thể đóng gói xuất kho!');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  // Kiểm tra đã đủ 100% serials xác nhận chưa
+  let totalRequiredQty = 0;
+  let totalConfirmedSerials = 0;
+  for (const item of order.items || []) {
+    totalRequiredQty += item.quantity || 1;
+    const confirmedList = (item.serials || []).filter(
+      (s) => s.status === 'sold' || s.OrderItemSerial?.saleConfirmedReceived
+    );
+    totalConfirmedSerials += confirmedList.length;
+  }
+
+  if (totalConfirmedSerials < totalRequiredQty) {
+    const error = new Error(
+      `Chưa đối chiếu đủ toàn bộ số Seri cỗ máy (${totalConfirmedSerials}/${totalRequiredQty}). Vui lòng xác nhận từng chiếc trước khi chốt tổng kết đóng gói.`
+    );
+    error.statusCode = 400;
+    throw error;
+  }
+
+  order.orderStatus = 'packing';
+  await order.save();
+
+  return await getOrderById(order.id);
+};
+
+/**
  * Kho bấm "Xuất Sang GHN Express" (Tự động lấy thông tin địa chỉ & tiền COD đẩy sang GHN API)
  */
-export const dispatchOrderToGHN = async (orderId, warehouseStaffId = null, approvedByAdminId = null) => {
+export const dispatchOrderToGHN = async (orderId, warehouseStaffId = null, approvedByAdminId = null, reqUser = null) => {
+  if (reqUser?.position === 'sales') {
+    const error = new Error('Thu ngân không có quyền xuất đơn sang GHN Express. Khâu này do Bộ phận Kho phụ trách.');
+    error.statusCode = 403;
+    throw error;
+  }
   const order = await Order.findByPk(orderId, {
     include: [
       {
@@ -1414,6 +1773,14 @@ export const dispatchOrderToGHN = async (orderId, warehouseStaffId = null, appro
   if (!order) {
     const error = new Error(`Không tìm thấy đơn hàng ID '${orderId}'`);
     error.statusCode = 404;
+    throw error;
+  }
+
+  // BẢO VỆ TÀI SẢN BOUTIQUE: Đơn trả trước trực tuyến bắt buộc phải thanh toán thành công mới được xuất giao GHN
+  const isPrepaid = ['vnpay', 'credit_card', 'bank_transfer'].includes(order.paymentMethod);
+  if (isPrepaid && order.paymentStatus !== 'paid') {
+    const error = new Error('Đơn hàng thanh toán trực tuyến chưa hoàn tất thanh toán (hoặc đã bị hủy). Tuyệt đối không thể xuất giao cho bưu cục GHN!');
+    error.statusCode = 400;
     throw error;
   }
 
@@ -1505,6 +1872,30 @@ export const dispatchOrderToGHN = async (orderId, warehouseStaffId = null, appro
 
   const resolvedApprovedByAdminId = approvedByAdminId || order.saleStaffId || 1;
 
+  // Lấy cước vận chuyển thực tế từ đơn hàng hoặc tính động qua GHN
+  const snapshotFee = order.shippingAddressSnapshot?.shippingFee;
+  let dynamicShippingFee = order.shipment?.shippingFee
+    ? Number(order.shipment.shippingFee)
+    : (snapshotFee ? Number(snapshotFee) : 0);
+
+  if (!dynamicShippingFee || dynamicShippingFee <= 0) {
+    try {
+      const feeRes = await ghnService.calculateShippingFee({
+        address,
+        province: address,
+        district: address,
+        weight: 500,
+        value: order.tongTienDonHang,
+      });
+      if (feeRes && feeRes.fee) {
+        dynamicShippingFee = feeRes.fee;
+      }
+    } catch (feeErr) {
+      console.warn('[dispatchOrderToGHN] Dynamic fee fallback:', feeErr.message);
+      dynamicShippingFee = 32000;
+    }
+  }
+
   // Gọi ghnService.createGHNOrder để tự động chuẩn hóa địa chỉ và đẩy sang GHN
   const ghnResult = await ghnService.createGHNOrder({
     orderId: order.id,
@@ -1513,7 +1904,7 @@ export const dispatchOrderToGHN = async (orderId, warehouseStaffId = null, appro
     receiverName,
     phone,
     codAmount,
-    shippingFee: 32000,
+    shippingFee: dynamicShippingFee || 32000,
     note: `[BRU_WATCH KẸP CHÌ NIÊM PHONG] Đồng hồ Thụy Sĩ bảo hiểm 100% - Đơn #${order.orderCode}`,
     warehouseStaffId: resolvedWarehouseStaffId,
     approvedByAdminId: resolvedApprovedByAdminId,
@@ -1541,5 +1932,7 @@ export default {
   cancelOrder,
   autoActivateOrderWarranties,
   warehousePackOrder,
+  confirmSingleSerial,
+  finalizeOrderPacking,
   dispatchOrderToGHN,
 };

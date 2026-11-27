@@ -103,11 +103,11 @@ export default function CartPage() {
             <div className="lg:col-span-8 space-y-4">
               <div className="rounded-2xl bg-[#09130e]/90 border border-white/[0.08] overflow-hidden backdrop-blur-xl">
                 {/* Header Row (Desktop) */}
-                <div className="hidden sm:grid grid-cols-12 gap-4 px-6 py-3.5 bg-black/40 border-b border-white/[0.06] text-[11px] font-mono text-stone-400 uppercase tracking-wider">
-                  <div className="col-span-6">Kiệt Tác Đồng Hồ</div>
+                <div className="hidden sm:grid grid-cols-12 gap-3 sm:gap-4 px-6 py-3.5 bg-black/40 border-b border-white/[0.06] text-[11px] font-mono text-stone-400 uppercase tracking-wider items-center">
+                  <div className="col-span-4 xl:col-span-5">Kiệt Tác Đồng Hồ</div>
                   <div className="col-span-2 text-right">Đơn Giá</div>
-                  <div className="col-span-2 text-center">Số Lượng</div>
-                  <div className="col-span-2 text-right">Thành Tiền</div>
+                  <div className="col-span-3 xl:col-span-2 text-center">Số Lượng</div>
+                  <div className="col-span-3 text-right pr-9">Thành Tiền</div>
                 </div>
 
                 {/* Items */}
@@ -125,12 +125,12 @@ export default function CartPage() {
                     return (
                       <div
                         key={entryId}
-                        className="p-4 sm:p-6 transition-colors hover:bg-white/[0.015] flex flex-col sm:grid sm:grid-cols-12 sm:gap-4 sm:items-center relative group"
+                        className="p-4 sm:p-6 transition-colors hover:bg-white/[0.015] flex flex-col sm:grid sm:grid-cols-12 sm:gap-3 sm:gap-4 sm:items-center relative group"
                       >
-                        {/* Product Info (Col 6) */}
-                        <div className="col-span-6 flex gap-4 items-center">
+                        {/* Product Info (Col 4 - 5) */}
+                        <div className="col-span-4 xl:col-span-5 flex gap-3 sm:gap-4 items-center min-w-0">
                           {/* Thumbnail */}
-                          <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-black/50 border border-white/[0.08] overflow-hidden shrink-0">
+                          <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-black/50 border border-white/[0.08] overflow-hidden shrink-0">
                             <Image
                               src={itemImage}
                               alt={watch.name}
@@ -148,20 +148,20 @@ export default function CartPage() {
 
                           {/* Text info */}
                           <div className="min-w-0 flex-1 space-y-1">
-                            <span className="text-[10px] font-mono uppercase tracking-widest text-[#d4af37]">
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-[#d4af37] block truncate">
                               {watch.brand}
                             </span>
-                            <h3 className="font-serif text-sm sm:text-base font-normal text-stone-100 line-clamp-1">
+                            <h3 className="font-serif text-xs sm:text-sm font-normal text-stone-100 line-clamp-1" title={watch.name}>
                               {watch.name}
                             </h3>
 
                             {selectedVariant && (
-                              <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-stone-400">
-                                <span className="text-[#d4af37]/90">{selectedVariant.mauMatSo}</span>
+                              <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-stone-400">
+                                <span className="text-[#d4af37]/90 truncate max-w-[120px]">{selectedVariant.mauMatSo}</span>
                                 {selectedVariant.sku && (
                                   <>
                                     <span>•</span>
-                                    <span className="truncate max-w-[120px]">{selectedVariant.sku}</span>
+                                    <span className="truncate max-w-[110px]">{selectedVariant.sku}</span>
                                   </>
                                 )}
                               </div>
@@ -177,14 +177,14 @@ export default function CartPage() {
                         </div>
 
                         {/* Unit Price (Col 2 - Desktop) */}
-                        <div className="col-span-2 hidden sm:block text-right font-mono text-xs text-stone-300">
+                        <div className="col-span-2 hidden sm:block text-right font-mono text-xs text-stone-300 whitespace-nowrap">
                           {formatPrice(itemPriceUSD, itemPriceVND)}
                         </div>
 
-                        {/* Quantity Controls (Col 2) */}
-                        <div className="col-span-2 flex items-center justify-between sm:justify-center mt-3 sm:mt-0">
+                        {/* Quantity Controls (Col 3 - 2) */}
+                        <div className="col-span-3 xl:col-span-2 flex items-center justify-between sm:justify-center mt-3 sm:mt-0">
                           <span className="sm:hidden text-xs text-stone-400 font-mono">Số lượng:</span>
-                          <div className="flex items-center border border-white/[0.1] rounded-lg bg-black/50 p-0.5">
+                          <div className="flex items-center border border-white/[0.1] rounded-lg bg-black/50 p-0.5 shrink-0">
                             <button
                               onClick={() => updateQuantity(entryId, -1)}
                               disabled={quantity <= 1}
@@ -208,7 +208,7 @@ export default function CartPage() {
                                   setCartItemQuantity(entryId, val);
                                 }
                               }}
-                              className="w-10 text-center font-mono text-xs font-semibold text-white bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              className="w-9 text-center font-mono text-xs font-semibold text-white bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                             />
 
                             <button
@@ -225,18 +225,18 @@ export default function CartPage() {
                           </div>
                         </div>
 
-                        {/* Line Total & Remove (Col 2) */}
-                        <div className="col-span-2 flex items-center justify-between sm:justify-end gap-3 mt-3 sm:mt-0 pt-2 sm:pt-0 border-t border-white/[0.04] sm:border-0">
-                          <div className="sm:text-right">
+                        {/* Line Total & Remove (Col 3) */}
+                        <div className="col-span-3 flex items-center justify-between sm:justify-end gap-2.5 sm:gap-3 mt-3 sm:mt-0 pt-2 sm:pt-0 border-t border-white/[0.04] sm:border-0 shrink-0">
+                          <div className="sm:text-right min-w-0">
                             <span className="sm:hidden text-xs text-stone-400 font-mono mr-2">Tổng:</span>
-                            <span className="font-mono text-sm font-semibold text-[#d4af37]">
+                            <span className="font-mono text-xs sm:text-sm font-semibold text-[#d4af37] whitespace-nowrap">
                               {formatPrice(lineTotalUSD, lineTotalVND)}
                             </span>
                           </div>
 
                           <button
                             onClick={() => removeFromCart(entryId)}
-                            className="p-2 text-stone-500 hover:text-rose-400 transition-colors rounded-lg hover:bg-rose-500/10 cursor-pointer"
+                            className="w-8 h-8 flex items-center justify-center text-stone-500 hover:text-rose-400 transition-colors rounded-lg hover:bg-rose-500/10 cursor-pointer shrink-0"
                             title="Xóa tuyệt tác này khỏi giỏ"
                           >
                             <FontAwesomeIcon icon={faTrashCan} className="text-xs" />
@@ -362,10 +362,7 @@ export default function CartPage() {
                     <span className="text-stone-200">{formatPrice(subtotalUSD, subtotalVND)}</span>
                   </div>
 
-                  <div className="flex justify-between text-stone-400">
-                    <span>Vận chuyển:</span>
-                    <span className="text-emerald-400 font-semibold">MIỄN PHÍ</span>
-                  </div>
+
 
                   <div className="flex justify-between text-stone-400">
                     <span>Bảo hiểm vận chuyển:</span>
@@ -379,7 +376,7 @@ export default function CartPage() {
                     </div>
                   )}
 
-                  <div className="flex justify-between items-baseline pt-3 border-t border-white/[0.08] text-base font-serif">
+                  <div className="flex justify-between items-baseline pt-3 border-t border-lwhite/[0.08] text-base font-serif">
                     <span className="text-stone-100">Tổng Thanh Toán:</span>
                     <span className="text-xl font-mono font-bold text-[#d4af37]">
                       {formatPrice(finalSubtotalUSD, finalSubtotalVND)}

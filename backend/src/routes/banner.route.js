@@ -1,8 +1,10 @@
 import express from 'express';
 import {
   getBanners,
+  getBannersAdmin,
   createBanner,
   updateBanner,
+  toggleBannerStatus,
   deleteBanner,
 } from '../controllers/banner.controller.js';
 import { verifyToken, authorizeRoles } from '../middlewares/auth.middleware.js';
@@ -10,11 +12,20 @@ import { requireFields } from '../middlewares/validate.middleware.js';
 
 const router = express.Router();
 
+// 1. Public route: Website lấy banners đang active & trong hạn
 router.get('/', getBanners);
 
-// Protected routes (Admin only)
-router.post('/', verifyToken, authorizeRoles('admin'), requireFields('title', 'imageUrl'), createBanner);
-router.put('/:id', verifyToken, authorizeRoles('admin'), updateBanner);
+// 2. Admin routes: Quản lý đầy đủ danh sách, xem trước, tạo mới, chỉnh sửa, bật/tắt
+router.get('/admin', verifyToken, authorizeRoles('admin', 'staff'), getBannersAdmin);
+router.post(
+  '/',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  requireFields('title'),
+  createBanner
+);
+router.put('/:id', verifyToken, authorizeRoles('admin', 'staff'), updateBanner);
+router.patch('/:id/toggle', verifyToken, authorizeRoles('admin', 'staff'), toggleBannerStatus);
 router.delete('/:id', verifyToken, authorizeRoles('admin'), deleteBanner);
 
 export default router;

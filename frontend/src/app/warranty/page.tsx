@@ -25,6 +25,7 @@ import {
   faGem,
   faUser,
   faCheck,
+  faStore,
 } from "@fortawesome/free-solid-svg-icons";
 
 interface WarrantyData {
@@ -68,7 +69,11 @@ function mapWarrantyToData(data: any, fallbackTarget?: string): WarrantyData {
       productInfo.imageUrl ||
       "/images/watches/submariner.png",
     customerName: data.user?.name || "Khách Hàng Danh Dự",
-    purchaseDate: data.startDate
+    purchaseDate: data.activatedAt
+      ? new Date(data.activatedAt).toLocaleDateString("vi-VN")
+      : data.status === "pending_activation"
+      ? "Chờ kích hoạt"
+      : data.startDate
       ? new Date(data.startDate).toLocaleDateString("vi-VN")
       : "Chính Hãng",
     expiryDate: data.ngayHetBaoHanh
@@ -91,23 +96,32 @@ function mapWarrantyToData(data: any, fallbackTarget?: string): WarrantyData {
 }
 
 function WarrantyCardItem({ card }: { card: WarrantyData }) {
+  const isVoid = card.status === "void";
   const isActive = card.status === "active";
   const isPending = card.status === "pending_activation";
 
   return (
-    <div className="rounded-3xl bg-gradient-to-br from-[#0a1811] via-[#08120c] to-[#040806] border border-[#d4af37]/45 p-6 sm:p-8 shadow-2xl text-white relative overflow-hidden flex flex-col justify-between">
+    <div className={`rounded-3xl border p-6 sm:p-8 shadow-2xl text-white relative overflow-hidden flex flex-col justify-between ${
+      isVoid
+        ? "bg-gradient-to-br from-[#121316] via-[#0d0e11] to-[#07080a] border-stone-600/30 opacity-90"
+        : "bg-gradient-to-br from-[#0a1811] via-[#08120c] to-[#040806] border-[#d4af37]/45"
+    }`}>
       <div className="absolute top-0 right-0 w-72 h-72 bg-[#d4af37]/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none" />
 
       {/* Header Info */}
       <div>
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-white/[0.08] gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#d4af37] to-[#8c6a21] text-black flex items-center justify-center font-bold text-base font-serif shadow-lg shadow-[#d4af37]/20 shrink-0">
+            <div className={`w-11 h-11 rounded-2xl text-black flex items-center justify-center font-bold text-base font-serif shadow-lg shrink-0 ${
+              isVoid
+                ? "bg-gradient-to-br from-stone-400 to-stone-600 shadow-stone-800/20"
+                : "bg-gradient-to-br from-[#d4af37] to-[#8c6a21] shadow-[#d4af37]/20"
+            }`}>
               <FontAwesomeIcon icon={faShieldHalved} className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[10px] font-mono tracking-[0.2em] uppercase text-[#d4af37] block">
-                CHỨNG THỰC BẢO HÀNH CHÍNH HÃNG
+              <span className={`text-[10px] font-mono tracking-[0.2em] uppercase block ${isVoid ? "text-stone-400" : "text-[#d4af37]"}`}>
+                {isVoid ? "CHỨNG THỰC BẢO HÀNH ĐÃ THU HỒI" : "CHỨNG THỰC BẢO HÀNH CHÍNH HÃNG"}
               </span>
               <h3 className="font-serif text-lg sm:text-xl font-normal text-white">
                 {card.brand} International Guarantee
@@ -116,7 +130,12 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
           </div>
 
           <div>
-            {isActive ? (
+            {isVoid ? (
+              <span className="text-xs font-mono text-stone-300 bg-stone-700/40 px-3.5 py-1.5 rounded-full border border-stone-500/40 uppercase tracking-wider font-semibold flex items-center gap-1.5 w-fit">
+                <FontAwesomeIcon icon={faRotateRight} className="w-3.5 h-3.5 text-stone-300" />
+                <span>Đã Thu Hồi Do Đổi / Trả</span>
+              </span>
+            ) : isActive ? (
               <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-3.5 py-1.5 rounded-full border border-emerald-500/40 uppercase tracking-wider font-semibold flex items-center gap-1.5 w-fit">
                 <FontAwesomeIcon icon={faCircleCheck} className="w-3.5 h-3.5" />
                 <span>Bảo Hành Hiệu Lực</span>
@@ -143,14 +162,14 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
                 src={card.image}
                 alt={card.watchName}
                 fill
-                className="object-contain p-2"
+                className={`object-contain p-2 ${isVoid ? "grayscale opacity-75" : ""}`}
               />
             </div>
             <div className="mt-3 text-center">
-              <span className="text-[10px] font-mono uppercase text-[#d4af37]">
+              <span className={`text-[10px] font-mono uppercase ${isVoid ? "text-stone-400" : "text-[#d4af37]"}`}>
                 {card.brand}
               </span>
-              <h4 className="font-serif text-sm font-medium text-white line-clamp-1">
+              <h4 className="font-serif text-sm font-medium text-white leading-snug">
                 {card.watchName}
               </h4>
             </div>
@@ -159,28 +178,28 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
           <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
             <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
               <span className="text-[10px] text-white/50 uppercase block">Số Serial Máy Độc Bản</span>
-              <strong className="text-[#d4af37] text-sm tracking-wider mt-0.5 block truncate">
+              <strong className={`text-xs sm:text-sm tracking-wider mt-0.5 block break-all font-mono font-bold select-all ${isVoid ? "text-stone-300" : "text-[#d4af37]"}`}>
                 {card.serialNumber}
               </strong>
             </div>
 
             <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
               <span className="text-[10px] text-white/50 uppercase block">Mã Thẻ Điện Tử</span>
-              <strong className="text-white text-xs tracking-wider mt-0.5 block truncate">
+              <strong className="text-white text-[11px] sm:text-xs tracking-wider mt-0.5 block break-all font-mono select-all">
                 {card.cardCode}
               </strong>
             </div>
 
             <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
               <span className="text-[10px] text-white/50 uppercase block">Chủ Sở Hữu Đăng Ký</span>
-              <strong className="text-white text-xs font-serif mt-0.5 block truncate">
+              <strong className="text-white text-xs font-serif mt-0.5 block break-words">
                 {card.customerName}
               </strong>
             </div>
 
             <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
               <span className="text-[10px] text-white/50 uppercase block">Boutique Bàn Giao</span>
-              <strong className="text-white/90 text-xs mt-0.5 block truncate">
+              <strong className="text-white/90 text-xs mt-0.5 block break-words">
                 {card.boutique}
               </strong>
             </div>
@@ -193,9 +212,11 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
             </div>
 
             <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-              <span className="text-[10px] text-white/50 uppercase block">Thời Hạn Bảo Hành</span>
-              <strong className="text-emerald-400 mt-0.5 block">
-                Đến {card.expiryDate}
+              <span className="text-[10px] text-white/50 uppercase block">
+                {isVoid ? "Trạng Thái Hiệu Lực" : "Thời Hạn Bảo Hành"}
+              </span>
+              <strong className={`mt-0.5 block ${isVoid ? "text-amber-400/90" : "text-emerald-400"}`}>
+                {isVoid ? "Đã thu hồi (Đổi cỗ máy mới)" : `Đến ${card.expiryDate}`}
               </strong>
             </div>
           </div>
@@ -205,17 +226,24 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
       {/* Footer Info & Actions */}
       <div className="relative z-10 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-mono">
         <span className="text-white/50 flex items-center gap-1.5 text-[11px]">
-          <FontAwesomeIcon icon={faQrcode} className="w-3.5 h-3.5 text-[#d4af37]" />
+          <FontAwesomeIcon icon={faQrcode} className={`w-3.5 h-3.5 ${isVoid ? "text-stone-400" : "text-[#d4af37]"}`} />
           <span>Bảo mật Blockchain SHA-256</span>
         </span>
 
-        <Link
-          href="/services"
-          className="px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-[#d4af37] hover:text-black text-white text-xs font-mono font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer w-fit"
-        >
-          <FontAwesomeIcon icon={faWrench} className="w-3 h-3" />
-          <span>Đặt Lịch Bảo Dưỡng</span>
-        </Link>
+        {isVoid ? (
+          <span className="text-[11px] text-stone-400 italic flex items-center gap-1.5 py-1">
+            <FontAwesomeIcon icon={faCircleExclamation} className="text-amber-400/80 text-xs" />
+            <span>Cỗ máy đã thu hồi về boutique. Thẻ không còn áp dụng dịch vụ.</span>
+          </span>
+        ) : (
+          <Link
+            href={`/services?type=warranty&serial=${encodeURIComponent(card.serialNumber || "")}&watch=${encodeURIComponent(card.watchName || "")}`}
+            className="px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-[#d4af37] hover:text-black text-white text-xs font-mono font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer w-fit"
+          >
+            <FontAwesomeIcon icon={faWrench} className="w-3 h-3" />
+            <span>Đặt Lịch Bảo Dưỡng</span>
+          </Link>
+        )}
       </div>
     </div>
   );
@@ -228,6 +256,7 @@ function WarrantyLookupContent() {
 
   const [inputCode, setInputCode] = useState(initialSerial);
   const [searchedList, setSearchedList] = useState<WarrantyData[]>([]);
+  const [searchedTickets, setSearchedTickets] = useState<any[]>([]);
   const [myWarranties, setMyWarranties] = useState<WarrantyData[]>([]);
   const [loadingMyCards, setLoadingMyCards] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -277,33 +306,49 @@ function WarrantyLookupContent() {
 
     setLoading(true);
     setErrorMessage(null);
+    let foundCards = false;
 
     try {
-      const res = await apiClient.get(`/warranties/check/${encodeURIComponent(target)}`);
-      const data = res.data?.data;
-
-      if (data) {
-        const rawList = Array.isArray(data) ? data : [data];
-        if (rawList.length > 0) {
-          const mappedList = rawList.map((item: any) => mapWarrantyToData(item, target));
-          setSearchedList(mappedList);
-          setHasSearched(true);
-        } else {
-          setSearchedList([]);
-          setErrorMessage(
-            `Không tìm thấy dữ liệu bảo hành cho '${target}'. Quý khách vui lòng kiểm tra lại.`
-          );
-          setHasSearched(true);
+      try {
+        const res = await apiClient.get(`/warranties/check/${encodeURIComponent(target)}`);
+        const data = res.data?.data;
+        if (data) {
+          const rawList = Array.isArray(data) ? data : [data];
+          if (rawList.length > 0) {
+            const mappedList = rawList.map((item: any) => mapWarrantyToData(item, target));
+            setSearchedList(mappedList);
+            foundCards = true;
+          }
         }
-      } else {
+      } catch {
         setSearchedList([]);
-        setErrorMessage(
-          `Không tìm thấy dữ liệu bảo hành cho '${target}'. Quý khách vui lòng kiểm tra lại.`
-        );
-        setHasSearched(true);
       }
+
+      // Kiểm tra đồng thời tiến trình sửa chữa / bảo dưỡng
+      try {
+        const ticketRes = await apiClient.get(`/service-tickets/track/${encodeURIComponent(target)}`);
+        const ticketData = ticketRes.data?.data;
+        if (ticketData && Array.isArray(ticketData) && ticketData.length > 0) {
+          setSearchedTickets(ticketData);
+          foundCards = true;
+        } else {
+          setSearchedTickets([]);
+        }
+      } catch {
+        setSearchedTickets([]);
+      }
+
+      if (!foundCards) {
+        setSearchedList([]);
+        setSearchedTickets([]);
+        setErrorMessage(
+          `Không tìm thấy dữ liệu bảo hành hoặc phiếu sửa chữa cho '${target}'. Quý khách vui lòng kiểm tra lại.`
+        );
+      }
+      setHasSearched(true);
     } catch (err: any) {
       setSearchedList([]);
+      setSearchedTickets([]);
       const apiMsg =
         err.response?.data?.message ||
         `Không tìm thấy thông tin bảo hành cho '${target}' trong hệ thống.`;
@@ -346,7 +391,7 @@ function WarrantyLookupContent() {
           </div>
           <input
             type="text"
-            placeholder="Nhập số Serial, mã thẻ, mã đơn (ORD-...) hoặc Số Điện Thoại..."
+            placeholder="Nhập số Serial, mã thẻ, mã phiếu tiếp nhận (DV-...) hoặc Số Điện Thoại..."
             value={inputCode}
             onChange={(e) => setInputCode(e.target.value)}
             className="w-full py-4 pl-4 pr-32 bg-transparent text-foreground placeholder:text-muted-foreground text-xs sm:text-sm font-mono focus:outline-none uppercase"
@@ -362,7 +407,7 @@ function WarrantyLookupContent() {
         </form>
 
         <p className="text-center text-[11px] font-mono text-muted-foreground mt-3">
-          * Gõ bất kỳ: Số Serial máy, Mã thẻ, Mã đơn hàng hoặc Số điện thoại mua hàng để tìm full thẻ.
+          * Gõ bất kỳ: Số Serial máy, Mã thẻ, Mã phiếu dịch vụ (DV-...) hoặc Số điện thoại để tra cứu bảo hành & tiến trình sửa chữa.
         </p>
       </div>
 
@@ -390,20 +435,249 @@ function WarrantyLookupContent() {
       )}
 
       {/* Search Error Message */}
-      {hasSearched && searchedList.length === 0 && errorMessage && (
+      {hasSearched && searchedList.length === 0 && searchedTickets.length === 0 && errorMessage && (
         <div className="max-w-2xl mx-auto mb-10 p-6 rounded-2xl bg-amber-500/5 border border-amber-500/20 text-center animate-fadeIn">
           <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-amber-500/10 text-amber-400 mb-3">
             <FontAwesomeIcon icon={faCircleExclamation} className="w-5 h-5" />
           </div>
           <h3 className="font-serif text-base text-foreground font-medium mb-1">
-            Không Tìm Thấy Thông Tin Bảo Hành
+            Không Tìm Thấy Thông Tin
           </h3>
           <p className="text-xs text-muted-foreground leading-relaxed">
             {errorMessage}
           </p>
           <p className="text-[11px] font-mono text-muted-foreground/80 mt-3">
-            Nếu Quý khách vừa nhận bàn giao đồng hồ, vui lòng liên hệ chuyên viên để được kích hoạt bảo hành điện tử trên hệ thống.
+            Nếu Quý khách vừa gửi máy hoặc nhận bàn giao đồng hồ, vui lòng liên hệ chuyên viên để kiểm tra trên hệ thống.
           </p>
+        </div>
+      )}
+
+      {/* Service / Repair Tickets Search Results */}
+      {hasSearched && searchedTickets.length > 0 && (
+        <div className="space-y-6 mb-16 animate-fadeIn">
+          <div className="flex items-center justify-between pb-3 border-b border-[#d4af37]/30">
+            <div className="flex items-center gap-2">
+              <FontAwesomeIcon icon={faWrench} className="text-[#d4af37]" />
+              <h3 className="font-serif text-lg text-white font-normal">
+                Tiến Trình Phiếu Tiếp Nhận & Sửa Chữa:{" "}
+                <span className="text-[#d4af37] font-mono font-bold">{searchedTickets.length}</span> Phiếu
+              </h3>
+            </div>
+            <button
+              onClick={() => {
+                setSearchedTickets([]);
+                if (searchedList.length === 0) setHasSearched(false);
+              }}
+              className="text-xs font-mono text-stone-400 hover:text-white cursor-pointer"
+            >
+              Thu gọn phiếu ✕
+            </button>
+          </div>
+
+          <div className="space-y-6">
+            {searchedTickets.map((ticket: any) => {
+              const isExternal = ticket.isExternalWatch;
+              const watchName = isExternal
+                ? `${ticket.externalBrand || "Đồng Hồ"} ${ticket.externalModel || ""}`
+                : ticket.serialNumber?.variant?.product?.name || "Đồng Hồ Chính Hãng";
+              const serialText = isExternal
+                ? ticket.externalSerial || "Không có số seri"
+                : ticket.serialNumber?.serialNumber || "Chưa cấp seri";
+
+              const stageMap: Record<string, number> = {
+                received: 1,
+                repairing: 2,
+                ready_for_pickup: 3,
+                completed: 4,
+              };
+              const curStep = stageMap[ticket.status] || 1;
+
+              return (
+                <div
+                  key={ticket.id}
+                  className="p-6 sm:p-7 rounded-3xl bg-gradient-to-br from-[#0c130f] via-[#080d0a] to-[#040806] border border-[#d4af37]/35 shadow-2xl space-y-6"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-base font-bold text-[#d4af37]">
+                          #{ticket.ticketCode}
+                        </span>
+                        <span className="text-stone-500">•</span>
+                        <span className="text-xs text-stone-400">
+                          Khách hàng: <b className="text-stone-200">{ticket.customerName}</b>
+                        </span>
+                      </div>
+                      <h4 className="font-serif text-lg text-white font-normal mt-1">{watchName}</h4>
+                      <p className="text-xs text-stone-400 font-mono">
+                        Số Seri: <span className="text-[#d4af37]">{serialText}</span>
+                      </p>
+                    </div>
+
+                    <div>
+                      {ticket.status === "received" && (
+                        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-purple-500/15 border border-purple-500/40 text-purple-300">
+                          1. Đã Tiếp Nhận Máy
+                        </span>
+                      )}
+                      {ticket.status === "repairing" && (
+                        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 border border-amber-500/40 text-amber-300 animate-pulse">
+                          2. Đang Sửa Chữa / Bảo Dưỡng
+                        </span>
+                      )}
+                      {ticket.status === "ready_for_pickup" && (
+                        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-sky-500/15 border border-sky-500/40 text-sky-300 animate-pulse">
+                          3. Sẵn Sàng Trả Máy (Quầy Thu Ngân)
+                        </span>
+                      )}
+                      {ticket.status === "completed" && (
+                        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+                          <FontAwesomeIcon icon={faCircleCheck} className="text-xs mr-1" />
+                          4. Khách Hàng Đã Nhận Máy
+                        </span>
+                      )}
+                      {ticket.status === "cancelled" && (
+                        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/15 border border-rose-500/40 text-rose-300">
+                          Đã Hủy Phiếu
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 4 Stages Stepper */}
+                  <div className="p-4 rounded-2xl bg-black/50 border border-white/[0.06]">
+                    <div className="grid grid-cols-4 text-center">
+                      <div className="flex flex-col items-center">
+                        <div
+                          className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs ${
+                            curStep > 1
+                              ? "bg-emerald-500 text-black"
+                              : curStep === 1
+                              ? "bg-[#d4af37] text-black ring-4 ring-[#d4af37]/25 animate-pulse"
+                              : "bg-white/[0.05] text-stone-500"
+                          }`}
+                        >
+                          {curStep > 1 ? <FontAwesomeIcon icon={faCheck} /> : <FontAwesomeIcon icon={faClock} />}
+                        </div>
+                        <span
+                          className={`mt-2 text-xs font-semibold ${
+                            curStep >= 1 ? "text-[#d4af37]" : "text-stone-500"
+                          }`}
+                        >
+                          1. Tiếp Nhận Máy
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col items-center">
+                        <div
+                          className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs ${
+                            curStep > 2
+                              ? "bg-emerald-500 text-black"
+                              : curStep === 2
+                              ? "bg-[#d4af37] text-black ring-4 ring-[#d4af37]/25 animate-pulse"
+                              : "bg-white/[0.05] text-stone-500"
+                          }`}
+                        >
+                          {curStep > 2 ? <FontAwesomeIcon icon={faCheck} /> : <FontAwesomeIcon icon={faWrench} />}
+                        </div>
+                        <span
+                          className={`mt-2 text-xs font-semibold ${
+                            curStep >= 2 ? "text-[#d4af37]" : "text-stone-500"
+                          }`}
+                        >
+                          2. Đang Sửa Chữa
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col items-center">
+                        <div
+                          className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs ${
+                            curStep > 3
+                              ? "bg-emerald-500 text-black"
+                              : curStep === 3
+                              ? "bg-sky-400 text-black ring-4 ring-sky-400/25 animate-pulse"
+                              : "bg-white/[0.05] text-stone-500"
+                          }`}
+                        >
+                          {curStep > 3 ? <FontAwesomeIcon icon={faCheck} /> : <FontAwesomeIcon icon={faStore} />}
+                        </div>
+                        <span
+                          className={`mt-2 text-xs font-semibold ${
+                            curStep === 3 ? "text-sky-400 font-bold" : curStep > 3 ? "text-emerald-400" : "text-stone-500"
+                          }`}
+                        >
+                          3. Sẵn Sàng Trả
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col items-center">
+                        <div
+                          className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs ${
+                            curStep >= 4
+                              ? "bg-emerald-500 text-black ring-2 ring-emerald-400"
+                              : "bg-white/[0.05] text-stone-500"
+                          }`}
+                        >
+                          {curStep >= 4 ? <FontAwesomeIcon icon={faCircleCheck} /> : <FontAwesomeIcon icon={faCrown} />}
+                        </div>
+                        <span
+                          className={`mt-2 text-xs font-semibold ${
+                            curStep >= 4 ? "text-emerald-400 font-bold" : "text-stone-500"
+                          }`}
+                        >
+                          4. Khách Đã Nhận
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Items */}
+                  <div className="text-xs space-y-2">
+                    <div className="text-[10px] uppercase font-bold text-stone-400 tracking-wider">
+                      Hạng Mục Tiếp Nhận:
+                    </div>
+                    <div className="space-y-1.5">
+                      {ticket.items?.map((it: any, i: number) => (
+                        <div
+                          key={i}
+                          className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.02] border border-white/[0.05]"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="text-white">{it.serviceName}</span>
+                            {it.itemType === "warranty" ? (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                🛡️ Hãng Bảo Hành (0₫)
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-stone-700/50 text-stone-300">
+                                🔧 Dịch Vụ Có Phí
+                              </span>
+                            )}
+                          </div>
+                          <span className="font-mono text-white font-semibold">
+                            {it.itemType === "warranty"
+                              ? "0 ₫"
+                              : Number(it.finalAmount || 0).toLocaleString("vi-VN") + " ₫"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Link to login or account */}
+                  <div className="pt-2 flex justify-end">
+                    <Link
+                      href="/account/warranties"
+                      className="text-xs font-semibold text-[#d4af37] hover:underline flex items-center gap-1.5"
+                    >
+                      <span>Xem toàn bộ chi tiết trong Trung Tâm Bảo Hành</span>
+                      <span>→</span>
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

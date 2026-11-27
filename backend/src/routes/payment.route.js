@@ -7,12 +7,12 @@ import {
   checkOrderPaymentStatus,
   resetOrderPaymentStatus,
 } from '../controllers/payment.controller.js';
-import { verifyToken } from '../middlewares/auth.middleware.js';
+import { optionalToken } from '../middlewares/auth.middleware.js';
 
 const router = express.Router();
 
 // VNPay Endpoints
-router.post('/vnpay/create-url', verifyToken, createVNPayUrl);
+router.post('/vnpay/create-url', optionalToken, createVNPayUrl);
 router.get('/vnpay/callback', vnpayReturn);
 router.get('/vnpay/ipn', vnpayIpn);
 

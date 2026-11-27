@@ -7,6 +7,7 @@ config.autoAddCss = false;
 import { ThemeProvider } from "@/context/ThemeContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
+import { StoreSettingsProvider } from "@/context/StoreSettingsContext";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import ProductDetailModal from "@/components/ProductDetailModal";
@@ -58,22 +59,24 @@ export default function RootLayout({
     >
       <body className="min-h-screen flex flex-col font-sans bg-background text-foreground transition-colors duration-400 selection:bg-emerald-700 selection:text-white">
         <ThemeProvider>
-          <AuthProvider>
-            <CartProvider>
-              <Header />
-              <main className="flex-1 w-full">{children}</main>
-              <Footer />
+          <StoreSettingsProvider>
+            <AuthProvider>
+              <CartProvider>
+                <Header />
+                <main className="flex-1 w-full">{children}</main>
+                <Footer />
 
-              {/* Global Overlays & Modals */}
-              <ProductDetailModal />
-              <CartDrawer />
-              <VoucherDrawer />
-              <WatchCompareModal />
-              <VipBookingModal />
-              <AuthModal />
-              <LuxuryToast />
-            </CartProvider>
-          </AuthProvider>
+                {/* Global Overlays & Modals */}
+                <ProductDetailModal />
+                <CartDrawer />
+                <VoucherDrawer />
+                <WatchCompareModal />
+                <VipBookingModal />
+                <AuthModal />
+                <LuxuryToast />
+              </CartProvider>
+            </AuthProvider>
+          </StoreSettingsProvider>
         </ThemeProvider>
       </body>
     </html>

@@ -313,7 +313,7 @@ function OrderDetailContent() {
             </span>
 
             {/* Order Status Badge */}
-            <span className="px-3 py-1.5 rounded-full text-xs font-mono font-semibold bg-[#006039]/20 text-[#d4af37] border border-[#d4af37]/30">
+            <span className="inline-flex items-center whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-mono font-semibold bg-[#006039]/20 text-[#d4af37] border border-[#d4af37]/30">
               {order.orderStatus === "completed"
                 ? "Bàn Giao Hoàn Tất"
                 : order.orderStatus === "shipping"
@@ -327,7 +327,7 @@ function OrderDetailContent() {
                 : "Chờ Tiếp Nhận"}
             </span>
 
-            {order.orderStatus === "pending" && (
+            {order.orderStatus === "pending" && order.paymentStatus !== "paid" && (
               <button
                 onClick={() => {
                   watchAudio.click();

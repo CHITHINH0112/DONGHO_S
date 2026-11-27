@@ -5,15 +5,23 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const uploadDir = path.resolve(__dirname, '../../uploads/products');
 
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
+// 1. Thư mục ảnh sản phẩm
+const productUploadDir = path.resolve(__dirname, '../../uploads/products');
+if (!fs.existsSync(productUploadDir)) {
+  fs.mkdirSync(productUploadDir, { recursive: true });
 }
 
-const storage = multer.diskStorage({
+// 2. Thư mục banner & video đa phương tiện
+const bannerUploadDir = path.resolve(__dirname, '../../uploads/banners');
+if (!fs.existsSync(bannerUploadDir)) {
+  fs.mkdirSync(bannerUploadDir, { recursive: true });
+}
+
+// Storage sản phẩm
+const productStorage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, uploadDir);
+    cb(null, productUploadDir);
   },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
@@ -27,7 +35,7 @@ const storage = multer.diskStorage({
   },
 });
 
-const fileFilter = (req, file, cb) => {
+const imageFileFilter = (req, file, cb) => {
   const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/jpg'];
   if (allowedMimes.includes(file.mimetype.toLowerCase())) {
     cb(null, true);
@@ -37,12 +45,55 @@ const fileFilter = (req, file, cb) => {
 };
 
 export const uploadSingleImage = multer({
-  storage,
-  fileFilter,
+  storage: productStorage,
+  fileFilter: imageFileFilter,
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB
+    fileSize: 10 * 1024 * 1024, // 10MB
+  },
+});
+
+// Storage Banner & Video
+const bannerStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, bannerUploadDir);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const cleanName = path
+      .basename(file.originalname, ext)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '-')
+      .substring(0, 30);
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e5)}`;
+    const isVideo = file.mimetype.startsWith('video/');
+    const prefix = isVideo ? 'video-banner' : 'banner';
+    cb(null, `${prefix}-${cleanName}-${uniqueSuffix}${ext}`);
+  },
+});
+
+const mediaFileFilter = (req, file, cb) => {
+  const allowedImageMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/jpg'];
+  const allowedVideoMimes = ['video/mp4', 'video/webm', 'video/quicktime', 'video/ogg'];
+  const mime = file.mimetype.toLowerCase();
+
+  if (allowedImageMimes.includes(mime) || allowedVideoMimes.includes(mime)) {
+    cb(null, true);
+  } else {
+    cb(
+      new Error(
+        'Định dạng tệp không hợp lệ! Chỉ chấp nhận ảnh (JPEG, PNG, WEBP, GIF) hoặc video (MP4, WebM, MOV).'
+      ),
+      false
+    );
+  }
+};
+
+export const uploadBannerMedia = multer({
+  storage: bannerStorage,
+  fileFilter: mediaFileFilter,
+  limits: {
+    fileSize: 100 * 1024 * 1024, // Tối đa 100MB cho video / ảnh chất lượng cao
   },
 });
 
 export default uploadSingleImage;
-

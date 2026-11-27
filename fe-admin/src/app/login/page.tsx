@@ -31,16 +31,22 @@ export default function AdminLoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const getDestination = (roleOrPosition?: string) => {
-    if (roleOrPosition === 'warehouse') return '/inventory';
+    let pos = (roleOrPosition || admin?.position || '').toLowerCase();
+    let role = (admin?.role || '').toLowerCase();
     try {
       const stored = localStorage.getItem('admin_user');
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (parsed.position === 'warehouse') return '/inventory';
+        if (parsed.position) pos = parsed.position.toLowerCase();
+        if (parsed.role) role = parsed.role.toLowerCase();
       }
     } catch {
       // ignore
     }
+    if (role === 'admin' || pos === 'manager') return '/';
+    if (pos === 'warehouse') return '/inventory';
+    if (pos === 'technician') return '/warranties';
+    if (pos === 'sales') return '/orders';
     return '/products';
   };
 

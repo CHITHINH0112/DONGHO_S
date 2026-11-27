@@ -24,8 +24,9 @@ router.use(verifyToken, authorizeRoles('admin', 'staff'));
 // 0. Danh sách thu ngân phục vụ chọn phân ca
 router.get('/cashiers', getCashiersList);
 
-// 1. Lấy ca hiện tại đang mở cùng chi tiết dòng tiền
+// 1. Lấy ca hiện tại đang mở cùng chi tiết dòng tiền (Hỗ trợ cả /current và /active-shift)
 router.get('/current', getCurrentShift);
+router.get('/active-shift', getCurrentShift);
 
 // 2. Lịch sử ca làm việc & đối soát
 router.get('/history', getAllShifts);

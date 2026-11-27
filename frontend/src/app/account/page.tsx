@@ -14,11 +14,19 @@ import {
   faPenToSquare,
   faCircleCheck,
   faShieldHalved,
+  faCrown,
+  faGem,
+  faCertificate,
+  faCoins,
+  faArrowTrendUp,
+  faPercent,
+  faGift,
+  faCheck,
 } from "@fortawesome/free-solid-svg-icons";
 
 export default function AccountProfilePage() {
   const { user, updateProfile } = useAuth();
-  const { showToast } = useCart();
+  const { showToast, formatPrice } = useCart();
 
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState({
@@ -34,6 +42,55 @@ export default function AccountProfilePage() {
       </div>
     );
   }
+
+  // Thông tin tính toán Hạng thành viên & Tiến độ thăng hạng
+  const currentSpending = Number(user.spendingTotalVND || 0);
+  const currentTierName = user.tierName || user.vipTier || "Thành viên Mới";
+  const currentDiscount = Number(user.discountPercent || 0);
+
+  const TIERS_CONFIG = [
+    { id: 1, name: "Thành viên Mới", min: 0, discount: 0, icon: faCertificate, color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30", label: "Chuẩn" },
+    { id: 2, name: "Thành viên Bạc", min: 10000000, discount: 2, icon: faShieldHalved, color: "text-slate-200 bg-slate-400/10 border-slate-400/30", label: "Chiết khấu 2%" },
+    { id: 3, name: "Thành viên Vàng", min: 50000000, discount: 5, icon: faGem, color: "text-amber-300 bg-amber-500/10 border-amber-500/30", label: "Chiết khấu 5%" },
+    { id: 4, name: "Thành viên VIP", min: 100000000, discount: 10, icon: faCrown, color: "text-[#d4af37] bg-[#d4af37]/10 border-[#d4af37]/35", label: "Chiết khấu 10%" },
+  ];
+
+  let nextTier = null;
+  let prevTierBase = 0;
+
+  if (currentTierName.includes("VIP") || currentTierName.includes("Diamond")) {
+    nextTier = null;
+    prevTierBase = 50000000;
+  } else if (currentTierName.includes("Vàng") || currentTierName.includes("Gold")) {
+    nextTier = TIERS_CONFIG[3];
+    prevTierBase = 50000000;
+  } else if (currentTierName.includes("Bạc") || currentTierName.includes("Silver")) {
+    nextTier = TIERS_CONFIG[2];
+    prevTierBase = 10000000;
+  } else {
+    nextTier = TIERS_CONFIG[1];
+    prevTierBase = 0;
+  }
+
+  const targetSpending = nextTier ? nextTier.min : 100000000;
+  const progressPercent = nextTier
+    ? Math.min(100, Math.max(0, Math.round(((currentSpending - prevTierBase) / (targetSpending - prevTierBase)) * 100)))
+    : 100;
+  const remainingSpending = nextTier ? Math.max(0, targetSpending - currentSpending) : 0;
+
+  const getTierIcon = (name: string) => {
+    if (name.includes("VIP")) return faCrown;
+    if (name.includes("Vàng")) return faGem;
+    if (name.includes("Bạc")) return faShieldHalved;
+    return faCertificate;
+  };
+
+  const getTierBadgeStyle = (name: string) => {
+    if (name.includes("VIP")) return "text-[#d4af37] bg-[#d4af37]/15 border-[#d4af37]/40 shadow-sm";
+    if (name.includes("Vàng")) return "text-amber-300 bg-amber-500/15 border-amber-500/35";
+    if (name.includes("Bạc")) return "text-slate-200 bg-slate-400/15 border-slate-400/35";
+    return "text-emerald-400 bg-emerald-500/15 border-emerald-500/35";
+  };
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,7 +117,150 @@ export default function AccountProfilePage() {
     <div className="min-h-screen pt-28 pb-20 px-4 sm:px-8 max-w-7xl mx-auto">
       <AccountNav />
 
-      <div className="max-w-3xl mx-auto">
+      <div className="max-w-3xl mx-auto space-y-6">
+        {/* VIP Membership Privilege & Tier Card */}
+        <div className="luxury-card p-6 sm:p-8 rounded-3xl border border-[#d4af37]/30 bg-gradient-to-br from-[#0c1811] via-[#08110c] to-[#050a07] text-white shadow-2xl relative overflow-hidden space-y-6">
+          <div className="absolute top-0 right-0 w-80 h-80 bg-[#d4af37]/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none" />
+
+          {/* Header Bar: Tier Badge & Card ID */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#d4af37]/15 pb-5">
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#d4af37]/20 to-[#070e0a] border border-[#d4af37]/40 flex items-center justify-center text-[#d4af37] text-xl shadow-lg shadow-black/40 shrink-0">
+                <FontAwesomeIcon icon={getTierIcon(currentTierName)} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-serif text-lg sm:text-xl font-normal text-white">
+                    Đặc Quyền Hội Viên
+                  </h3>
+                  <span className={`text-[10px] font-mono px-3 py-1 rounded-full border uppercase tracking-wider font-semibold flex items-center gap-1.5 ${getTierBadgeStyle(currentTierName)}`}>
+                    <FontAwesomeIcon icon={getTierIcon(currentTierName)} className="text-[9px]" />
+                    <span>{currentTierName}</span>
+                  </span>
+                </div>
+                <p className="text-xs text-stone-400 font-light mt-0.5">
+                  Thẻ định danh VIP: <strong className="font-mono text-[#d4af37]">{user.privilegeCardNumber}</strong>
+                </p>
+              </div>
+            </div>
+
+            {currentDiscount > 0 ? (
+              <div className="px-4 py-2 rounded-2xl bg-[#d4af37]/10 border border-[#d4af37]/30 text-right self-start sm:self-auto">
+                <span className="text-[10px] font-mono text-[#d4af37] uppercase tracking-wider block">Đặc quyền giảm giá</span>
+                <span className="font-serif text-lg font-bold text-[#d4af37]">-{currentDiscount}% Toàn Đơn</span>
+              </div>
+            ) : (
+              <div className="px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs font-mono text-stone-400 self-start sm:self-auto">
+                <span>Hội viên chuẩn BRU_WATCH</span>
+              </div>
+            )}
+          </div>
+
+          {/* KPI Metrics */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-4 rounded-2xl luxury-card-inset border border-white/[0.05] space-y-1">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-stone-400 flex items-center gap-1.5">
+                <FontAwesomeIcon icon={faCoins} className="text-[#d4af37]" />
+                Tổng Chi Tiêu Tích Lũy
+              </span>
+              <div className="font-serif text-lg font-medium text-white">
+                {formatPrice(Math.round(currentSpending / 25000), currentSpending)}
+              </div>
+              <p className="text-[10px] font-mono text-stone-500">Cập nhật theo đơn hoàn tất</p>
+            </div>
+
+            <div className="p-4 rounded-2xl luxury-card-inset border border-white/[0.05] space-y-1">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-stone-400 flex items-center gap-1.5">
+                <FontAwesomeIcon icon={faPercent} className="text-emerald-400" />
+                Chiết Khấu Mua Hàng
+              </span>
+              <div className="font-serif text-lg font-medium text-emerald-400">
+                {currentDiscount > 0 ? `Giảm ${currentDiscount}%` : "0% (Chuẩn)"}
+              </div>
+              <p className="text-[10px] font-mono text-stone-500">Tự động trừ trực tiếp ở giỏ</p>
+            </div>
+
+            <div className="p-4 rounded-2xl luxury-card-inset border border-white/[0.05] space-y-1">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-stone-400 flex items-center gap-1.5">
+                <FontAwesomeIcon icon={faArrowTrendUp} className="text-amber-400" />
+                Mục Tiêu Kế Tiếp
+              </span>
+              <div className="font-serif text-lg font-medium text-[#d4af37] truncate">
+                {nextTier ? nextTier.name : "Hạng Cao Nhất"}
+              </div>
+              <p className="text-[10px] font-mono text-stone-400 truncate">
+                {nextTier ? `Còn ${formatPrice(Math.round(remainingSpending / 25000), remainingSpending)}` : "Đặc quyền vĩnh viễn"}
+              </p>
+            </div>
+          </div>
+
+          {/* Progress Bar To Next Tier */}
+          <div className="p-4 rounded-2xl bg-black/40 border border-[#d4af37]/20 space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-mono">
+              <span className="text-stone-300 flex items-center gap-2">
+                <span>Tiến trình thăng hạng:</span>
+                <strong className="text-[#d4af37]">{currentTierName}</strong>
+                {nextTier && (
+                  <>
+                    <span className="text-stone-500">➔</span>
+                    <strong className="text-white">{nextTier.name}</strong>
+                  </>
+                )}
+              </span>
+              <span className="text-[#d4af37] font-bold">{progressPercent}%</span>
+            </div>
+
+            {/* Bar Track */}
+            <div className="w-full h-2 rounded-full bg-white/[0.08] overflow-hidden p-0.5">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#006039] via-[#d4af37] to-[#e5c66b] transition-all duration-500 shadow-sm"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] font-mono text-stone-400 pt-0.5">
+              <span>{formatPrice(Math.round(currentSpending / 25000), currentSpending)}</span>
+              <span>{nextTier ? formatPrice(Math.round(targetSpending / 25000), targetSpending) : "100.000.000 ₫+"}</span>
+            </div>
+          </div>
+
+          {/* Roadmap 4 Tiers */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+            {TIERS_CONFIG.map((tier) => {
+              const isCurrent = currentTierName === tier.name;
+              const isReached = currentSpending >= tier.min;
+
+              return (
+                <div
+                  key={tier.id}
+                  className={`p-3 rounded-xl border transition-all text-xs font-mono space-y-1 ${
+                    isCurrent
+                      ? "bg-[#d4af37]/10 border-[#d4af37]/50 shadow-md ring-1 ring-[#d4af37]/30"
+                      : isReached
+                      ? "bg-white/[0.03] border-emerald-500/30 text-stone-300"
+                      : "bg-black/20 border-white/[0.05] text-stone-500 opacity-60"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <FontAwesomeIcon icon={tier.icon} className={isCurrent ? "text-[#d4af37]" : isReached ? "text-emerald-400" : "text-stone-600"} />
+                    {isCurrent ? (
+                      <span className="text-[9px] bg-[#d4af37] text-black px-1.5 py-0.2 rounded font-bold uppercase">Hiện tại</span>
+                    ) : isReached ? (
+                      <FontAwesomeIcon icon={faCheck} className="text-[10px] text-emerald-400" />
+                    ) : null}
+                  </div>
+                  <strong className={`block text-xs font-serif ${isCurrent ? "text-white" : isReached ? "text-stone-200" : "text-stone-500"}`}>
+                    {tier.name}
+                  </strong>
+                  <div className="text-[10px] text-stone-400">
+                    {tier.discount > 0 ? `Giảm ${tier.discount}%` : "Gốc 0%"}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Personal Information Card */}
         <div className="luxury-card p-6 sm:p-8 rounded-3xl border border-[#d4af37]/25 bg-gradient-to-br from-[#0c1811] via-[#08110c] to-[#050a07] text-white shadow-2xl relative overflow-hidden space-y-6">
           {/* Header Bar */}

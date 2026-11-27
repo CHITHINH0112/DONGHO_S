@@ -10,6 +10,7 @@ import {
   processApproval,
   getApprovals,
   getAuditLogs,
+  getBadgeCounts,
 } from '../controllers/admin.controller.js';
 import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 import { requireFields } from '../middlewares/validate.middleware.js';
@@ -37,5 +38,8 @@ router.put('/approvals/:id/process', authorizePositions('manager'), requireField
 
 // Xem nhật ký kiểm toán (Manager only)
 router.get('/audit-logs', authorizePositions('manager'), getAuditLogs);
+
+// Lấy số lượng thông báo / việc cần làm trên sidebar
+router.get('/badge-counts', getBadgeCounts);
 
 export default router;
