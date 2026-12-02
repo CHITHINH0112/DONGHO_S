@@ -16,7 +16,7 @@ import {
  */
 export const getFinancialOverview = async (startDate, endDate) => {
   const whereOrder = {
-    orderStatus: { [Op.ne]: 'cancelled' },
+    orderStatus: { [Op.notIn]: ['cancelled', 'returned'] },
   };
 
   const whereService = {
@@ -34,6 +34,9 @@ export const getFinancialOverview = async (startDate, endDate) => {
   } else if (startDate) {
     whereOrder.createdAt = { [Op.gte]: new Date(startDate) };
     whereService.createdAt = { [Op.gte]: new Date(startDate) };
+  } else if (endDate) {
+    whereOrder.createdAt = { [Op.lte]: new Date(endDate) };
+    whereService.createdAt = { [Op.lte]: new Date(endDate) };
   }
 
   // A. Thống kê đơn hàng đồng hồ
@@ -196,12 +199,17 @@ export const getRevenueChartData = async (days = 14) => {
     order: [['createdAt', 'ASC']],
   });
 
-  // Gom nhóm theo từng ngày (YYYY-MM-DD)
+  // Gom nhóm theo từng ngày (YYYY-MM-DD theo múi giờ local để không bị lệch ngày UTC)
+  const formatLocalDateKey = (dt) => {
+    const d = new Date(dt);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
   const chartMap = {};
   for (let i = 0; i < days; i++) {
     const d = new Date(cutoff);
     d.setDate(d.getDate() + i);
-    const key = d.toISOString().split('T')[0];
+    const key = formatLocalDateKey(d);
     const displayDate = `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}`;
     chartMap[key] = {
       date: key,
@@ -216,7 +224,7 @@ export const getRevenueChartData = async (days = 14) => {
   }
 
   for (const o of orders) {
-    const key = new Date(o.createdAt).toISOString().split('T')[0];
+    const key = formatLocalDateKey(o.createdAt);
     if (chartMap[key]) {
       const amt = Number(o.tongTienDonHang) || 0;
       chartMap[key].orderRevenue += amt;
@@ -231,7 +239,7 @@ export const getRevenueChartData = async (days = 14) => {
   }
 
   for (const s of serviceTickets) {
-    const key = new Date(s.createdAt).toISOString().split('T')[0];
+    const key = formatLocalDateKey(s.createdAt);
     if (chartMap[key]) {
       const amt = Number(s.finalAmount) || 0;
       chartMap[key].serviceRevenue += amt;

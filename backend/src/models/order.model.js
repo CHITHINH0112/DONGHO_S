@@ -57,13 +57,13 @@ export const Order = sequelize.define('Order', {
     field: 'Tong_Tien_Don_Hang',
   },
   paymentMethod: {
-    type: DataTypes.ENUM('cod', 'cash', 'card', 'bank_transfer', 'vnpay', 'momo'),
+    type: DataTypes.ENUM('cod', 'cash', 'card', 'credit_card', 'bank_transfer', 'vnpay', 'momo', 'mixed', 'split'),
     allowNull: false,
     defaultValue: 'cod',
     field: 'payment_method',
   },
   paymentStatus: {
-    type: DataTypes.ENUM('unpaid', 'paid', 'refunded'),
+    type: DataTypes.ENUM('unpaid', 'partially_paid', 'paid', 'refunded'),
     allowNull: false,
     defaultValue: 'unpaid',
     field: 'payment_status',

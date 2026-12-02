@@ -8,6 +8,12 @@ import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import apiClient from "@/lib/axios";
 import { watchAudio } from "@/utils/audio";
+import { normalizeImageUrl } from "@/utils/productMapper";
+import {
+  clearPendingUnpaidOrderHint,
+  readPendingUnpaidOrderHint,
+  savePendingUnpaidOrderHint,
+} from "@/utils/pendingPayment";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faCircleCheck,
@@ -87,23 +93,90 @@ function CheckoutSuccessContent() {
   const rawOrderId = searchParams.get("orderId") || vnpTxnRef;
   const orderId = rawOrderId && rawOrderId.includes("_") ? rawOrderId.split("_")[0] : rawOrderId;
   const vnpResponseCode = searchParams.get("vnp_ResponseCode");
-  const { orders, markOrderAsPaid } = useAuth();
+  const { user, orders, markOrderAsPaid } = useAuth();
   const { formatPrice, showToast } = useCart();
 
-  const currentOrder = orders.find((o) => o.id === orderId || (orderId && String(o.id).includes(orderId))) || orders[0];
+  const [fetchedOrder, setFetchedOrder] = useState<any>(null);
+  const [fetchingOrder, setFetchingOrder] = useState<boolean>(false);
+
+  // Đồng bộ trực tiếp đơn hàng thật từ DB nếu user đã đăng nhập
+  useEffect(() => {
+    if (!user) return;
+    const hint = readPendingUnpaidOrderHint(user.id);
+    const lookupId = orderId || (hint?.id ? String(hint.id) : null);
+    if (!lookupId) return;
+
+    let mounted = true;
+    setFetchingOrder(true);
+    apiClient
+      .get(`/orders/${encodeURIComponent(lookupId)}`)
+      .then((res) => {
+        if (mounted && res.data?.success && res.data?.data) {
+          setFetchedOrder(res.data.data);
+          if (res.data.data.paymentStatus === "paid") {
+            clearPendingUnpaidOrderHint(res.data.data.id);
+          }
+        }
+      })
+      .catch(() => {
+        // Fallback sang dữ liệu local nếu cần
+      })
+      .finally(() => {
+        if (mounted) setFetchingOrder(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [user, orderId]);
+
+  const localOrder = orderId
+    ? orders.find((o) => String(o.id) === String(orderId) || String(o.id).includes(orderId))
+    : orders[0];
+
+  const currentOrder: any = fetchedOrder
+    ? {
+        id: fetchedOrder.orderCode || String(fetchedOrder.id),
+        backendId: Number(fetchedOrder.id),
+        totalVND: Number(fetchedOrder.tongTienDonHang || 0),
+        totalUSD: Math.round(Number(fetchedOrder.tongTienDonHang || 0) / 25000),
+        paymentMethod:
+          fetchedOrder.paymentMethod === "cod" ? "armored_cod" : fetchedOrder.paymentMethod,
+        paymentStatus: fetchedOrder.paymentStatus === "paid" ? "paid" : "pending",
+        armoredTrackingCode: fetchedOrder.shipment?.trackingCode || `GHN-LUX-${fetchedOrder.id}`,
+        items: (fetchedOrder.items || []).map((it: any) => ({
+          quantity: Number(it.quantity || 1),
+          serialNumber: it.serials?.[0]?.serialNumber || "",
+          watch: {
+            brand: it.variant?.product?.brand?.name || "BRU_WATCH",
+            name: it.variant?.product?.name || "Đồng Hồ Chế Tác",
+            image:
+              it.variant?.images?.[0]?.imageUrl ||
+              it.variant?.product?.imageUrl ||
+              "/images/submariner-emerald.jpg",
+            priceVND: Number(it.giaSanPhamTaiLucDo || it.variant?.price || 0),
+            priceUSD: Math.round(
+              Number(it.giaSanPhamTaiLucDo || it.variant?.price || 0) / 25000
+            ),
+          },
+        })),
+      }
+    : localOrder;
 
   const [isPaid, setIsPaid] = useState<boolean>(currentOrder?.paymentStatus === "paid");
   const [paidReceipt, setPaidReceipt] = useState<any>(null);
   const [vnpayVerified, setVnpayVerified] = useState<boolean>(false);
   const [isRetryingVNPay, setIsRetryingVNPay] = useState(false);
+  const vnpVerifyInFlightRef = React.useRef<boolean>(false);
 
   // VNPay Return Callback Verification
   useEffect(() => {
-    if (!vnpResponseCode || vnpayVerified) return;
+    if (!vnpResponseCode || vnpayVerified || vnpVerifyInFlightRef.current) return;
 
     const queryString = window.location.search.replace(/^\?/, "");
     if (!queryString) return;
 
+    vnpVerifyInFlightRef.current = true;
     apiClient
       .get(`/payment/vnpay/callback?${queryString}`)
       .then((res) => {
@@ -123,6 +196,7 @@ function CheckoutSuccessContent() {
           if (targetId && markOrderAsPaid) {
             markOrderAsPaid(String(targetId));
           }
+          clearPendingUnpaidOrderHint(vnpData.orderId || targetId);
           watchAudio.chime();
           showToast("Xác thực thanh toán qua Cổng VNPay Sandbox thành công!");
         } else {
@@ -135,24 +209,52 @@ function CheckoutSuccessContent() {
         }
       })
       .catch((err) => {
+        vnpVerifyInFlightRef.current = false;
         console.warn("Lỗi xác thực callback VNPay:", err);
       });
-  }, [vnpResponseCode, vnpayVerified, orderId, markOrderAsPaid, showToast, searchParams]);
+  }, [vnpResponseCode, vnpayVerified, orderId]);
 
   // Đồng bộ trạng thái nếu order có cập nhật từ context
   useEffect(() => {
     if (currentOrder?.paymentStatus === "paid") {
       setIsPaid(true);
+      clearPendingUnpaidOrderHint(currentOrder?.backendId || currentOrder?.id);
+    } else if (currentOrder && vnpResponseCode !== "00") {
+      setIsPaid(false);
     }
-  }, [currentOrder?.paymentStatus]);
+  }, [currentOrder?.paymentStatus, currentOrder?.backendId, currentOrder?.id, vnpResponseCode]);
 
   // Thanh toán lại bằng VNPay
   const handleRetryVNPay = async () => {
     if (!currentOrder) return;
     setIsRetryingVNPay(true);
     try {
+      if (currentOrder.backendId) {
+        const res = await apiClient.post(`/orders/${currentOrder.backendId}/repay`, {
+          paymentMethod: "vnpay",
+        });
+        const repayUrl = res.data?.meta?.paymentUrl || res.data?.data?.paymentUrl;
+        if (repayUrl) {
+          savePendingUnpaidOrderHint(
+            {
+              id: currentOrder.backendId,
+              orderCode: currentOrder.id,
+              tongTienDonHang: currentOrder.totalVND,
+              paymentMethod: "vnpay",
+              paymentStatus: "unpaid",
+              orderStatus: "pending",
+              createdAt: fetchedOrder?.createdAt || new Date().toISOString(),
+              userId: user?.id ? Number(user.id) : null,
+            },
+            repayUrl
+          );
+          window.location.href = repayUrl;
+          return;
+        }
+      }
+
       const res = await apiClient.post("/payment/vnpay/create-url", {
-        orderId: currentOrder.id,
+        orderId: currentOrder.backendId || currentOrder.id,
         amount: currentOrder.totalVND,
         bankCode: "",
         orderInfo: `Thanh toan don hang #${currentOrder.id} tai BRU_WATCH`,
@@ -184,6 +286,7 @@ function CheckoutSuccessContent() {
     if (markOrderAsPaid) {
       markOrderAsPaid(currentOrder.id);
     }
+    clearPendingUnpaidOrderHint(currentOrder.backendId || currentOrder.id);
     watchAudio.chime();
     showToast("⚡ [DEV TEST] Đã giả lập thanh toán VNPay thành công!");
   };
@@ -195,13 +298,29 @@ function CheckoutSuccessContent() {
     showToast("🔄 Đã reset đơn hàng về trạng thái Chưa Thanh Toán để tiếp tục thử nghiệm!");
   };
 
+  if (!currentOrder && fetchingOrder) {
+    return (
+      <div className="min-h-screen pt-32 pb-20 px-4 text-center flex flex-col items-center justify-center gap-3">
+        <FontAwesomeIcon icon={faSpinner} className="w-7 h-7 text-[#d4af37] animate-spin" />
+        <p className="text-xs font-mono text-muted-foreground">
+          Đang đồng bộ thông tin đơn hàng từ hệ thống...
+        </p>
+      </div>
+    );
+  }
+
   if (!currentOrder) {
     return (
-      <div className="min-h-screen pt-32 pb-20 px-4 text-center">
-        <h2 className="font-serif text-2xl text-foreground">Không tìm thấy thông tin đơn hàng</h2>
-        <Link href="/" className="mt-4 inline-block text-xs font-mono text-[#d4af37] underline">
-          Về trang chủ
-        </Link>
+      <div className="min-h-screen pt-32 pb-20 px-4 text-center space-y-3">
+        <h2 className="font-serif text-2xl font-normal text-foreground">Không tìm thấy thông tin đơn hàng</h2>
+        <div className="flex items-center justify-center gap-4 pt-2">
+          <Link href="/account/orders" className="text-xs font-medium text-[#b38f28] dark:text-[#d4af37] hover:underline">
+            Xem lịch sử đơn mua
+          </Link>
+          <Link href="/" className="text-xs font-medium text-muted-foreground hover:text-foreground">
+            Về trang chủ
+          </Link>
+        </div>
       </div>
     );
   }
@@ -214,361 +333,292 @@ function CheckoutSuccessContent() {
 
   // Cấu hình tiêu đề & biểu tượng Hero
   let heroIcon = faCircleCheck;
-  let heroIconWrapper = "bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-emerald-950/50 scale-105";
-  let heroBadge = "BIÊN NHẬN ĐIỆN TỬ BẢO MẬT BRU_WATCH";
-  let heroTitle = "Giao Dịch Đã Hoàn Tất Thanh Toán";
+  let heroIconWrapper = "bg-emerald-500/15 border-emerald-400/40 text-emerald-500 dark:text-emerald-300";
+  let heroBadge = "Xác nhận thanh toán";
+  let heroTitle = "Thanh Toán Thành Công";
   let heroDescription = (
-    <span>Đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong> đã hoàn tất thanh toán. Xin cảm ơn quý khách đã tin tưởng.</span>
+    <span>Đơn hàng <strong className="text-[#b38f28] dark:text-[#d4af37]">#{currentOrder.id}</strong> đã hoàn tất thanh toán. Cảm ơn Quý khách.</span>
   );
 
   if (isPaid) {
     heroIcon = faCircleCheck;
-    heroIconWrapper = "bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-emerald-950/50 scale-105";
-    heroBadge = "XÁC NHẬN THANH TOÁN THÀNH CÔNG";
-    heroTitle = "Giao Dịch Đã Hoàn Tất Thanh Toán";
+    heroIconWrapper = "bg-emerald-500/15 border-emerald-400/40 text-emerald-500 dark:text-emerald-300";
+    heroBadge = "Đã thanh toán";
+    heroTitle = "Thanh Toán Thành Công";
     heroDescription = (
-      <span>Thanh toán cho đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong> đã được xác nhận thành công qua {paidReceipt?.gateway || "Cổng VNPay"}. Bộ phận Giám Đốc An Ninh đang tiến hành niêm phong kẹp chì bàn giao.</span>
+      <span>Đơn hàng <strong className="text-[#b38f28] dark:text-[#d4af37]">#{currentOrder.id}</strong> đã được xác nhận qua {paidReceipt?.gateway || "VNPay"} và đang chuẩn bị bàn giao.</span>
     );
   } else if (isCancelledVNPay) {
     heroIcon = faCircleExclamation;
-    heroIconWrapper = "bg-amber-500/20 border-amber-500/50 text-amber-400 shadow-amber-950/30 animate-pulse";
-    heroBadge = "PHIÊN GIAO DỊCH VNPAY ĐÃ BỊ HỦY (MÃ 24)";
-    heroTitle = "Giao Dịch Thanh Toán VNPay Đã Bị Hủy";
+    heroIconWrapper = "bg-amber-500/15 border-amber-500/40 text-amber-500 dark:text-amber-400";
+    heroBadge = "Giao dịch đã hủy";
+    heroTitle = "Thanh Toán VNPay Chưa Hoàn Tất";
     heroDescription = (
-      <span>Quý khách vừa bấm hủy phiên giao dịch trên Cổng VNPay. Đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong> vẫn đang được bảo lưu an toàn trong 24 giờ. Quý khách có thể tiến hành thanh toán lại ngay bên dưới.</span>
+      <span>Đơn hàng <strong className="text-[#b38f28] dark:text-[#d4af37]">#{currentOrder.id}</strong> vẫn được bảo lưu an toàn. Quý khách có thể thanh toán lại bên dưới.</span>
     );
   } else if (isFailedVNPay) {
     heroIcon = faTriangleExclamation;
-    heroIconWrapper = "bg-rose-500/20 border-rose-500/50 text-rose-400 shadow-rose-950/30 animate-pulse";
-    heroBadge = `THANH TOÁN VNPAY CHƯA HOÀN TẤT (MÃ ${vnpResponseCode})`;
-    heroTitle = "Giao Dịch VNPay Chưa Thành Công";
+    heroIconWrapper = "bg-rose-500/15 border-rose-500/40 text-rose-500 dark:text-rose-400";
+    heroBadge = `Chưa hoàn tất (Mã ${vnpResponseCode})`;
+    heroTitle = "Giao Dịch Chưa Thành Công";
     heroDescription = (
-      <span>{VNPAY_RESPONSE_MESSAGES[vnpResponseCode!]?.desc || `Giao dịch VNPay không thành công (Mã lỗi: ${vnpResponseCode}).`} Đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong> vẫn đang được bảo lưu an toàn.</span>
+      <span>{VNPAY_RESPONSE_MESSAGES[vnpResponseCode!]?.desc || `Giao dịch không thành công (Mã: ${vnpResponseCode}).`}</span>
     );
   } else if (isPendingVNPay) {
     heroIcon = faClock;
-    heroIconWrapper = "bg-amber-500/20 border-amber-500/50 text-amber-400 shadow-amber-950/30";
-    heroBadge = "CHỜ THANH TOÁN CỔNG VNPAY";
-    heroTitle = "Đơn Đặt Mua Đang Chờ Thanh Toán VNPay";
+    heroIconWrapper = "bg-amber-500/15 border-amber-500/40 text-amber-500 dark:text-amber-400";
+    heroBadge = "Chờ thanh toán";
+    heroTitle = "Đơn Hàng Chờ Thanh Toán";
     heroDescription = (
-      <span>Kính gửi Quý khách, đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong> đã được lưu trong hệ thống và đang chờ hoàn tất thanh toán qua Cổng VNPay.</span>
+      <span>Đơn hàng <strong className="text-[#b38f28] dark:text-[#d4af37]">#{currentOrder.id}</strong> đã được lưu và đang chờ thanh toán qua VNPay.</span>
     );
   } else if (isCODMethod) {
     heroIcon = faTruck;
-    heroIconWrapper = "bg-[#006039]/20 border-emerald-500/50 text-emerald-400 shadow-emerald-950/30";
-    heroBadge = "TIẾP NHẬN ĐƠN HÀNG COD THƯỢNG LƯU";
-    heroTitle = "Đơn Đặt Mua Đã Được Tiếp Nhận (COD)";
+    heroIconWrapper = "bg-[#006039]/15 border-[#d4af37]/35 text-[#d4af37]";
+    heroBadge = "Tiếp nhận đơn hàng";
+    heroTitle = "Đặt Hàng Thành Công (COD)";
     heroDescription = (
-      <span>Đơn hàng <strong className="text-[#d4af37]">#{currentOrder.id}</strong> sẽ được thanh toán trực tiếp khi nhân viên an ninh bàn giao và Quý khách kiểm định sản phẩm trên tay.</span>
+      <span>Đơn hàng <strong className="text-[#b38f28] dark:text-[#d4af37]">#{currentOrder.id}</strong> sẽ được thanh toán khi Quý khách kiểm tra và nhận đồng hồ.</span>
     );
   }
 
   return (
-    <div className="min-h-screen pt-28 pb-20 px-4 sm:px-8 max-w-4xl mx-auto">
-      {/* Success / Warning Badge & Header */}
+    <div className="relative min-h-screen pt-28 pb-24 px-4 sm:px-8 max-w-4xl mx-auto">
+      <div className="pointer-events-none fixed inset-0 overflow-hidden -z-10">
+        <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[640px] h-[320px] rounded-full bg-[#d4af37]/[0.04] blur-3xl" />
+      </div>
+
+      {/* Header */}
       <div className="text-center space-y-3 mb-10">
-        <div className={`w-18 h-18 rounded-full border-2 flex items-center justify-center mx-auto text-3xl shadow-xl transition-all duration-500 ${heroIconWrapper}`}>
+        <div className={`w-16 h-16 rounded-full border flex items-center justify-center mx-auto text-2xl shadow-lg transition-all duration-500 ${heroIconWrapper}`}>
           <FontAwesomeIcon icon={heroIcon} />
         </div>
-        <span className="text-[11px] font-mono tracking-[0.3em] uppercase text-[#d4af37] block">
+        <span className="text-xs font-medium tracking-[0.16em] uppercase text-[#b38f28] dark:text-[#d4af37] block">
           {heroBadge}
         </span>
-        <h1 className="font-serif text-2xl sm:text-4xl font-normal text-foreground">
+        <h1 className="font-serif text-3xl sm:text-4xl font-normal text-foreground">
           {heroTitle}
         </h1>
-        <p className="text-xs text-muted-foreground font-light max-w-lg mx-auto leading-relaxed">
+        <p className="text-sm text-muted-foreground font-light max-w-lg mx-auto leading-relaxed">
           {heroDescription}
         </p>
       </div>
 
-      <div className="space-y-8">
-        {/* ======================================================== */}
-        {/* KHỐI 1: NẾU ĐÃ THANH TOÁN THÀNH CÔNG VNPAY                */}
-        {/* ======================================================== */}
+      <div className="space-y-6">
+        {/* KHỐI 1: ĐÃ THANH TOÁN VNPAY */}
         {isPaid && (
-          <div className="rounded-3xl bg-gradient-to-br from-[#006039]/25 via-card to-[#070e0a] border-2 border-emerald-500/60 p-6 sm:p-8 shadow-2xl relative overflow-hidden space-y-5 animate-scaleUp">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-emerald-500/30 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center text-xl shadow-lg shadow-emerald-950/40">
-                  <FontAwesomeIcon icon={faCheck} />
-                </div>
-                <div>
-                  <span className="text-[10px] font-mono tracking-widest text-[#d4af37] uppercase block">
-                    {paidReceipt?.gateway || "CỔNG THANH TOÁN VNPAY SANDBOX"} • GIAO DỊCH TRỰC TUYẾN
-                  </span>
-                  <h3 className="font-serif text-lg sm:text-xl font-normal text-emerald-300">
-                    Giao Dịch Đã Được Xác Nhận Thành Công
-                  </h3>
-                </div>
+          <div className="rounded-3xl bg-card/95 dark:bg-gradient-to-br dark:from-[#006039]/20 dark:via-[#0b1510] dark:to-[#070e0a] border border-emerald-500/30 p-6 sm:p-8 shadow-lg space-y-5">
+            <div className="flex items-center gap-3.5 border-b border-black/[0.06] dark:border-white/[0.06] pb-4">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-lg">
+                <FontAwesomeIcon icon={faCheck} />
               </div>
-
+              <div>
+                <span className="text-xs text-[#b38f28] dark:text-[#d4af37] font-medium block">
+                  {paidReceipt?.gateway || "Cổng thanh toán VNPay"}
+                </span>
+                <h3 className="font-serif text-lg sm:text-xl font-normal text-foreground">
+                  Giao Dịch Đã Xác Nhận
+                </h3>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-              <div className="p-3.5 rounded-2xl bg-black/40 border border-emerald-500/20 space-y-1">
-                <span className="text-muted-foreground block text-[10px] uppercase">Số Tiền Tiếp Nhận</span>
-                <span className="text-emerald-400 font-serif text-base font-semibold block">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-sm">
+              <div className="p-4 rounded-2xl bg-secondary/40 dark:bg-black/35 border border-black/[0.05] dark:border-white/[0.06] space-y-1">
+                <span className="text-muted-foreground block text-xs">Số tiền</span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-serif text-lg font-medium block tabular-nums">
                   {formatPrice(currentOrder.totalUSD, currentOrder.totalVND)}
                 </span>
               </div>
-              <div className="p-3.5 rounded-2xl bg-black/40 border border-emerald-500/20 space-y-1">
-                <span className="text-muted-foreground block text-[10px] uppercase">Ngân Hàng Thanh Toán</span>
-                <span className="text-foreground font-semibold block">
-                  {paidReceipt?.bankCode || "Ngân hàng NCB (VNPay)"}
+              <div className="p-4 rounded-2xl bg-secondary/40 dark:bg-black/35 border border-black/[0.05] dark:border-white/[0.06] space-y-1">
+                <span className="text-muted-foreground block text-xs">Ngân hàng</span>
+                <span className="text-foreground font-medium block">
+                  {paidReceipt?.bankCode || "NCB (VNPay)"}
                 </span>
               </div>
-              <div className="p-3.5 rounded-2xl bg-black/40 border border-emerald-500/20 space-y-1">
-                <span className="text-muted-foreground block text-[10px] uppercase">Mã Tham Chiếu GD</span>
-                <span className="text-[#d4af37] font-semibold block truncate">
+              <div className="p-4 rounded-2xl bg-secondary/40 dark:bg-black/35 border border-black/[0.05] dark:border-white/[0.06] space-y-1">
+                <span className="text-muted-foreground block text-xs">Mã tham chiếu</span>
+                <span className="text-[#b38f28] dark:text-[#d4af37] font-medium block truncate tabular-nums">
                   {paidReceipt?.referenceCode || `VNP_${currentOrder.id}`}
                 </span>
               </div>
             </div>
-
-            <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 text-xs text-emerald-300/90 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <p className="leading-relaxed">
-                Sản phẩm của Quý khách đã chính thức bước vào khâu niêm phong và chuẩn bị bàn giao vận chuyển.
-              </p>
-            </div>
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* KHỐI 2: NẾU ĐƠN VNPAY CHƯA THANH TOÁN (HỦY / LỖI / CHỜ THANH TOÁN)        */}
-        {/* ========================================================================= */}
+        {/* KHỐI 2: VNPAY CHƯA THANH TOÁN */}
         {!isPaid && !isCODMethod && (
-          <div className="rounded-3xl bg-gradient-to-br from-amber-950/20 via-card to-black/60 border-2 border-amber-500/50 p-6 sm:p-8 shadow-2xl relative overflow-hidden space-y-6 animate-scaleUp">
-            {/* Header Card */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-amber-500/20 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center justify-center text-xl shadow-lg shadow-amber-950/30">
+          <div className="rounded-3xl bg-card/95 dark:bg-gradient-to-br dark:from-amber-950/20 dark:via-[#0b1510] dark:to-[#070e0a] border border-amber-500/30 p-6 sm:p-8 shadow-lg space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-black/[0.06] dark:border-white/[0.06] pb-4">
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 text-amber-500 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center text-lg">
                   <FontAwesomeIcon icon={faCreditCard} />
                 </div>
                 <div>
-                  <span className="text-[10px] font-mono tracking-widest text-[#d4af37] uppercase block">
-                    CỔNG THANH TOÁN TRỰC TUYẾN VNPAY • ATM NỘI ĐỊA & VNPAY-QR
+                  <span className="text-xs text-[#b38f28] dark:text-[#d4af37] font-medium block">
+                    Cổng thanh toán VNPay
                   </span>
-                  <h3 className="font-serif text-lg sm:text-xl font-normal text-amber-200">
-                    {isCancelledVNPay ? "Phiên Giao Dịch Đã Bị Hủy Bỏ" : isFailedVNPay ? "Giao Dịch VNPay Chưa Hoàn Tất" : "Đang Chờ Quý Khách Thanh Toán"}
+                  <h3 className="font-serif text-lg sm:text-xl font-normal text-foreground">
+                    {isCancelledVNPay ? "Đã Hủy Phiên Giao Dịch" : isFailedVNPay ? "Thanh Toán Chưa Thành Công" : "Chờ Thanh Toán"}
                   </h3>
                 </div>
               </div>
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-mono">
-                <FontAwesomeIcon icon={faCircleExclamation} className="text-amber-400 text-xs" />
-                <span>{isCancelledVNPay ? "ĐÃ HỦY (MÃ 24)" : isFailedVNPay ? `LỖI (MÃ ${vnpResponseCode})` : "CHƯA THANH TOÁN"}</span>
-              </div>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30 text-xs font-medium w-fit">
+                <FontAwesomeIcon icon={faCircleExclamation} className="w-3 h-3" />
+                <span>{isCancelledVNPay ? "Đã hủy" : isFailedVNPay ? `Mã lỗi ${vnpResponseCode}` : "Chưa thanh toán"}</span>
+              </span>
             </div>
 
-            {/* Thông báo lý do rõ ràng */}
-            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200/90 space-y-1.5 leading-relaxed">
-              <div className="flex items-center gap-2 text-amber-300 font-semibold font-mono text-xs uppercase">
-                <FontAwesomeIcon icon={faCircleExclamation} className="text-amber-400" />
-                <span>
-                  {isCancelledVNPay
-                    ? "Quý khách vừa bấm Hủy giao dịch trên Cổng VNPay"
-                    : isFailedVNPay
-                      ? (VNPAY_RESPONSE_MESSAGES[vnpResponseCode!]?.title || "Giao dịch VNPay chưa hoàn tất")
-                      : "Đơn hàng đang chờ thanh toán qua VNPay"}
-                </span>
-              </div>
-              <p className="text-[11px] text-amber-200/80">
-                {isCancelledVNPay ? (
-                  <>
-                    Quý khách đã chủ động hủy thanh toán tại trang thanh toán của VNPay. Đơn hàng của Quý khách vẫn được <strong>bảo lưu trong 24 giờ</strong> với đầy đủ giá trị ưu đãi và phân bổ số serial cấp tạm. Quý khách có thể bấm <strong>&ldquo;Thanh Toán Lại Bằng Cổng VNPay&rdquo;</strong> bên dưới để hoàn tất giao dịch bất cứ lúc nào.
-                  </>
-                ) : isFailedVNPay ? (
-                  <>
-                    {VNPAY_RESPONSE_MESSAGES[vnpResponseCode!]?.desc || "Giao dịch không thành công."} Quý khách có thể bấm thanh toán lại bằng VNPay để chọn lại ngân hàng hoặc thử lại.
-                  </>
-                ) : (
-                  <>
-                    Đơn hàng đã được lưu an toàn trong hệ thống. Quý khách vui lòng hoàn tất thanh toán để kích hoạt quy trình niêm phong kẹp chì và xuất kho vận chuyển.
-                  </>
-                )}
-              </p>
-            </div>
-
-            {/* Tóm tắt số tiền */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-              <div className="p-3.5 rounded-2xl bg-black/40 border border-amber-500/20 space-y-1">
-                <span className="text-muted-foreground block text-[10px] uppercase">Số Tiền Cần Thanh Toán</span>
-                <span className="text-[#d4af37] font-serif text-base font-semibold block">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-sm">
+              <div className="p-4 rounded-2xl bg-secondary/40 dark:bg-black/35 border border-black/[0.05] dark:border-white/[0.06] space-y-1">
+                <span className="text-muted-foreground block text-xs">Số tiền cần thanh toán</span>
+                <span className="text-[#b38f28] dark:text-[#d4af37] font-serif text-lg font-medium block tabular-nums">
                   {formatPrice(currentOrder.totalUSD, currentOrder.totalVND)}
                 </span>
               </div>
-              <div className="p-3.5 rounded-2xl bg-black/40 border border-amber-500/20 space-y-1">
-                <span className="text-muted-foreground block text-[10px] uppercase">Cổng Thanh Toán</span>
-                <span className="text-foreground font-semibold block">
-                  VNPay Sandbox (ATM / VNPAY-QR)
-                </span>
+              <div className="p-4 rounded-2xl bg-secondary/40 dark:bg-black/35 border border-black/[0.05] dark:border-white/[0.06] space-y-1">
+                <span className="text-muted-foreground block text-xs">Phương thức</span>
+                <span className="text-foreground font-medium block">VNPay (ATM / QR)</span>
               </div>
-              <div className="p-3.5 rounded-2xl bg-black/40 border border-amber-500/20 space-y-1">
-                <span className="text-muted-foreground block text-[10px] uppercase">Mã Đơn Hàng</span>
-                <span className="text-foreground font-semibold block truncate">
-                  {currentOrder.id}
-                </span>
+              <div className="p-4 rounded-2xl bg-secondary/40 dark:bg-black/35 border border-black/[0.05] dark:border-white/[0.06] space-y-1">
+                <span className="text-muted-foreground block text-xs">Mã đơn hàng</span>
+                <span className="text-foreground font-medium block truncate tabular-nums">{currentOrder.id}</span>
               </div>
             </div>
 
-            {/* Hàng nút hành động chính */}
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="w-full sm:w-auto">
-                {/* Nút Thanh Toán Lại VNPay */}
-                <button
-                  type="button"
-                  disabled={isRetryingVNPay}
-                  onClick={handleRetryVNPay}
-                  className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-[#d4af37] hover:bg-[#b8952b] text-black font-semibold text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2.5 shadow-xl shadow-amber-950/40 transition-all hover:scale-102 cursor-pointer"
-                >
-                  {isRetryingVNPay ? (
-                    <FontAwesomeIcon icon={faSpinner} className="animate-spin text-black" />
-                  ) : (
-                    <FontAwesomeIcon icon={faBolt} className="text-black" />
-                  )}
-                  <span>{isRetryingVNPay ? "Đang Kết Nối VNPay..." : "Thanh Toán Lại Bằng Cổng VNPay"}</span>
-                </button>
-              </div>
+            <div className="pt-1 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <button
+                type="button"
+                disabled={isRetryingVNPay}
+                onClick={handleRetryVNPay}
+                className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-gradient-to-r from-[#d4af37] to-[#b89225] text-black font-semibold text-xs uppercase tracking-[0.12em] flex items-center justify-center gap-2 shadow-lg shadow-[#d4af37]/20 hover:brightness-105 transition-all cursor-pointer"
+              >
+                {isRetryingVNPay ? (
+                  <FontAwesomeIcon icon={faSpinner} className="animate-spin" />
+                ) : (
+                  <FontAwesomeIcon icon={faBolt} />
+                )}
+                <span>{isRetryingVNPay ? "Đang Kết Nối..." : "Thanh Toán Lại Qua VNPay"}</span>
+              </button>
 
-              {/* Dev Test Controls */}
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                <button
-                  type="button"
-                  onClick={handleSimulateVNPaySuccess}
-                  className="px-3 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 hover:text-white text-[11px] font-mono flex items-center gap-1.5 cursor-pointer transition-all"
-                  title="Giả lập thanh toán VNPay thành công ngay lập tức để test giao diện nhận hàng"
-                >
-                  <FontAwesomeIcon icon={faCheck} className="text-emerald-400 text-xs" />
-                  <span>⚡ [TEST] Giả Lập Trả Tiền Thành Công</span>
-                </button>
+              {process.env.NODE_ENV === "development" && (
+                <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                  <button
+                    type="button"
+                    onClick={handleSimulateVNPaySuccess}
+                    className="px-3.5 py-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-all"
+                    title="Giả lập thanh toán VNPay thành công để test"
+                  >
+                    <FontAwesomeIcon icon={faCheck} className="w-3 h-3" />
+                    <span>Giả lập thành công</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={handleResetPayment}
-                  className="px-3 py-2 rounded-xl bg-muted/30 hover:bg-muted/60 border border-border text-muted-foreground hover:text-white text-[11px] font-mono flex items-center gap-1 cursor-pointer transition-all"
-                  title="Xóa cache và đưa đơn về trạng thái chưa thanh toán để test lại"
-                >
-                  <FontAwesomeIcon icon={faRotateRight} className="w-2.5 h-2.5 text-[#d4af37]" />
-                  <span>🔄 Reset</span>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={handleResetPayment}
+                    className="px-3.5 py-2.5 rounded-xl bg-secondary/40 dark:bg-white/[0.04] hover:bg-secondary dark:hover:bg-white/[0.08] border border-black/[0.06] dark:border-white/[0.08] text-muted-foreground hover:text-foreground text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-all"
+                    title="Đặt lại trạng thái chưa thanh toán"
+                  >
+                    <FontAwesomeIcon icon={faRotateRight} className="w-3 h-3 text-[#d4af37]" />
+                    <span>Reset</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* KHỐI 3: NẾU LÀ ĐƠN COD (THANH TOÁN KHI NHẬN HÀNG)                         */}
-        {/* ========================================================================= */}
+        {/* KHỐI 3: COD */}
         {!isPaid && isCODMethod && (
-          <div className="rounded-3xl bg-card border border-emerald-500/30 p-6 sm:p-8 shadow-2xl relative overflow-hidden space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center text-xl">
+          <div className="rounded-3xl bg-card/95 dark:bg-gradient-to-b dark:from-[#0e1a13] dark:to-[#08100c] border border-[#d4af37]/20 p-6 sm:p-8 shadow-sm space-y-3">
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-[#006039]/15 text-[#d4af37] border border-[#d4af37]/25 flex items-center justify-center text-lg">
                 <FontAwesomeIcon icon={faTruck} />
               </div>
               <div>
-                <span className="text-[10px] font-mono tracking-widest text-[#d4af37] uppercase block">
-                  PHƯƠNG THỨC COD • KIỂM ĐỊNH TRỰC TIẾP
-                </span>
                 <h3 className="font-serif text-lg sm:text-xl font-normal text-foreground">
-                  Thanh Toán Tiền Mặt Khi Nhận Hàng
+                  Thanh Toán Khi Nhận Hàng (COD)
                 </h3>
+                <p className="text-xs sm:text-[13px] text-muted-foreground font-light">
+                  Quý khách được mở hộp kiểm tra số Serial trước khi thanh toán.
+                </p>
               </div>
             </div>
-            <p className="text-xs text-muted-foreground font-light leading-relaxed">
-              Quý khách sẽ được mở hộp niêm phong, kiểm định máy đo cơ khí và số serial chính hãng trên cổ tay trước khi tiến hành thanh toán cho nhân viên bảo an vận chuyển.
-            </p>
           </div>
         )}
 
-        {/* Security Dispatch Route & Armored Vehicle Details */}
-        <div className="rounded-3xl bg-card border border-border p-6 sm:p-7 space-y-4 shadow-lg">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#006039]/20 text-emerald-400 border border-[#006039]/40 flex items-center justify-center">
-              <FontAwesomeIcon icon={faTruck} className="w-4 h-4 text-[#d4af37]" />
-            </div>
-            <div>
-              <h3 className="font-serif text-lg font-normal text-foreground">
-                Tiến Trình Giao Nhận Hàng
-              </h3>
-              <p className="text-xs font-mono text-muted-foreground">
-                Mã vận đơn bảo an: <strong className="text-[#d4af37]">{currentOrder.armoredTrackingCode}</strong>
-              </p>
-            </div>
+        {/* Delivery Steps */}
+        <div className="rounded-3xl bg-card/95 dark:bg-gradient-to-b dark:from-[#0d1812]/90 dark:to-[#08100c]/95 border border-[#d4af37]/15 p-6 sm:p-7 space-y-4 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 className="font-serif text-lg font-normal text-foreground">
+              Tiến Trình Giao Nhận
+            </h3>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              Mã vận đơn: <strong className="text-[#b38f28] dark:text-[#d4af37] font-medium">{currentOrder.armoredTrackingCode}</strong>
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-            <div className="p-4 rounded-2xl bg-muted/30 border border-border text-xs space-y-1">
-              <span className="text-[10px] font-mono uppercase text-muted-foreground block">
-                Bước 1 • Niêm Phong
-              </span>
-              <strong className="text-foreground block font-serif">Kẹp Chì Điện Tử</strong>
-              <p className="text-muted-foreground text-[11px] font-light">
-                Đồng hồ được đặt trong hộp cao cấp, đảm bảo an toàn.
-              </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="p-4 rounded-2xl bg-secondary/40 dark:bg-white/[0.02] border border-black/[0.05] dark:border-white/[0.06] space-y-1">
+              <span className="text-xs text-[#b38f28] dark:text-[#d4af37] font-medium block">1. Đóng gói</span>
+              <strong className="text-foreground block font-serif text-sm font-medium">Kiểm định & niêm phong</strong>
+              <p className="text-muted-foreground text-xs font-light">Kiểm tra ngoại quan và số Serial.</p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-muted/30 border border-border text-xs space-y-1">
-              <span className="text-[10px] font-mono uppercase text-muted-foreground block">
-                Bước 2 • Vận Chuyển
-              </span>
-              <strong className="text-foreground block font-serif">Đang Giao Hàng</strong>
-              <p className="text-muted-foreground text-[11px] font-light">
-                Di chuyển theo tuyến đường bí mật được mã hóa thời gian thực.
-              </p>
+            <div className="p-4 rounded-2xl bg-secondary/40 dark:bg-white/[0.02] border border-black/[0.05] dark:border-white/[0.06] space-y-1">
+              <span className="text-xs text-[#b38f28] dark:text-[#d4af37] font-medium block">2. Vận chuyển</span>
+              <strong className="text-foreground block font-serif text-sm font-medium">Giao hàng bảo hiểm</strong>
+              <p className="text-muted-foreground text-xs font-light">Bảo hiểm 100% giá trị đơn hàng.</p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-muted/30 border border-border text-xs space-y-1">
-              <span className="text-[10px] font-mono uppercase text-muted-foreground block">
-                Bước 3 • Bàn Giao Tận Tay
-              </span>
-              <strong className="text-foreground block font-serif">Kiểm Tra Trên Cổ Tay</strong>
-              <p className="text-muted-foreground text-[11px] font-light">
-                Quý khách ký nhận và kích hoạt thẻ bảo hành điện tử chính hãng.
-              </p>
+            <div className="p-4 rounded-2xl bg-secondary/40 dark:bg-white/[0.02] border border-black/[0.05] dark:border-white/[0.06] space-y-1">
+              <span className="text-xs text-[#b38f28] dark:text-[#d4af37] font-medium block">3. Bàn giao</span>
+              <strong className="text-foreground block font-serif text-sm font-medium">Nhận máy & bảo hành</strong>
+              <p className="text-muted-foreground text-xs font-light">Kích hoạt thẻ bảo hành điện tử.</p>
             </div>
           </div>
         </div>
 
-        {/* Assigned Timepieces & Allocated Serials */}
-        <div className="rounded-3xl bg-card border border-border p-6 sm:p-7 space-y-4 shadow-lg">
-          <h4 className="font-serif text-base font-normal text-foreground flex items-center justify-between">
-            <span>Danh Sách Kiệt Tác & Số Serial Cấp Tạm</span>
-            <span className="text-xs font-mono text-emerald-400">
-              Đã Chứng Nhận
+        {/* Ordered Items */}
+        <div className="rounded-3xl bg-card/95 dark:bg-gradient-to-b dark:from-[#0d1812]/90 dark:to-[#08100c]/95 border border-[#d4af37]/15 p-6 sm:p-7 space-y-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h3 className="font-serif text-lg font-normal text-foreground">
+              Sản Phẩm Đã Đặt
+            </h3>
+            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              Chính hãng
             </span>
-          </h4>
+          </div>
 
-          <div className="divide-y divide-border/60">
-            {currentOrder.items.map((item, idx) => (
-              <div
-                key={idx}
-                className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="relative w-14 h-14 rounded-xl bg-black/40 border border-border overflow-hidden shrink-0">
+          <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+            {(currentOrder.items as any[]).map((item: any, idx: number) => (
+              <div key={idx} className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="relative w-14 h-14 rounded-2xl bg-secondary/40 dark:bg-black/40 border border-[#d4af37]/15 overflow-hidden shrink-0">
                     <Image
-                      src={item.watch.image}
+                      src={normalizeImageUrl(item.watch.image)}
                       alt={item.watch.name}
                       fill
-                      className="object-contain p-1"
+                      unoptimized
+                      className="object-contain p-1.5"
                     />
                   </div>
                   <div>
-                    <span className="text-[10px] font-mono uppercase text-[#d4af37]">
+                    <span className="text-[11px] font-medium text-[#b38f28] dark:text-[#d4af37]">
                       {item.watch.brand}
                     </span>
-                    <h5 className="font-serif text-sm font-medium text-foreground">
+                    <h4 className="font-serif text-sm sm:text-base font-medium text-foreground">
                       {item.watch.name}
-                    </h5>
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#d4af37]/10 border border-[#d4af37]/25 text-[10px] font-mono text-[#d4af37] mt-1">
-                      <FontAwesomeIcon icon={faCertificate} className="w-2.5 h-2.5" />
-                      <span>Số Serial: <strong>{item.serialNumber}</strong></span>
+                    </h4>
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#d4af37]/10 border border-[#d4af37]/20 text-xs text-[#b38f28] dark:text-[#d4af37] mt-1">
+                      <FontAwesomeIcon icon={faCertificate} className="w-3 h-3" />
+                      <span>Serial: <strong className="font-medium">{item.serialNumber}</strong></span>
                     </div>
                   </div>
                 </div>
 
-                <div className="text-right font-mono text-xs">
+                <div className="text-right text-xs sm:text-sm">
                   <span className="text-muted-foreground">x{item.quantity}</span>
-                  <div className="font-semibold text-foreground font-serif text-sm mt-0.5">
+                  <div className="font-medium text-foreground font-serif text-sm sm:text-base mt-0.5 tabular-nums">
                     {formatPrice(item.watch.priceUSD * item.quantity, item.watch.priceVND * item.quantity)}
                   </div>
                 </div>
@@ -578,18 +628,18 @@ function CheckoutSuccessContent() {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-2">
           <Link
-            href="/account/orders"
-            className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-[#d4af37] hover:bg-[#b8952b] text-black font-semibold text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-transform hover:scale-102"
+            href={currentOrder.backendId ? `/account/orders/${currentOrder.backendId}` : "/account/orders"}
+            className="w-full sm:w-auto px-7 py-3.5 rounded-full bg-gradient-to-r from-[#d4af37] to-[#b89225] text-black font-semibold text-xs uppercase tracking-[0.12em] flex items-center justify-center gap-2 shadow-lg shadow-[#d4af37]/20 hover:brightness-105 transition-all"
           >
             <FontAwesomeIcon icon={faBoxArchive} className="w-3.5 h-3.5" />
-            <span>Theo Dõi Vận Đơn Tại Hồ Sơ</span>
+            <span>{currentOrder.backendId ? "Chi Tiết & Thanh Toán Đơn" : "Theo Dõi Đơn Hàng"}</span>
           </Link>
 
           <Link
             href="/warranty"
-            className="w-full sm:w-auto px-7 py-3.5 rounded-full border border-border hover:border-[#d4af37] text-foreground text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
+            className="w-full sm:w-auto px-6 py-3.5 rounded-full border border-[#d4af37]/25 hover:border-[#d4af37]/60 text-foreground text-xs uppercase tracking-[0.12em] font-medium flex items-center justify-center gap-2 transition-colors"
           >
             <FontAwesomeIcon icon={faShieldHalved} className="w-3.5 h-3.5 text-[#d4af37]" />
             <span>Tra Cứu Bảo Hành</span>
@@ -597,10 +647,10 @@ function CheckoutSuccessContent() {
 
           <Link
             href="/"
-            className="w-full sm:w-auto px-6 py-3.5 rounded-full border border-border hover:bg-muted text-muted-foreground hover:text-foreground text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
+            className="w-full sm:w-auto px-6 py-3.5 rounded-full border border-black/[0.08] dark:border-white/[0.1] hover:bg-secondary/50 dark:hover:bg-white/[0.05] text-muted-foreground hover:text-foreground text-xs uppercase tracking-[0.12em] font-medium flex items-center justify-center gap-2 transition-colors"
           >
             <FontAwesomeIcon icon={faHouse} className="w-3 h-3" />
-            <span>Về Trang Chủ</span>
+            <span>Trang Chủ</span>
           </Link>
         </div>
       </div>
@@ -612,8 +662,8 @@ export default function CheckoutSuccessPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-background flex items-center justify-center text-[#d4af37] font-mono text-xs">
-          <span>Đang tạo biên lai bảo mật điện tử...</span>
+        <div className="min-h-screen bg-background flex items-center justify-center text-[#d4af37] text-xs font-medium">
+          <span>Đang tạo biên lai điện tử...</span>
         </div>
       }
     >

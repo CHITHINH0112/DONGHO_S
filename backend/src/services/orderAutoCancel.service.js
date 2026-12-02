@@ -1,13 +1,14 @@
 import { Op } from 'sequelize';
 import {
+  sequelize,
   Order,
   OrderItem,
   SerialNumber,
   Shipment,
-  OrderVoucher,
-  Voucher,
-  AuditLog,
 } from '../models/index.js';
+import { refundOrderVouchers } from './crm.service.js';
+import { recordAuditLog } from '../middlewares/audit.middleware.js';
+import { emitAdminEvent } from './realtime.service.js';
 
 /**
  * Tự động quét và hủy các đơn hàng Online trả trước quá hạn thanh toán
@@ -54,52 +55,76 @@ export const autoCancelExpiredUnpaidOrders = async (timeoutMinutes = 15) => {
     let cancelledCount = 0;
 
     for (const order of expiredOrders) {
+      const transaction = await sequelize.transaction();
       try {
-        order.orderStatus = 'cancelled';
-        await order.save();
+        const lockedOrder = await Order.findByPk(order.id, {
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!lockedOrder || lockedOrder.orderStatus !== 'pending' || lockedOrder.paymentStatus !== 'unpaid') {
+          await transaction.rollback();
+          continue;
+        }
+
+        lockedOrder.orderStatus = 'cancelled';
+        await lockedOrder.save({ transaction });
 
         // Cập nhật shipment status sang cancelled nếu có
-        await Shipment.update({ status: 'cancelled' }, { where: { orderId: order.id } });
+        await Shipment.update({ status: 'cancelled' }, { where: { orderId: lockedOrder.id }, transaction });
 
         // Giải phóng số Seri đang giữ chỗ (reserved -> available)
         for (const item of order.items || []) {
           for (const s of item.serials || []) {
-            if (s.status === 'reserved') {
-              s.status = 'available';
-              s.note = `[TỰ ĐỘNG GIẢI PHÓNG] Đơn #${order.orderCode} quá hạn thanh toán ${timeoutMinutes}p`;
-              await s.save();
-            }
+            await SerialNumber.update(
+              {
+                status: 'available',
+                note: `[TỰ ĐỘNG GIẢI PHÓNG] Đơn #${lockedOrder.orderCode} quá hạn thanh toán ${timeoutMinutes}p`,
+              },
+              {
+                where: { id: s.id, status: 'reserved' },
+                transaction,
+              }
+            );
           }
         }
 
-        // Hoàn trả voucher nếu có sử dụng
-        const orderVouchers = await OrderVoucher.findAll({ where: { orderId: order.id } });
-        for (const ov of orderVouchers) {
-          if (ov.voucherId) {
-            await Voucher.decrement('currentUses', {
-              by: 1,
-              where: { id: ov.voucherId, currentUses: { [Op.gt]: 0 } },
-            }).catch(() => {});
-          }
-        }
+        // Hoàn trả voucher + bật lại UserVoucher trong ví khách hàng
+        await refundOrderVouchers(lockedOrder.id, transaction);
 
-        // Ghi Audit Log hệ thống
-        await AuditLog.create({
-          adminId: null,
-          action: 'AUTO_CANCEL_EXPIRED_ORDER',
-          targetType: 'orders',
-          targetId: order.id,
-          details: `[TỰ ĐỘNG HỦY ĐƠN QUÁ HẠN] Đơn hàng online #${order.orderCode} (${order.paymentMethod}) bị hủy tự động do quá hạn thanh toán ${timeoutMinutes} phút. Toàn bộ serial đã được trả lại kho.`,
+        await transaction.commit();
+
+        // Ghi Audit Log hệ thống đúng schema
+        await recordAuditLog({
+          actorType: 'system',
+          actorId: null,
+          action: 'update',
+          tableName: 'orders',
+          recordId: lockedOrder.id,
+          note: `[TỰ ĐỘNG HỦY ĐƠN QUÁ HẠN] Đơn hàng online #${lockedOrder.orderCode} (${lockedOrder.paymentMethod}) bị hủy tự động do quá hạn thanh toán ${timeoutMinutes} phút. Toàn bộ serial đã được trả lại kho.`,
         }).catch(() => {});
 
         cancelledCount++;
       } catch (orderErr) {
+        if (transaction && !transaction.finished) {
+          await transaction.rollback().catch(() => {});
+        }
         console.error(`[AutoCancel Error] Lỗi khi hủy đơn #${order.id}:`, orderErr.message);
       }
     }
 
     if (cancelledCount > 0) {
       console.log(`[AutoCancel] Đã hủy thành công ${cancelledCount} đơn hàng quá hạn thanh toán và giải phóng kho.`);
+      emitAdminEvent({
+        topic: 'orders',
+        action: 'auto_cancelled',
+        summary: `Tự động hủy ${cancelledCount} đơn quá hạn thanh toán`,
+        positions: ['sales', 'warehouse'],
+      });
+      emitAdminEvent({
+        topic: 'inventory',
+        action: 'released',
+        positions: ['warehouse'],
+      });
     }
 
     return cancelledCount;

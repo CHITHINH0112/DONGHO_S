@@ -63,6 +63,13 @@ export const getOrCreateCart = async (userId) => {
 };
 
 export const addItemToCart = async (userId, variantId, quantity = 1) => {
+  const qty = Number(quantity);
+  if (!Number.isInteger(qty) || qty <= 0) {
+    const error = new Error('Số lượng thêm vào giỏ hàng phải là số nguyên dương');
+    error.statusCode = 400;
+    throw error;
+  }
+
   const [cart] = await Cart.findOrCreate({ where: { userId } });
 
   const variant = await ProductVariant.findByPk(variantId, {
@@ -79,6 +86,12 @@ export const addItemToCart = async (userId, variantId, quantity = 1) => {
     ? variant.serialNumbers.filter(s => s.status === 'available').length
     : 99;
 
+  if (availableStock <= 0) {
+    const error = new Error('Phiên bản đồng hồ này hiện đã hết hàng trong kho');
+    error.statusCode = 400;
+    throw error;
+  }
+
   let cartItem = await CartItem.findOne({
     where: {
       cartId: cart.id,
@@ -87,9 +100,9 @@ export const addItemToCart = async (userId, variantId, quantity = 1) => {
   });
 
   const currentQty = cartItem ? cartItem.quantity : 0;
-  const targetQty = currentQty + Number(quantity);
+  const targetQty = currentQty + qty;
 
-  if (availableStock > 0 && targetQty > availableStock) {
+  if (targetQty > availableStock) {
     const error = new Error(`Kho chỉ còn ${availableStock} sản phẩm khả dụng cho phiên bản này`);
     error.statusCode = 400;
     throw error;
@@ -102,7 +115,7 @@ export const addItemToCart = async (userId, variantId, quantity = 1) => {
     cartItem = await CartItem.create({
       cartId: cart.id,
       variantId,
-      quantity: Number(quantity),
+      quantity: qty,
     });
   }
 
@@ -131,12 +144,21 @@ export const updateItemQuantity = async (userId, itemId, quantity) => {
   if (newQty <= 0) {
     await cartItem.destroy();
   } else {
+    if (!Number.isInteger(newQty)) {
+      const error = new Error('Số lượng sản phẩm phải là số nguyên');
+      error.statusCode = 400;
+      throw error;
+    }
     const availableStock = cartItem.variant?.serialNumbers && cartItem.variant.serialNumbers.length > 0
       ? cartItem.variant.serialNumbers.filter(s => s.status === 'available').length
       : 99;
 
-    if (availableStock > 0 && newQty > availableStock) {
-      const error = new Error(`Kho chỉ còn ${availableStock} sản phẩm khả dụng cho phiên bản này`);
+    if (availableStock <= 0 || newQty > availableStock) {
+      const error = new Error(
+        availableStock <= 0
+          ? 'Phiên bản đồng hồ này hiện đã hết hàng trong kho'
+          : `Kho chỉ còn ${availableStock} sản phẩm khả dụng cho phiên bản này`
+      );
       error.statusCode = 400;
       throw error;
     }

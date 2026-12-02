@@ -28,8 +28,12 @@ import {
   faLocationDot,
   faLock,
   faRotateLeft,
+  faTags,
+  faPenToSquare,
+  faLayerGroup,
 } from '@fortawesome/free-solid-svg-icons';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 import { hasPermission } from '@/utils/permissions';
 import apiClient from '@/lib/axios';
 
@@ -56,11 +60,19 @@ interface SerialItem {
   note?: string | null;
   variant?: {
     id: number;
+    parentVariantId?: number | null;
+    conditionGrade?: string | null;
     sku: string;
     price: number | string;
     mauMatSo?: string | null;
     mauDayDeo?: string | null;
     mauNieng?: string | null;
+    parentVariant?: {
+      id: number;
+      sku: string;
+      price: number | string;
+      mauMatSo?: string | null;
+    } | null;
     product?: {
       id: number;
       name: string;
@@ -89,18 +101,20 @@ export default function InventoryWarehousePage() {
   const isAdmin = admin?.role === 'admin' || admin?.position === 'manager';
   const isWarehouse = admin?.position === 'warehouse';
 
-  // Tab: 'pending' (Chờ kiểm kho) | 'available' | 'all' | 'pos_handovers' | 'order_packing'
-  const [activeTab, setActiveTab] = useState<'pending' | 'available' | 'all' | 'pos_handovers' | 'order_packing'>('pending');
+  // Tab: 'pending' | 'available' | 'all' | 'pos_handovers' | 'order_packing' | 'returned_pre_owned'
+  const [activeTab, setActiveTab] = useState<'pending' | 'available' | 'all' | 'pos_handovers' | 'order_packing' | 'returned_pre_owned'>('pending');
 
   // Đơn hàng online chờ đóng gói & xuất GHN
   const [packingOrders, setPackingOrders] = useState<any[]>([]);
-  const [selectedPackingSerials, setSelectedPackingSerials] = useState<{ [orderItemId: number]: number }>({});
+  const [selectedPackingSerials, setSelectedPackingSerials] = useState<{ [slotKey: string]: number }>({});
   const [availableSerialsByVariant, setAvailableSerialsByVariant] = useState<{ [variantId: number]: any[] }>({});
   const [loadingPackingAction, setLoadingPackingAction] = useState<number | null>(null);
 
   // Dữ liệu
   const [loading, setLoading] = useState<boolean>(true);
   const [pendingSerials, setPendingSerials] = useState<SerialItem[]>([]);
+  const [returnedPreOwnedSerials, setReturnedPreOwnedSerials] = useState<SerialItem[]>([]);
+  const [resaleVariants, setResaleVariants] = useState<any[]>([]);
   const [allSerials, setAllSerials] = useState<SerialItem[]>([]);
   const [posHandovers, setPosHandovers] = useState<any[]>([]);
   const [stats, setStats] = useState({
@@ -108,6 +122,8 @@ export default function InventoryWarehousePage() {
     available: 0,
     defective: 0,
     missing: 0,
+    returned: 0,
+    returnedPreOwned: 0,
     total: 0,
   });
   const [pagination, setPagination] = useState({
@@ -123,7 +139,32 @@ export default function InventoryWarehousePage() {
 
   // Đang chọn các serial để xác nhận hàng loạt
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [selectedReturnedIds, setSelectedReturnedIds] = useState<number[]>([]);
   const [submittingAction, setSubmittingAction] = useState<boolean>(false);
+
+  // Modal đưa hàng đổi trả (returned_to_warehouse + pre_owned) vào mục hàng 99%/98%/90%
+  const [resaleTargetSerials, setResaleTargetSerials] = useState<SerialItem[]>([]);
+  const [resaleForm, setResaleForm] = useState<{
+    conditionGrade: string;
+    customGrade: string;
+    resalePrice: string;
+    itemCondition: 'like_new' | 'pre_owned';
+  }>({
+    conditionGrade: '99%',
+    customGrade: '',
+    resalePrice: '',
+    itemCondition: 'like_new',
+  });
+
+  // Modal chỉnh giá nhanh cho biến thể hàng đổi trả đang bán
+  const [editingResaleVariant, setEditingResaleVariant] = useState<any | null>(null);
+  const [editResalePriceForm, setEditResalePriceForm] = useState<{
+    price: string;
+    conditionGrade: string;
+  }>({
+    price: '',
+    conditionGrade: '',
+  });
 
   // Modal Nhập Serial Bằng Excel
   const [showSerialImportModal, setShowSerialImportModal] = useState<boolean>(false);
@@ -150,18 +191,39 @@ export default function InventoryWarehousePage() {
   };
 
   // Tải danh sách serial & đơn chờ đóng gói
-  const fetchData = async () => {
+  const fetchData = async (pageOverride?: number) => {
+    const targetPage = pageOverride ?? pagination.currentPage ?? 1;
     try {
       setLoading(true);
-      const [pendingRes, allRes, posRes, ordersRes] = await Promise.allSettled([
+      const [pendingRes, allRes, posRes, ordersRes, returnedRes, resaleVariantsRes] = await Promise.allSettled([
         apiClient.get('/serials/pending-check'),
-        apiClient.get(`/serials?status=${statusFilter}&search=${encodeURIComponent(search)}&page=1&limit=50`),
+        apiClient.get(`/serials?status=${statusFilter}&search=${encodeURIComponent(search)}&page=${targetPage}&limit=50`),
         apiClient.get('/serials/pos-pending-handovers'),
         apiClient.get('/orders', { params: { limit: 100 } }),
+        apiClient.get('/serials', {
+          params: {
+            status: 'returned_to_warehouse',
+            itemCondition: 'pre_owned',
+            search: search || undefined,
+            page: 1,
+            limit: 100,
+          },
+        }),
+        apiClient.get('/serials/resale-variants'),
       ]);
 
       if (pendingRes.status === 'fulfilled' && pendingRes.value.data?.success) {
         setPendingSerials(pendingRes.value.data.data || []);
+      }
+
+      if (returnedRes.status === 'fulfilled' && returnedRes.value.data?.success) {
+        const retPayload = returnedRes.value.data.data;
+        const retList = Array.isArray(retPayload) ? retPayload : (retPayload?.serials || []);
+        setReturnedPreOwnedSerials(retList);
+      }
+
+      if (resaleVariantsRes.status === 'fulfilled' && resaleVariantsRes.value.data?.success) {
+        setResaleVariants(resaleVariantsRes.value.data.data || []);
       }
 
       if (posRes.status === 'fulfilled' && posRes.value.data?.success) {
@@ -210,6 +272,10 @@ export default function InventoryWarehousePage() {
     }
   };
 
+  useRealtimeSync(['inventory', 'orders', 'returns'], () => {
+    fetchData();
+  }, { debounceMs: 400 });
+
   // Kho xác nhận đóng gói đúng số Seri cho đơn hàng
   const handleWarehousePackOrder = async (orderId: number) => {
     const order = packingOrders.find((o) => o.id === orderId);
@@ -217,9 +283,14 @@ export default function InventoryWarehousePage() {
 
     const itemSerials: Array<{ orderItemId: number; serialId: number }> = [];
     for (const item of order.items || []) {
-      const serialId = selectedPackingSerials[item.id] || (item.serials && item.serials.length > 0 ? item.serials[0].id : null);
-      if (serialId) {
-        itemSerials.push({ orderItemId: item.id, serialId: Number(serialId) });
+      const qty = Math.max(1, Number(item.quantity || 1));
+      for (let slotIdx = 0; slotIdx < qty; slotIdx++) {
+        const slotKey = `${item.id}_${slotIdx}`;
+        const existingSerial = item.serials?.[slotIdx];
+        const serialId = selectedPackingSerials[slotKey] || existingSerial?.id || null;
+        if (serialId) {
+          itemSerials.push({ orderItemId: item.id, serialId: Number(serialId) });
+        }
       }
     }
 
@@ -405,6 +476,123 @@ export default function InventoryWarehousePage() {
     } catch (err: any) {
       console.error('Lỗi tải file mẫu:', err);
       showToast('error', 'Không thể tải file mẫu');
+    }
+  };
+
+  // Helper gợi ý giá & mở modal đưa hàng đổi trả vào mục Hàng 99% / 98% / 90%
+  const openResaleModalForSerials = (serials: SerialItem[]) => {
+    if (!serials || serials.length === 0) return;
+
+    const baseIds = new Set(
+      serials.map((s) => Number(s.variant?.parentVariantId || s.variantId))
+    );
+    if (baseIds.size > 1) {
+      showToast(
+        'error',
+        'Vui lòng chỉ chọn các số Serial cùng 1 phiên bản SKU gốc trong mỗi lần phân loại.'
+      );
+      return;
+    }
+
+    const first = serials[0];
+    const baseVariantId = Number(first.variant?.parentVariantId || first.variantId);
+    const originalPrice = Number(
+      first.variant?.parentVariant?.price || first.variant?.price || 0
+    );
+
+    const existingGrade99 = resaleVariants.find(
+      (rv) => Number(rv.parentVariantId) === baseVariantId && rv.conditionGrade === '99%'
+    );
+    const suggestedPrice = existingGrade99
+      ? String(Math.round(Number(existingGrade99.price)))
+      : originalPrice > 0
+      ? String(Math.round(originalPrice * 0.9))
+      : '';
+
+    setResaleTargetSerials(serials);
+    setResaleForm({
+      conditionGrade: '99%',
+      customGrade: '',
+      resalePrice: suggestedPrice,
+      itemCondition: 'like_new',
+    });
+  };
+
+  const handleToggleSelectReturned = (id: number) => {
+    setSelectedReturnedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  // Gửi API đưa hàng đổi trả vào mục Hàng 99% / 98% / 90% để bán lại
+  const handleSubmitResaleAssign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (resaleTargetSerials.length === 0) return;
+
+    const finalGrade =
+      resaleForm.conditionGrade === 'custom'
+        ? resaleForm.customGrade.trim()
+        : resaleForm.conditionGrade.trim();
+
+    if (!finalGrade) {
+      showToast('error', 'Vui lòng chọn hoặc nhập phân hạng hàng cũ (VD: 99%, 98%, 90%).');
+      return;
+    }
+
+    const numericPrice = Number(resaleForm.resalePrice);
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      showToast('error', 'Vui lòng nhập giá bán hợp lệ (lớn hơn 0).');
+      return;
+    }
+
+    try {
+      setSubmittingAction(true);
+      const res = await apiClient.post('/serials/resale-assign', {
+        serialIds: resaleTargetSerials.map((s) => s.id),
+        conditionGrade: finalGrade,
+        resalePrice: numericPrice,
+        itemCondition: resaleForm.itemCondition,
+      });
+
+      if (res.data?.success) {
+        showToast('success', res.data.message || 'Đã thêm sản phẩm đổi trả vào mục mở bán!');
+        setResaleTargetSerials([]);
+        setSelectedReturnedIds([]);
+        await fetchData();
+      }
+    } catch (err: any) {
+      showToast('error', err.response?.data?.message || 'Lỗi khi đưa hàng đổi trả lên kệ');
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  // Admin cập nhật giá bán cho biến thể hàng đổi trả
+  const handleSubmitEditResalePrice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingResaleVariant) return;
+
+    const numericPrice = Number(editResalePriceForm.price);
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      showToast('error', 'Vui lòng nhập mức giá bán hợp lệ (lớn hơn 0).');
+      return;
+    }
+
+    try {
+      setSubmittingAction(true);
+      const res = await apiClient.put(`/serials/resale-variants/${editingResaleVariant.id}`, {
+        price: numericPrice,
+        conditionGrade: editResalePriceForm.conditionGrade.trim() || undefined,
+      });
+      if (res.data?.success) {
+        showToast('success', res.data.message || 'Đã cập nhật giá bán hàng đổi trả!');
+        setEditingResaleVariant(null);
+        await fetchData();
+      }
+    } catch (err: any) {
+      showToast('error', err.response?.data?.message || 'Lỗi khi cập nhật giá bán');
+    } finally {
+      setSubmittingAction(false);
     }
   };
 
@@ -605,10 +793,7 @@ export default function InventoryWarehousePage() {
                   Quy Trình Kiểm Tra & Xác Nhận Nhập Kho
                 </h4>
                 <p className="text-[11px] text-stone-400 mt-0.5 leading-relaxed">
-                  {/* Khi Admin tải file Excel lên hệ thống, các số Serial sẽ ở trạng thái{' '}
-                  <strong className="text-amber-300 font-mono">pending_warehouse_check</strong>.
-                  Nhân viên kho cần mở hộp đồng hồ, đối chiếu số Serial khắc trên nắp lưng máy với bảng bên dưới, sau đó bấm{' '}
-                  <strong className="text-emerald-400 font-medium">&quot;Xác Nhận Đã Kiểm Tra&quot;</strong> để đưa vào kho mở bán. */}
+                  Đối chiếu số Serial khắc trên nắp lưng đồng hồ với phiếu nhập trước khi bấm xác nhận mở bán vào kho chính.
                 </p>
               </div>
             </div>
@@ -729,6 +914,21 @@ export default function InventoryWarehousePage() {
                   {packingOrders.length}
                 </span>
               )}
+            </button>
+
+            {/* Tab 6: Hàng Đổi Trả Thu Hồi Về Kho (returned_to_warehouse + pre_owned) */}
+            <button
+              onClick={() => setActiveTab('returned_pre_owned')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'returned_pre_owned'
+                ? 'bg-orange-500/25 text-orange-200 border border-orange-500/50 shadow-sm shadow-orange-950/30'
+                : 'bg-white/[0.03] text-stone-400 hover:text-white border border-white/[0.06]'
+                }`}
+            >
+              <FontAwesomeIcon icon={faRotateLeft} className="text-orange-400" />
+              <span>6. Hàng Đổi Trả (Pre-owned)</span>
+              <span className="px-1.5 py-0.2 rounded-full bg-orange-500/30 text-orange-200 text-[10px] font-mono font-bold">
+                {stats.returnedPreOwned || returnedPreOwnedSerials.length}
+              </span>
             </button>
           </div>
 
@@ -1170,6 +1370,32 @@ export default function InventoryWarehousePage() {
                 </tbody>
               </table>
             </div>
+
+            {pagination.totalPages > 1 && (
+              <div className="flex items-center justify-between pt-2 text-xs text-stone-400">
+                <span>
+                  Trang <strong className="text-white">{pagination.currentPage}</strong> / {pagination.totalPages} ({pagination.totalItems} Serial)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={pagination.currentPage <= 1 || loading}
+                    onClick={() => fetchData(pagination.currentPage - 1)}
+                    className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-stone-300 disabled:opacity-40 cursor-pointer"
+                  >
+                    Trang trước
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pagination.currentPage >= pagination.totalPages || loading}
+                    onClick={() => fetchData(pagination.currentPage + 1)}
+                    className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-stone-300 disabled:opacity-40 cursor-pointer"
+                  >
+                    Trang sau
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1371,9 +1597,7 @@ export default function InventoryWarehousePage() {
                         <div className="space-y-2">
                           {order.items?.map((item: any) => {
                             const availableList = availableSerialsByVariant[item.variantId] || [];
-                            const assignedSerial = item.serials && item.serials.length > 0 ? item.serials[0] : null;
-                            const isConfirmed = assignedSerial && (assignedSerial.status === 'sold' || assignedSerial.OrderItemSerial?.saleConfirmedReceived);
-                            const chosenId = selectedPackingSerials[item.id] || (assignedSerial ? assignedSerial.id : '');
+                            const qty = Math.max(1, Number(item.quantity || 1));
 
                             return (
                               <div
@@ -1386,71 +1610,78 @@ export default function InventoryWarehousePage() {
                                       {item.variant?.product?.name || `Sản phẩm #${item.variantId}`}
                                     </div>
                                     <div className="text-[10px] text-stone-400">
-                                      {item.variant?.sku} • {item.variant?.color || item.variant?.mauMatSo || 'Bản Tiêu Chuẩn'} (x{item.quantity})
+                                      {item.variant?.sku} • {item.variant?.color || item.variant?.mauMatSo || 'Bản Tiêu Chuẩn'} (x{qty})
                                     </div>
                                   </div>
                                 </div>
 
-                                {/* Nếu đã xác nhận đúng Seri */}
-                                {isConfirmed ? (
-                                  <div className="pt-2 border-t border-white/[0.05] flex items-center justify-between">
-                                    <span className="text-[11px] text-stone-300 flex items-center gap-1.5 shrink-0">
-                                      <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
-                                      Số Seri Đáy Máy Niêm Phong:
-                                    </span>
-                                    <span className="px-2.5 py-1 rounded bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 font-mono text-xs font-bold flex items-center gap-1.5">
-                                      <FontAwesomeIcon icon={faCheck} className="text-emerald-400" />
-                                      #{assignedSerial.serialNumber} (Đã niêm phong chuẩn)
-                                    </span>
-                                  </div>
-                                ) : (
-                                  /* Chưa xác nhận: Hiển thị Seri chỉ định và đối chiếu */
-                                  <div className="pt-2 border-t border-white/[0.05] space-y-2">
-                                    {assignedSerial && (
-                                      <div className="flex items-center justify-between p-2 rounded-lg bg-purple-950/30 border border-purple-500/30 text-xs">
-                                        <div className="flex items-center gap-1.5 text-purple-300">
-                                          <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
-                                          <span>🎯 Seri hệ thống chỉ định:</span>
-                                          <strong className="font-mono text-white bg-purple-900/60 px-2 py-0.5 rounded border border-purple-500/40">
-                                            #{assignedSerial.serialNumber}
-                                          </strong>
-                                        </div>
-                                        <span className="text-[10px] text-stone-400">
-                                          Vị trí: {assignedSerial.location === 'showroom' ? 'Showroom' : 'Tủ Vault'}
-                                        </span>
-                                      </div>
-                                    )}
+                                {Array.from({ length: qty }).map((_, slotIdx) => {
+                                  const slotKey = `${item.id}_${slotIdx}`;
+                                  const assignedSerial = item.serials?.[slotIdx] || null;
+                                  const isSlotConfirmed =
+                                    assignedSerial &&
+                                    (assignedSerial.status === 'sold' || assignedSerial.OrderItemSerial?.saleConfirmedReceived);
+                                  const chosenId = selectedPackingSerials[slotKey] || (assignedSerial ? assignedSerial.id : '');
 
-                                    <div className="flex items-center justify-between gap-2">
-                                      <label className="text-[11px] text-stone-300 flex items-center gap-1.5 shrink-0">
-                                        {assignedSerial ? 'Thủ kho đối chiếu nắp lưng máy:' : 'Chọn mã số Seri máy:'}
-                                      </label>
-
-                                      <select
-                                        value={chosenId}
-                                        onChange={(e) =>
-                                          setSelectedPackingSerials({
-                                            ...selectedPackingSerials,
-                                            [item.id]: Number(e.target.value),
-                                          })
-                                        }
-                                        className="px-2.5 py-1.5 rounded-lg bg-black/90 border border-white/[0.15] text-white font-mono text-xs focus:outline-none focus:border-[#d4af37] w-56"
-                                      >
-                                        {assignedSerial && (
-                                          <option value={assignedSerial.id}>
-                                            ✓ Khớp Seri: #{assignedSerial.serialNumber}
-                                          </option>
-                                        )}
-                                        {!assignedSerial && <option value="">-- Chọn Seri Từ Vault --</option>}
-                                        {availableList.filter((s: any) => !assignedSerial || s.id !== assignedSerial.id).map((s: any) => (
-                                          <option key={s.id} value={s.id}>
-                                            {assignedSerial ? 'Đổi sang: ' : ''}#{s.serialNumber} ({s.location === 'showroom' ? 'Showroom' : 'Tủ Vault'})
-                                          </option>
-                                        ))}
-                                      </select>
+                                  return isSlotConfirmed ? (
+                                    <div key={slotKey} className="pt-2 border-t border-white/[0.05] flex items-center justify-between">
+                                      <span className="text-[11px] text-stone-300 flex items-center gap-1.5 shrink-0">
+                                        <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
+                                        {qty > 1 ? `Chiếc #${slotIdx + 1}: ` : 'Số Seri Đáy Máy Niêm Phong:'}
+                                      </span>
+                                      <span className="px-2.5 py-1 rounded bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 font-mono text-xs font-bold flex items-center gap-1.5">
+                                        <FontAwesomeIcon icon={faCheck} className="text-emerald-400" />
+                                        #{assignedSerial.serialNumber} (Đã niêm phong chuẩn)
+                                      </span>
                                     </div>
-                                  </div>
-                                )}
+                                  ) : (
+                                    <div key={slotKey} className="pt-2 border-t border-white/[0.05] space-y-2">
+                                      {assignedSerial && (
+                                        <div className="flex items-center justify-between p-2 rounded-lg bg-purple-950/30 border border-purple-500/30 text-xs">
+                                          <div className="flex items-center gap-1.5 text-purple-300">
+                                            <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
+                                            <span>🎯 {qty > 1 ? `Chiếc #${slotIdx + 1} chỉ định:` : 'Seri hệ thống chỉ định:'}</span>
+                                            <strong className="font-mono text-white bg-purple-900/60 px-2 py-0.5 rounded border border-purple-500/40">
+                                              #{assignedSerial.serialNumber}
+                                            </strong>
+                                          </div>
+                                          <span className="text-[10px] text-stone-400">
+                                            Vị trí: {assignedSerial.location === 'showroom' ? 'Showroom' : 'Tủ Vault'}
+                                          </span>
+                                        </div>
+                                      )}
+
+                                      <div className="flex items-center justify-between gap-2">
+                                        <label className="text-[11px] text-stone-300 flex items-center gap-1.5 shrink-0">
+                                          {qty > 1 ? `Chiếc #${slotIdx + 1} (${assignedSerial ? 'Đối chiếu' : 'Chọn Seri'}):` : assignedSerial ? 'Thủ kho đối chiếu nắp lưng máy:' : 'Chọn mã số Seri máy:'}
+                                        </label>
+
+                                        <select
+                                          value={chosenId}
+                                          onChange={(e) =>
+                                            setSelectedPackingSerials({
+                                              ...selectedPackingSerials,
+                                              [slotKey]: Number(e.target.value),
+                                            })
+                                          }
+                                          className="px-2.5 py-1.5 rounded-lg bg-black/90 border border-white/[0.15] text-white font-mono text-xs focus:outline-none focus:border-[#d4af37] w-56"
+                                        >
+                                          {assignedSerial && (
+                                            <option value={assignedSerial.id}>
+                                              ✓ Khớp Seri: #{assignedSerial.serialNumber}
+                                            </option>
+                                          )}
+                                          {!assignedSerial && <option value="">-- Chọn Seri Từ Vault --</option>}
+                                          {availableList.filter((s: any) => !assignedSerial || s.id !== assignedSerial.id).map((s: any) => (
+                                            <option key={s.id} value={s.id}>
+                                              {assignedSerial ? 'Đổi sang: ' : ''}#{s.serialNumber} ({s.location === 'showroom' ? 'Showroom' : 'Tủ Vault'})
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             );
                           })}
@@ -1463,8 +1694,11 @@ export default function InventoryWarehousePage() {
                           order.items &&
                           order.items.length > 0 &&
                           order.items.every((itm: any) => {
-                            const s = itm.serials && itm.serials.length > 0 ? itm.serials[0] : null;
-                            return s && (s.status === 'sold' || s.OrderItemSerial?.saleConfirmedReceived);
+                            const qty = Math.max(1, Number(itm.quantity || 1));
+                            if (!Array.isArray(itm.serials) || itm.serials.length < qty) return false;
+                            return itm.serials.slice(0, qty).every(
+                              (s: any) => s && (s.status === 'sold' || s.OrderItemSerial?.saleConfirmedReceived)
+                            );
                           })
                         );
 
@@ -1509,6 +1743,635 @@ export default function InventoryWarehousePage() {
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {/* =========================================================================
+            TAB 6: HÀNG ĐỔI TRẢ THU HỒI VỀ KHO (returned_to_warehouse + pre_owned)
+        ========================================================================= */}
+        {activeTab === 'returned_pre_owned' && (
+          <div className="space-y-6 animate-fadeIn">
+            {/* Banner thông tin */}
+            <div className="luxury-card rounded-xl p-4 border border-orange-500/25 bg-orange-950/15 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-orange-500/20 text-orange-300 border border-orange-500/35 flex items-center justify-center shrink-0">
+                  <FontAwesomeIcon icon={faRotateLeft} />
+                </div>
+                <div>
+                  <h4 className="text-xs font-semibold text-white uppercase tracking-wider">
+                    Kho Hàng Đổi Trả Đã Thu Hồi (Returned To Warehouse • Pre-owned)
+                  </h4>
+                  <p className="text-[11px] text-stone-400 mt-0.5">
+                    Chọn các số Serial đổi trả (status: <span className="font-mono text-orange-300">returned_to_warehouse</span>, tình trạng: <span className="font-mono text-amber-300">pre_owned</span>) để phân hạng (Hàng 99%, 98%, 90%...) và đặt giá mở bán riêng theo từng phiên bản gốc.
+                  </p>
+                </div>
+              </div>
+
+              {isAdmin && (
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={selectedReturnedIds.length === 0 || submittingAction}
+                    onClick={() => {
+                      const chosen = returnedPreOwnedSerials.filter((s) =>
+                        selectedReturnedIds.includes(s.id)
+                      );
+                      openResaleModalForSerials(chosen);
+                    }}
+                    className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#d4af37] to-[#b38f28] hover:from-[#e5c158] hover:to-[#c49f32] text-black font-semibold text-xs flex items-center gap-2 shadow-md disabled:opacity-40 transition-all cursor-pointer"
+                  >
+                    <FontAwesomeIcon icon={faTags} className="text-xs" />
+                    <span>Thêm Vào Mục Hàng Cũ ({selectedReturnedIds.length})</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Bảng danh sách Serial Đổi Trả Chờ Đưa Lên Kệ */}
+            {loading ? (
+              <div className="luxury-card rounded-xl p-10 text-center text-stone-400 flex flex-col items-center justify-center gap-2 border border-white/[0.08]">
+                <FontAwesomeIcon icon={faSpinner} className="fa-spin text-2xl text-[#d4af37]" />
+                <p className="text-xs">Đang tải danh sách hàng đổi trả từ kho...</p>
+              </div>
+            ) : returnedPreOwnedSerials.length === 0 ? (
+              <div className="luxury-card rounded-xl p-10 text-center text-stone-400 flex flex-col items-center justify-center gap-2 border border-white/[0.08] bg-[#070e0a]">
+                <FontAwesomeIcon icon={faCheck} className="text-2xl text-emerald-400" />
+                <p className="text-sm font-medium text-white">Không còn đồng hồ đổi trả nào chờ phân loại!</p>
+                <p className="text-xs text-stone-400">
+                  Tất cả sản phẩm đổi trả đã được phân hạng hoặc hiện chưa có phiếu đổi/trả mới hoàn tất về kho.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-[#070e0a]">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#040806] text-stone-400 border-b border-white/[0.06] text-[11px] uppercase tracking-wider">
+                    <tr>
+                      {isAdmin && (
+                        <th className="py-3 px-3 w-10 text-center">
+                          <FontAwesomeIcon icon={faLayerGroup} className="text-stone-500 text-xs" />
+                        </th>
+                      )}
+                      <th className="py-3 px-3">Số Serial</th>
+                      <th className="py-3 px-3">Mã SKU Gốc</th>
+                      <th className="py-3 px-3">Mẫu Đồng Hồ & Phiên Bản</th>
+                      <th className="py-3 px-3 text-right">Giá Gốc (Mới 100%)</th>
+                      <th className="py-3 px-3 text-center">Tình Trạng</th>
+                      <th className="py-3 px-3 text-center">Trạng Thái Kho</th>
+                      {isAdmin && <th className="py-3 px-3 text-right">Thao Tác Admin</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.04]">
+                    {returnedPreOwnedSerials.map((s) => {
+                      const isChecked = selectedReturnedIds.includes(s.id);
+                      const baseSku = s.variant?.parentVariant?.sku || s.variant?.sku || `VAR-${s.variantId}`;
+                      const basePrice = Number(s.variant?.parentVariant?.price || s.variant?.price || 0);
+                      return (
+                        <tr
+                          key={s.id}
+                          className={`transition-colors ${isChecked ? 'bg-[#d4af37]/5' : 'hover:bg-white/[0.02]'}`}
+                        >
+                          {isAdmin && (
+                            <td className="py-3 px-3 text-center">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => handleToggleSelectReturned(s.id)}
+                                className="w-4 h-4 rounded border-stone-600 text-[#d4af37] focus:ring-0 bg-[#040806]"
+                              />
+                            </td>
+                          )}
+                          <td className="py-3 px-3">
+                            <div className="flex items-center gap-2">
+                              <FontAwesomeIcon icon={faBarcode} className="text-orange-400 text-xs" />
+                              <span className="font-mono font-semibold text-amber-200 text-sm tracking-wide">
+                                {s.serialNumber}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3">
+                            <span className="font-mono font-semibold text-emerald-400">
+                              {baseSku}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-lg bg-[#040806] border border-white/[0.08] overflow-hidden shrink-0">
+                                {s.variant?.product?.imageUrl ? (
+                                  <img
+                                    src={s.variant.product.imageUrl}
+                                    alt=""
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-stone-600">
+                                    <FontAwesomeIcon icon={faClock} />
+                                  </div>
+                                )}
+                              </div>
+                              <div>
+                                <p className="font-medium text-white truncate max-w-[220px]">
+                                  {s.variant?.product?.name || 'Đồng hồ cao cấp'}
+                                </p>
+                                <p className="text-[10px] text-stone-400 mt-0.5">
+                                  Mặt: <span className="text-stone-300">{s.variant?.mauMatSo || 'Tiêu chuẩn'}</span>
+                                  {s.variant?.mauNieng && (
+                                    <> • Niềng: <span className="text-[#d4af37]">{s.variant.mauNieng}</span></>
+                                  )}
+                                  {s.variant?.mauDayDeo && (
+                                    <> • Dây: <span className="text-stone-300">{s.variant.mauDayDeo}</span></>
+                                  )}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono text-stone-300">
+                            {basePrice.toLocaleString('vi-VN')} ₫
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            {renderConditionBadge(s.itemCondition)}
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            {renderStatusBadge(s.status)}
+                          </td>
+                          {isAdmin && (
+                            <td className="py-3 px-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => openResaleModalForSerials([s])}
+                                className="px-3 py-1.5 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#d4af37] border border-[#d4af37]/35 text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                              >
+                                <FontAwesomeIcon icon={faTags} className="text-[10px]" />
+                                <span>Thêm vào Hàng 99/98/90</span>
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Danh sách các mục Hàng Đổi Trả Đang Mở Bán & Chỉnh Giá */}
+            <div className="space-y-3 pt-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <FontAwesomeIcon icon={faTags} className="text-[#d4af37] text-sm" />
+                  <h4 className="text-xs font-semibold text-white uppercase tracking-wider">
+                    Danh Sách Mục Hàng Cũ / Đổi Trả Đã Tạo ({resaleVariants.length} Mục)
+                  </h4>
+                </div>
+                <span className="text-[11px] text-stone-400">
+                  Admin có thể chỉnh trực tiếp giá bán cho từng phân hạng hàng cũ tại đây
+                </span>
+              </div>
+
+              {resaleVariants.length === 0 ? (
+                <div className="rounded-xl p-6 text-center text-stone-500 text-xs border border-white/[0.06] bg-[#070e0a]">
+                  Chưa có mục hàng đổi trả (99% / 98% / 90%) nào được tạo. Hãy chọn Serial ở bảng trên để thêm mới.
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-[#070e0a]">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-[#040806] text-stone-400 border-b border-white/[0.06] text-[11px] uppercase tracking-wider">
+                      <tr>
+                        <th className="py-3 px-3">SKU Hàng Cũ</th>
+                        <th className="py-3 px-3">Sản Phẩm & SKU Gốc</th>
+                        <th className="py-3 px-3 text-center">Phân Hạng</th>
+                        <th className="py-3 px-3 text-right">Giá Hàng Mới</th>
+                        <th className="py-3 px-3 text-right">Giá Bán Hàng Cũ</th>
+                        <th className="py-3 px-3 text-center">Tồn Kho Sẵn Bán</th>
+                        <th className="py-3 px-3">Danh Sách Serial Đang Gắn</th>
+                        {isAdmin && <th className="py-3 px-3 text-right">Chỉnh Giá</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.04]">
+                      {resaleVariants.map((rv) => {
+                        const availableSerials = Array.isArray(rv.serialNumbers)
+                          ? rv.serialNumbers.filter((sn: any) => sn.status === 'available')
+                          : [];
+                        const origPrice = Number(rv.parentVariant?.price || 0);
+                        const resalePrice = Number(rv.price || 0);
+                        return (
+                          <tr key={rv.id} className="hover:bg-white/[0.02]">
+                            <td className="py-3 px-3 font-mono font-semibold text-orange-300">
+                              {rv.sku}
+                            </td>
+                            <td className="py-3 px-3">
+                              <p className="font-medium text-white truncate max-w-[210px]">
+                                {rv.product?.name || 'Đồng hồ'}
+                              </p>
+                              <p className="text-[10px] text-stone-400 font-mono">
+                                Gốc: {rv.parentVariant?.sku || '---'} • {rv.mauMatSo || 'Tiêu chuẩn'}
+                              </p>
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-orange-500/20 text-orange-300 border border-orange-500/35">
+                                Hàng {rv.conditionGrade || 'Cũ'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono text-stone-500 line-through">
+                              {origPrice > 0 ? `${origPrice.toLocaleString('vi-VN')} ₫` : '---'}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-bold text-[#d4af37]">
+                              {resalePrice.toLocaleString('vi-VN')} ₫
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
+                                  availableSerials.length > 0
+                                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                    : 'bg-stone-500/15 text-stone-400 border border-stone-500/30'
+                                }`}
+                              >
+                                {availableSerials.length} sẵn bán
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 max-w-[220px]">
+                              {Array.isArray(rv.serialNumbers) && rv.serialNumbers.length > 0 ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {rv.serialNumbers.map((sn: any) => (
+                                    <span
+                                      key={sn.id}
+                                      className={`px-1.5 py-0.5 rounded font-mono text-[10px] border ${
+                                        sn.status === 'available'
+                                          ? 'bg-emerald-950/50 text-emerald-300 border-emerald-500/30'
+                                          : 'bg-stone-900 text-stone-400 border-white/[0.06]'
+                                      }`}
+                                    >
+                                      {sn.serialNumber}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-stone-500 italic">Trống</span>
+                              )}
+                            </td>
+                            {isAdmin && (
+                              <td className="py-3 px-3 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingResaleVariant(rv);
+                                    setEditResalePriceForm({
+                                      price: String(Math.round(Number(rv.price || 0))),
+                                      conditionGrade: rv.conditionGrade || '',
+                                    });
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-[#d4af37]/20 text-stone-200 hover:text-[#d4af37] border border-white/[0.08] hover:border-[#d4af37]/40 text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                >
+                                  <FontAwesomeIcon icon={faPenToSquare} className="text-[10px]" />
+                                  <span>Chỉnh Giá</span>
+                                </button>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* MODAL: Đưa Hàng Đổi Trả Vào Mục Hàng 99% / 98% / 90% & Cài Giá */}
+        {resaleTargetSerials.length > 0 && (() => {
+          const sample = resaleTargetSerials[0];
+          const baseVariantId = Number(sample.variant?.parentVariantId || sample.variantId);
+          const baseSku = sample.variant?.parentVariant?.sku || sample.variant?.sku || `VAR-${sample.variantId}`;
+          const basePrice = Number(sample.variant?.parentVariant?.price || sample.variant?.price || 0);
+          const activeGrade =
+            resaleForm.conditionGrade === 'custom'
+              ? resaleForm.customGrade.trim()
+              : resaleForm.conditionGrade;
+
+          const selectPresetGrade = (grade: string) => {
+            const matchedExisting = resaleVariants.find(
+              (rv) => Number(rv.parentVariantId) === baseVariantId && rv.conditionGrade === grade
+            );
+            const defaultFactor =
+              grade === '99%' ? 0.9 : grade === '98%' ? 0.85 : grade === '95%' ? 0.8 : 0.72;
+            const autoPrice = matchedExisting
+              ? String(Math.round(Number(matchedExisting.price)))
+              : basePrice > 0
+              ? String(Math.round(basePrice * defaultFactor))
+              : resaleForm.resalePrice;
+
+            setResaleForm((prev) => ({
+              ...prev,
+              conditionGrade: grade,
+              resalePrice: autoPrice,
+              itemCondition: grade === '99%' ? 'like_new' : 'pre_owned',
+            }));
+          };
+
+          return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
+              <div className="luxury-card rounded-2xl w-full max-w-lg border border-[#d4af37]/30 bg-[#070e0a] shadow-2xl p-6 text-stone-200 max-h-[90vh] overflow-y-auto">
+                <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37]">
+                      <FontAwesomeIcon icon={faTags} className="text-base" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-semibold text-white">
+                        Phân Loại & Mở Bán Hàng Đổi Trả
+                      </h3>
+                      <p className="text-xs text-stone-400">
+                        Tạo nút lựa chọn Hàng 99% / 98% / 90% dưới phiên bản {baseSku}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setResaleTargetSerials([])}
+                    className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  >
+                    <FontAwesomeIcon icon={faXmark} className="text-sm" />
+                  </button>
+                </div>
+
+                <form onSubmit={handleSubmitResaleAssign} className="py-4 space-y-4">
+                  {/* Thông tin Serial đang chọn */}
+                  <div className="p-3.5 rounded-xl bg-[#030604] border border-white/[0.06] space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-stone-400">Sản phẩm:</span>
+                      <span className="text-white font-medium text-right">
+                        {sample.variant?.product?.name || 'Đồng hồ cao cấp'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-stone-400">Phiên bản gốc:</span>
+                      <span className="font-mono text-emerald-400 font-semibold">{baseSku}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-stone-400">Giá niêm yết mới 100%:</span>
+                      <span className="font-mono text-stone-300">
+                        {basePrice.toLocaleString('vi-VN')} ₫
+                      </span>
+                    </div>
+                    <div className="pt-1.5 border-t border-white/[0.05] flex flex-wrap gap-1.5 items-center">
+                      <span className="text-stone-400 text-[11px] mr-1">
+                        Serial ({resaleTargetSerials.length}):
+                      </span>
+                      {resaleTargetSerials.map((sn) => (
+                        <span
+                          key={sn.id}
+                          className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 font-mono text-[11px] text-amber-200"
+                        >
+                          {sn.serialNumber}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Chọn phân hạng 99% / 98% / 90% hoặc tự nhập */}
+                  <div>
+                    <label className="block text-xs font-medium text-stone-300 mb-2">
+                      1. Chọn Phân Hạng Hàng Đổi Trả (Sẽ hiển thị nút cho khách chọn)
+                    </label>
+                    <div className="grid grid-cols-5 gap-2">
+                      {['99%', '98%', '95%', '90%'].map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() => selectPresetGrade(g)}
+                          className={`py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                            resaleForm.conditionGrade === g
+                              ? 'bg-[#d4af37]/20 text-[#d4af37] border-[#d4af37]'
+                              : 'bg-[#030604] text-stone-300 border-white/[0.08] hover:border-white/[0.2]'
+                          }`}
+                        >
+                          Hàng {g}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setResaleForm((prev) => ({ ...prev, conditionGrade: 'custom' }))
+                        }
+                        className={`py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                          resaleForm.conditionGrade === 'custom'
+                            ? 'bg-[#d4af37]/20 text-[#d4af37] border-[#d4af37]'
+                            : 'bg-[#030604] text-stone-300 border-white/[0.08] hover:border-white/[0.2]'
+                        }`}
+                      >
+                        Tự nhập
+                      </button>
+                    </div>
+
+                    {resaleForm.conditionGrade === 'custom' && (
+                      <input
+                        type="text"
+                        value={resaleForm.customGrade}
+                        onChange={(e) =>
+                          setResaleForm((prev) => ({ ...prev, customGrade: e.target.value }))
+                        }
+                        placeholder="Nhập mức độ mới (VD: 97%, 96%, Lướt 99%...)"
+                        className="mt-2 w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-200 focus:outline-none focus:border-[#d4af37]"
+                      />
+                    )}
+                  </div>
+
+                  {/* Giá bán lại Admin set */}
+                  <div>
+                    <label className="block text-xs font-medium text-stone-300 mb-1.5">
+                      2. Giá Bán Cho Mục Hàng {activeGrade || 'Cũ'} (VNĐ) <span className="text-red-400">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min={1000}
+                      step={1000}
+                      value={resaleForm.resalePrice}
+                      onChange={(e) =>
+                        setResaleForm((prev) => ({ ...prev, resalePrice: e.target.value }))
+                      }
+                      placeholder="Nhập giá bán (VD: 7500000)"
+                      className="w-full px-3 py-2.5 bg-[#030604] rounded-lg border border-white/[0.12] text-sm font-mono font-semibold text-[#d4af37] focus:outline-none focus:border-[#d4af37]"
+                    />
+                    {basePrice > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                        <span className="text-[10px] text-stone-400 mr-1">Gợi ý giảm nhanh:</span>
+                        {[5, 10, 15, 20, 30].map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() =>
+                              setResaleForm((prev) => ({
+                                ...prev,
+                                resalePrice: String(Math.round(basePrice * (1 - pct / 100))),
+                              }))
+                            }
+                            className="px-2 py-1 rounded bg-white/[0.04] hover:bg-[#d4af37]/15 text-[10px] font-mono text-stone-300 hover:text-[#d4af37] border border-white/[0.08] cursor-pointer"
+                          >
+                            -{pct}% ({Math.round(basePrice * (1 - pct / 100)).toLocaleString('vi-VN')}đ)
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Phân loại itemCondition trên Serial */}
+                  <div>
+                    <label className="block text-xs font-medium text-stone-300 mb-1.5">
+                      3. Tình Trạng Serial Lưu Kho
+                    </label>
+                    <select
+                      value={resaleForm.itemCondition}
+                      onChange={(e) =>
+                        setResaleForm((prev) => ({
+                          ...prev,
+                          itemCondition: e.target.value as 'like_new' | 'pre_owned',
+                        }))
+                      }
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-200 focus:outline-none focus:border-[#d4af37]"
+                    >
+                      <option value="like_new">Like New (Hàng lướt đẹp như mới - VD 99%)</option>
+                      <option value="pre_owned">Pre-owned (Hàng đã qua sử dụng - VD 98% / 90%)</option>
+                    </select>
+                  </div>
+
+                  <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setResaleTargetSerials([])}
+                      className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors cursor-pointer"
+                    >
+                      Hủy Bỏ
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={submittingAction}
+                      className="px-5 py-2 rounded-lg bg-gradient-to-r from-[#d4af37] to-[#b38f28] hover:from-[#e5c158] hover:to-[#c49f32] text-black text-xs font-semibold flex items-center gap-2 shadow-lg disabled:opacity-50 transition-all cursor-pointer"
+                    >
+                      {submittingAction ? (
+                        <>
+                          <FontAwesomeIcon icon={faSpinner} className="fa-spin text-xs" />
+                          Đang Lưu...
+                        </>
+                      ) : (
+                        <>
+                          <FontAwesomeIcon icon={faCheck} className="text-xs" />
+                          Xác Nhận Mở Bán Hàng {activeGrade || 'Cũ'}
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* MODAL: Admin Chỉnh Giá Cho Mục Hàng Cũ / Đổi Trả */}
+        {editingResaleVariant && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
+            <div className="luxury-card rounded-2xl w-full max-w-md border border-[#d4af37]/30 bg-[#070e0a] shadow-2xl p-6 text-stone-200">
+              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37]">
+                    <FontAwesomeIcon icon={faPenToSquare} className="text-base" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-semibold text-white">Chỉnh Giá Hàng Đổi Trả</h3>
+                    <p className="text-xs font-mono text-orange-300">{editingResaleVariant.sku}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingResaleVariant(null)}
+                  className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+                >
+                  <FontAwesomeIcon icon={faXmark} className="text-sm" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmitEditResalePrice} className="py-4 space-y-4">
+                <div className="p-3 rounded-xl bg-[#030604] border border-white/[0.06] text-xs space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-stone-400">Sản phẩm:</span>
+                    <span className="text-white font-medium">{editingResaleVariant.product?.name}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-stone-400">SKU gốc:</span>
+                    <span className="font-mono text-emerald-400">
+                      {editingResaleVariant.parentVariant?.sku || '---'}
+                    </span>
+                  </div>
+                  {editingResaleVariant.parentVariant?.price && (
+                    <div className="flex justify-between">
+                      <span className="text-stone-400">Giá mới 100%:</span>
+                      <span className="font-mono text-stone-300">
+                        {Number(editingResaleVariant.parentVariant.price).toLocaleString('vi-VN')} ₫
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-stone-300 mb-1">
+                    Nhãn Phân Hạng (VD: 99%, 98%, 90%)
+                  </label>
+                  <input
+                    type="text"
+                    value={editResalePriceForm.conditionGrade}
+                    onChange={(e) =>
+                      setEditResalePriceForm((prev) => ({
+                        ...prev,
+                        conditionGrade: e.target.value,
+                      }))
+                    }
+                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-200 focus:outline-none focus:border-[#d4af37]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-stone-300 mb-1">
+                    Giá Bán Mới (VNĐ) <span className="text-red-400">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min={1000}
+                    step={1000}
+                    value={editResalePriceForm.price}
+                    onChange={(e) =>
+                      setEditResalePriceForm((prev) => ({ ...prev, price: e.target.value }))
+                    }
+                    className="w-full px-3 py-2.5 bg-[#030604] rounded-lg border border-white/[0.12] text-sm font-mono font-semibold text-[#d4af37] focus:outline-none focus:border-[#d4af37]"
+                  />
+                </div>
+
+                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditingResaleVariant(null)}
+                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors cursor-pointer"
+                  >
+                    Hủy Bỏ
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingAction}
+                    className="px-5 py-2 rounded-lg bg-gradient-to-r from-[#d4af37] to-[#b38f28] hover:from-[#e5c158] hover:to-[#c49f32] text-black text-xs font-semibold flex items-center gap-2 shadow-lg disabled:opacity-50 transition-all cursor-pointer"
+                  >
+                    {submittingAction ? (
+                      <>
+                        <FontAwesomeIcon icon={faSpinner} className="fa-spin text-xs" />
+                        Đang Cập Nhật...
+                      </>
+                    ) : (
+                      <>
+                        <FontAwesomeIcon icon={faCheck} className="text-xs" />
+                        Lưu Giá Mới
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         )}
 

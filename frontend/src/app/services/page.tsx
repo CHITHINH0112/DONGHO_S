@@ -105,7 +105,7 @@ const SERVICE_TYPE_LABELS: Record<string, { category: string; description: strin
 
 function ServicesContent() {
   const { showToast } = useCart();
-  const { user } = useAuth();
+  const { user, openAuthModal } = useAuth();
   const searchParams = useSearchParams();
 
   const initialType = searchParams.get("type");
@@ -173,6 +173,7 @@ function ServicesContent() {
   const availableSerialsInOrder = useMemo(() => {
     if (!currentSelectedOrder) return [];
     const list: Array<{
+      id?: number;
       productName: string;
       sku?: string;
       serialNumber: string;
@@ -184,6 +185,7 @@ function ServicesContent() {
       if (Array.isArray(it.serials) && it.serials.length > 0) {
         it.serials.forEach((s) => {
           list.push({
+            id: s.id,
             productName: prodName,
             sku,
             serialNumber: s.serialNumber,
@@ -279,10 +281,14 @@ function ServicesContent() {
     }
     try {
       setSubmitting(true);
+      const matchedSerialObj = availableSerialsInOrder.find(
+        (s) => s.serialNumber === selectedSerial
+      );
       await apiClient.post("/services/bookings", {
         customerName: customerName.trim(),
         customerPhone: cleanPhone,
         serviceId: bookingType === "service" ? (bookingServiceId ? Number(bookingServiceId) : undefined) : undefined,
+        serialNumberId: matchedSerialObj?.id ? Number(matchedSerialObj.id) : undefined,
         watchInfo:
           watchInfo ||
           (bookingType === "warranty"
@@ -627,9 +633,13 @@ function ServicesContent() {
                       ) : (
                         <div className="text-[11px] text-stone-400 font-light flex items-center justify-between">
                           <span>Quý khách có thể tự do nhập thông tin cỗ máy bên dưới.</span>
-                          <Link href="/login" className="text-[11px] text-[#d4af37] underline hover:text-white font-mono">
+                          <button
+                            type="button"
+                            onClick={() => openAuthModal("login")}
+                            className="text-[11px] text-[#d4af37] underline hover:text-white font-mono cursor-pointer"
+                          >
                             Đăng nhập để chọn nhanh
-                          </Link>
+                          </button>
                         </div>
                       )}
                     </div>

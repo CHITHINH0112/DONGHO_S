@@ -49,6 +49,13 @@ export default function ProductCard({
     watch.variants.length > 0 &&
     watch.variants.every((v) => (typeof v.stockCount === "number" ? v.stockCount <= 0 : false));
 
+  const collectionLabel =
+    watch.series && watch.brand && watch.series.toLowerCase().includes(watch.brand.toLowerCase())
+      ? watch.series
+      : watch.series
+      ? `${watch.brand} • ${watch.series}`
+      : `${watch.brand} Collection`;
+
   const router = useRouter();
   const handleQuickView = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -119,12 +126,22 @@ export default function ProductCard({
             {/* Brand, Series & Rating */}
             <div className="flex items-center justify-between gap-4 mb-2">
               <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#9a741e] dark:text-[#d4af37] font-semibold">
-                {watch.brand} • {watch.series}
+                {collectionLabel}
               </span>
               <div className="flex items-center gap-1 text-amber-500 text-xs font-mono">
                 <FontAwesomeIcon icon={faStar} className="w-3 h-3" />
-                <span className="font-bold">{watch.rating.toFixed(1)}</span>
-                <span className="text-muted-foreground dark:text-white/40 text-[10px]">({watch.reviewsCount} đánh giá)</span>
+                {watch.reviewsCount > 0 ? (
+                  <>
+                    <span className="font-bold">{watch.rating.toFixed(1)}</span>
+                    <span className="text-muted-foreground dark:text-white/40 text-[10px]">
+                      ({watch.reviewsCount} đánh giá)
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-muted-foreground dark:text-white/40 text-[10px]">
+                    Chưa có đánh giá
+                  </span>
+                )}
               </div>
             </div>
 
@@ -333,34 +350,24 @@ export default function ProductCard({
       </div>
 
       {/* Info Content */}
-      <div className="p-6 flex flex-col flex-1 justify-between">
+      <div className="p-5 sm:p-6 flex flex-col flex-1 justify-between">
         <div>
-          {/* Series & Brand */}
-          <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#9a741e] dark:text-[#d4af37] font-semibold mb-1">
-            {watch.brand} • {watch.series}
+          {/* Collection Label */}
+          <div className="text-[10px] font-sans uppercase tracking-[0.16em] text-[#9a741e] dark:text-[#d4af37] font-semibold mb-1.5">
+            {collectionLabel}
           </div>
 
-          {/* Model Name */}
+          {/* Model Name (Full display without truncation) */}
           <Link href={`/products/${watch.id}`}>
-            <h3 className="font-serif text-lg font-normal text-foreground dark:text-white hover:text-[#006039] dark:hover:text-[#a7f3d0] transition-colors cursor-pointer line-clamp-1 leading-snug">
+            <h3 className="font-serif text-[15px] sm:text-base font-normal text-foreground dark:text-white hover:text-[#006039] dark:hover:text-[#a7f3d0] transition-colors cursor-pointer leading-snug">
               {watch.name}
             </h3>
           </Link>
 
-          {/* Short Specs Material */}
-          <p className="text-xs text-muted-foreground dark:text-white/55 mt-1.5 line-clamp-2 leading-relaxed font-sans font-light">
-            {watch.specs.caseMaterial}. {watch.specs.bezel.split(".")[0]}.
+          {/* Concise Description */}
+          <p className="text-xs text-muted-foreground dark:text-white/60 mt-2 line-clamp-2 leading-relaxed font-sans font-light">
+            {watch.description}
           </p>
-
-          {/* Specs Highlights Pills */}
-          <div className="flex flex-wrap gap-1.5 mt-3.5 pt-3 border-t border-black/[0.05] dark:border-white/[0.05] text-[10px] font-mono text-muted-foreground dark:text-white/60">
-            <span className="px-2 py-0.5 rounded-md bg-black/[0.03] dark:bg-white/[0.04] border border-black/[0.05] dark:border-white/[0.06]">
-              {watch.specs.diameter}
-            </span>
-            <span className="px-2 py-0.5 rounded-md bg-black/[0.03] dark:bg-white/[0.04] border border-black/[0.05] dark:border-white/[0.06]">
-              {watch.specs.waterResistance.split("(")[0]}
-            </span>
-          </div>
         </div>
 
         {/* Bottom Price & Purchase Block - CHỐNG ĐẨY/VỠ BỐ CỤC */}

@@ -5,6 +5,9 @@ import { useSearchParams } from 'next/navigation';
 import AdminShell from '@/components/layout/AdminShell';
 import apiClient from '@/lib/axios';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
+import { useActiveShiftGuard } from '@/hooks/useActiveShiftGuard';
+import ShiftGuardBanner from '@/components/common/ShiftGuardBanner';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faRotateLeft,
@@ -151,6 +154,7 @@ function ReturnsManagementContent() {
   const canCashierAction = isManagerOrAdmin || userPos === 'cashier' || userPos === 'sales';
   const canWarehouseAction = isManagerOrAdmin || userPos === 'warehouse';
   const canTechnicianAction = isManagerOrAdmin || userPos === 'technician';
+  const { isShiftReady, shiftBlockReason, refreshShift } = useActiveShiftGuard(canCashierAction);
 
   // State danh sách
   const [returns, setReturns] = useState<ReturnItem[]>([]);
@@ -258,6 +262,31 @@ function ReturnsManagementContent() {
       setLoading(false);
     }
   };
+
+  useRealtimeSync(
+    ['returns', 'inventory', 'orders'],
+    async (evt) => {
+      fetchReturns();
+      if (
+        selectedReturn &&
+        (isPosExchangeModalOpen || isCompleteModalOpen) &&
+        (evt.topic !== 'returns' || !evt.entityId || Number(evt.entityId) === Number(selectedReturn.id))
+      ) {
+        try {
+          const res = await apiClient.get(`/returns/${selectedReturn.id}`);
+          if (res.data?.success && res.data?.data) {
+            const freshItem: ReturnItem = res.data.data;
+            setSelectedReturn((prev) =>
+              prev && prev.id === freshItem.id ? { ...prev, ...freshItem } : prev
+            );
+          }
+        } catch {
+          // silent sync fail
+        }
+      }
+    },
+    { debounceMs: 350 }
+  );
 
   useEffect(() => {
     fetchReturns();
@@ -1067,7 +1096,14 @@ function ReturnsManagementContent() {
                       </td>
 
                       {/* Status */}
-                      <td className="py-3.5 px-4 text-center">{renderStatusBadge(item.status)}</td>
+                      <td className="py-3.5 px-4 text-center">
+                        {renderStatusBadge(item.status)}
+                        {item.status === 'approved' && !item.approvedByAdminId && item.approvedAt && (
+                          <div className="mt-1 text-[10px] font-mono text-emerald-400/90">
+                            Tự duyệt Min–Max
+                          </div>
+                        )}
+                      </td>
 
                       {/* Actions */}
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -1275,10 +1311,23 @@ function ReturnsManagementContent() {
 
             {/* Live Financial Calculation Box */}
             {(() => {
-              const oldPrice = Number(selectedReturn.oldSerial?.variant?.price || 0);
+              const matchedOrderItem = (selectedReturn as any).order?.items?.find(
+                (it: any) => Number(it.variantId) === Number((selectedReturn.oldSerial as any)?.variantId)
+              );
+              const oldPrice = Number(
+                matchedOrderItem?.giaSanPhamTaiLucDo || selectedReturn.oldSerial?.variant?.price || 0
+              );
               const khauTru = Math.round((oldPrice * inspectPct) / 100);
               const sauTru = oldPrice - khauTru;
-              const newPrice = Number(selectedReturn.newSerial?.variant?.price || 0);
+              const newSerialList = Array.isArray((selectedReturn as any).newSerials) && (selectedReturn as any).newSerials.length > 0
+                ? (selectedReturn as any).newSerials
+                : selectedReturn.newSerial
+                ? [selectedReturn.newSerial]
+                : [];
+              const newPrice = newSerialList.reduce(
+                (sum: number, ns: any) => sum + Number(ns?.variant?.price || 0),
+                0
+              );
               const buThem = selectedReturn.returnType === 'exchange' ? newPrice - sauTru : 0;
 
               return (
@@ -1299,7 +1348,9 @@ function ReturnsManagementContent() {
                   {selectedReturn.returnType === 'exchange' && (
                     <div className="pt-2 border-t border-dashed border-white/10 mt-2 space-y-1">
                       <div className="flex justify-between text-slate-400">
-                        <span>Giá máy mới ({selectedReturn.newSerial?.serialNumber}):</span>
+                        <span>
+                          Giá máy mới ({newSerialList.map((ns: any) => ns?.serialNumber).filter(Boolean).join(', ') || 'Chưa chọn'}):
+                        </span>
                         <span>{formatVND(newPrice)}</span>
                       </div>
                       <div className="flex justify-between font-bold text-sm">
@@ -1577,7 +1628,10 @@ function ReturnsManagementContent() {
                   Đơn gốc: <span className="text-white font-mono font-medium">#{selectedReturn.order?.orderCode || selectedReturn.orderId}</span>
                   {' '}• Khách hàng: <span className="text-white font-medium">{selectedReturn.order?.user?.name || selectedReturn.order?.customerName || 'Khách Vãng Lai'}</span>
                   {selectedReturn.approvedAt && (
-                    <span className="text-slate-500"> • Quản lý duyệt lúc {new Date(selectedReturn.approvedAt).toLocaleTimeString('vi-VN')}</span>
+                    <span className="text-slate-500">
+                      {' '}• {selectedReturn.approver?.name ? `${selectedReturn.approver.name} duyệt` : 'Tự động duyệt'} lúc{' '}
+                      {new Date(selectedReturn.approvedAt).toLocaleTimeString('vi-VN')}
+                    </span>
                   )}
                 </p>
               </div>
@@ -2060,24 +2114,33 @@ function ReturnsManagementContent() {
                             <span>Đang chờ Bước 4: Thủ kho xác nhận đã thu hồi cỗ máy cũ vào kho trước khi thanh toán xuất đơn đổi.</span>
                           </div>
                         ) : canCashierAction ? (
-                          <button
-                            type="button"
-                            disabled={
-                              submittingComplete ||
-                              (completePaymentMethod === 'split' &&
-                                Number(selectedReturn.soTienBuThemNeuCan) > 0 &&
-                                Math.abs(Number(completeSplitCash || 0) + Number(completeSplitBank || 0) - Number(selectedReturn.soTienBuThemNeuCan)) > 100)
-                            }
-                            onClick={() => handleHandoverAction('cashier_settle_payment', {
-                              paymentMethod: completePaymentMethod,
-                              splitCash: Number(completeSplitCash || 0),
-                              splitBank: Number(completeSplitBank || 0),
-                            })}
-                            className="w-full py-2 bg-gradient-to-r from-[#d4af37] via-[#e5c05b] to-[#b8972e] text-black font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 cursor-pointer shadow-md disabled:opacity-40"
-                          >
-                            {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faReceipt} />}
-                            <span>Thu Ngân Xác Nhận Thanh Toán & Xuất Đơn Đổi</span>
-                          </button>
+                          <>
+                            {!isShiftReady && (
+                              <ShiftGuardBanner
+                                shiftBlockReason={shiftBlockReason}
+                                onRefresh={refreshShift}
+                              />
+                            )}
+                            <button
+                              type="button"
+                              disabled={
+                                !isShiftReady ||
+                                submittingComplete ||
+                                (completePaymentMethod === 'split' &&
+                                  Number(selectedReturn.soTienBuThemNeuCan) > 0 &&
+                                  Math.abs(Number(completeSplitCash || 0) + Number(completeSplitBank || 0) - Number(selectedReturn.soTienBuThemNeuCan)) > 100)
+                              }
+                              onClick={() => handleHandoverAction('cashier_settle_payment', {
+                                paymentMethod: completePaymentMethod,
+                                splitCash: Number(completeSplitCash || 0),
+                                splitBank: Number(completeSplitBank || 0),
+                              })}
+                              className="w-full py-2 bg-gradient-to-r from-[#d4af37] via-[#e5c05b] to-[#b8972e] text-black font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 cursor-pointer shadow-md disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faReceipt} />}
+                              <span>Thu Ngân Xác Nhận Thanh Toán & Xuất Đơn Đổi</span>
+                            </button>
+                          </>
                         ) : (
                           <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-center gap-2">
                             <FontAwesomeIcon icon={faLock} className="text-xs shrink-0" />
@@ -2183,15 +2246,23 @@ function ReturnsManagementContent() {
 
                     {!selectedReturn.paymentSettledAt && (
                       canCashierAction ? (
-                        <button
-                          type="button"
-                          disabled={submittingComplete}
-                          onClick={() => handleHandoverAction('cashier_settle_payment', { paymentMethod: completePaymentMethod })}
-                          className="w-full py-2 bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 cursor-pointer shadow-md"
-                        >
-                          {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faMoneyBillWave} />}
-                          <span>Thu Ngân Xác Nhận Chi Tiền Hoàn Trả & Gọi Kho</span>
-                        </button>
+                        <div className="space-y-2.5">
+                          {!isShiftReady && (
+                            <ShiftGuardBanner
+                              shiftBlockReason={shiftBlockReason}
+                              onRefresh={refreshShift}
+                            />
+                          )}
+                          <button
+                            type="button"
+                            disabled={!isShiftReady || submittingComplete}
+                            onClick={() => handleHandoverAction('cashier_settle_payment', { paymentMethod: completePaymentMethod })}
+                            className="w-full py-2 bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 cursor-pointer shadow-md disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faMoneyBillWave} />}
+                            <span>Thu Ngân Xác Nhận Chi Tiền Hoàn Trả & Gọi Kho</span>
+                          </button>
+                        </div>
                       ) : (
                         <div className="p-3 rounded-xl bg-rose-950/25 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2.5">
                           <FontAwesomeIcon icon={faLock} className="text-rose-400 text-sm shrink-0" />
@@ -2779,7 +2850,10 @@ function ReturnsManagementContent() {
               </div>
               <div>
                 <span className="block text-slate-500 font-medium">Quản lý duyệt:</span>
-                <span className="text-white">{selectedReturn.approver?.name || 'Chưa duyệt'}</span>
+                <span className="text-white">
+                  {selectedReturn.approver?.name ||
+                    (selectedReturn.approvedAt ? 'Hệ thống tự duyệt (Min–Max)' : 'Chưa duyệt')}
+                </span>
               </div>
               <div>
                 <span className="block text-slate-500 font-medium">Thủ kho/Thu ngân:</span>
@@ -2913,7 +2987,7 @@ function ReturnsManagementContent() {
 
                       <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
                         <span>Kỹ thuật viên: <strong className="text-white">{selectedReturn.technician?.name || 'KTV'}</strong></span>
-                        <span>Quản lý duyệt: <strong className="text-emerald-400">{selectedReturn.approver?.name || 'Đã duyệt'}</strong></span>
+                        <span>Phê duyệt: <strong className="text-emerald-400">{selectedReturn.approver?.name || 'Tự động duyệt (Min–Max)'}</strong></span>
                       </div>
                     </div>
 
@@ -3579,6 +3653,13 @@ function ReturnsManagementContent() {
                             </div>
                           )}
 
+                          {!isShiftReady && (
+                            <ShiftGuardBanner
+                              shiftBlockReason={shiftBlockReason}
+                              onRefresh={refreshShift}
+                            />
+                          )}
+
                           {/* Action buttons */}
                           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                             {/* Nút Sale gửi yêu cầu Kho đem Serial mới ra quầy (KHÔNG đóng modal POS) */}
@@ -3624,6 +3705,7 @@ function ReturnsManagementContent() {
                               <button
                                 type="button"
                                 disabled={
+                                  !isShiftReady ||
                                   !isHandoverReady ||
                                   submittingPosExchange ||
                                   posSelectedSerialIds.length === 0 ||
@@ -3633,12 +3715,14 @@ function ReturnsManagementContent() {
                                 }
                                 onClick={handleFinalizePosExchange}
                                 className={`px-5 py-2.5 rounded-lg text-xs font-bold transition flex items-center gap-2 shadow-lg ${
-                                  isHandoverReady && posSelectedSerialIds.length > 0
+                                  isShiftReady && isHandoverReady && posSelectedSerialIds.length > 0
                                     ? 'bg-gradient-to-r from-[#d4af37] via-[#e5c05b] to-[#b8972e] text-black hover:brightness-110 shadow-[#d4af37]/20 cursor-pointer'
                                     : 'bg-stone-800 text-stone-500 border border-white/[0.05] cursor-not-allowed opacity-60'
                                 }`}
                                 title={
-                                  !isHandoverReady
+                                  !isShiftReady
+                                    ? shiftBlockReason || 'Chưa có ca làm việc mở & xác nhận quỹ két'
+                                    : !isHandoverReady
                                     ? 'Chưa đủ điều kiện: Phải hoàn tất đầy đủ 4 bước (1. Yêu cầu kho -> 2. Kho đem ra -> 3. Sale nhận máy -> 4. Kho nhận máy cũ) mới được bấm Bước 5'
                                     : 'Bấm để tạo đơn đổi sản phẩm mới và kích hoạt bảo hành'
                                 }

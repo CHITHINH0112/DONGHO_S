@@ -9,9 +9,11 @@ import {
   ServiceTicket,
   SerialNumber,
   Shipment,
+  ProductReview,
 } from '../models/index.js';
 import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
 import { recordAuditLog } from '../middlewares/audit.middleware.js';
+import { emitAdminEvent } from './realtime.service.js';
 
 // --- Quản lý nhân sự ---
 export const getStaffList = async () => {
@@ -20,8 +22,20 @@ export const getStaffList = async () => {
   });
 };
 
-export const createStaff = async (data) => {
-  const payload = { ...data };
+export const createStaff = async (data, actorUser = null) => {
+  const allowedFields = ['name', 'email', 'staffCode', 'phone', 'position', 'isActive', 'password', 'passwordHash'];
+  if (actorUser?.role === 'admin') {
+    allowedFields.push('role');
+  }
+  const payload = {};
+  for (const key of allowedFields) {
+    if (data[key] !== undefined) payload[key] = data[key];
+  }
+  // Chỉ Admin tối cao mới có thể tạo tài khoản role 'admin'; Manager chỉ tạo được 'staff'
+  if (actorUser?.role !== 'admin') {
+    payload.role = 'staff';
+  }
+
   if (payload.phone && payload.phone.trim()) {
     payload.phone = normalizeVietnamPhone(payload.phone);
     if (!isValidVietnamPhone(payload.phone)) {
@@ -38,10 +52,23 @@ export const createStaff = async (data) => {
   return await Admin.create(payload);
 };
 
-export const updateStaff = async (id, data) => {
+export const updateStaff = async (id, data, actorUser = null) => {
   const staff = await Admin.findByPk(id);
   if (!staff) return null;
-  const payload = { ...data };
+  const allowedFields = ['name', 'email', 'staffCode', 'phone', 'position', 'isActive', 'password', 'passwordHash'];
+  if (actorUser?.role === 'admin') {
+    allowedFields.push('role');
+  }
+  const payload = {};
+  for (const key of allowedFields) {
+    if (data[key] !== undefined) payload[key] = data[key];
+  }
+  if (payload.role === 'admin' && actorUser?.role !== 'admin') {
+    const error = new Error('Chỉ Quản trị viên tối cao (admin) mới có quyền nâng cấp quyền admin');
+    error.statusCode = 403;
+    throw error;
+  }
+
   if (payload.phone && payload.phone.trim()) {
     payload.phone = normalizeVietnamPhone(payload.phone);
     if (!isValidVietnamPhone(payload.phone)) {
@@ -169,6 +196,16 @@ export const createApprovalRequest = async ({
     console.warn('[Audit Log Warning] Lỗi ghi audit log tạo phiếu:', err.message);
   }
 
+  emitAdminEvent({
+    topic: 'approvals',
+    action: 'created',
+    entityId: request.id,
+    summary: `Đề xuất phê duyệt mới #${request.id} (${requestType})`,
+    positions: ['sales', 'warehouse', 'technician'],
+    actorAdminId: Number(nguoiYeuCau),
+    meta: { requestType, status: request.status },
+  });
+
   return request;
 };
 
@@ -214,6 +251,16 @@ export const processApprovalRequest = async (requestId, { status, nguoiPheDuyet 
   } catch (err) {
     console.warn('[Audit Log Warning] Lỗi ghi audit log xử lý phiếu:', err.message);
   }
+
+  emitAdminEvent({
+    topic: 'approvals',
+    action: status === 'approved' ? 'approved' : 'rejected',
+    entityId: request.id,
+    summary: `Phiếu #${request.id} (${request.requestType}) đã được ${status === 'approved' ? 'phê duyệt' : 'từ chối'}`,
+    positions: ['sales', 'warehouse', 'technician'],
+    actorAdminId: Number(nguoiPheDuyet),
+    meta: { requestType: request.requestType, status },
+  });
 
   return request;
 };
@@ -389,10 +436,11 @@ export const getBadgeCounts = async () => {
       inventoryCount,
       shiftsCount,
       shipmentsCount,
+      reviewsCount,
     ] = await Promise.all([
-      // 1. Đơn hàng chờ xác nhận / xử lý
+      // 1. Đơn hàng chờ xác nhận / xử lý / đóng gói
       Order.count({
-        where: { orderStatus: ['pending', 'processing'] },
+        where: { orderStatus: ['pending', 'confirmed', 'packing'] },
       }).catch(() => 0),
 
       // 2. Đổi trả chưa hoàn tất
@@ -418,7 +466,7 @@ export const getBadgeCounts = async () => {
       // 5. Serial chờ đối soát / có sự cố kho
       SerialNumber.count({
         where: {
-          status: ['pending_check', 'defective', 'missing_on_import'],
+          status: ['pending_warehouse_check', 'defective', 'missing_on_import'],
         },
       }).catch(() => 0),
 
@@ -436,6 +484,13 @@ export const getBadgeCounts = async () => {
           status: ['ready_to_pick', 'delivering'],
         },
       }).catch(() => 0),
+
+      // 8. Đánh giá khách hàng chờ duyệt
+      ProductReview.count({
+        where: {
+          status: 'pending',
+        },
+      }).catch(() => 0),
     ]);
 
     return {
@@ -446,6 +501,7 @@ export const getBadgeCounts = async () => {
       '/inventory': inventoryCount,
       '/shifts': shiftsCount,
       '/shipments': shipmentsCount,
+      '/reviews': reviewsCount,
     };
   } catch (error) {
     console.error('Lỗi tính toán badge counts:', error);

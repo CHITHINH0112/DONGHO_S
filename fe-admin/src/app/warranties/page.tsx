@@ -3,6 +3,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import AdminShell from '@/components/layout/AdminShell';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
+import { useActiveShiftGuard } from '@/hooks/useActiveShiftGuard';
+import ShiftGuardBanner from '@/components/common/ShiftGuardBanner';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faShieldHalved,
@@ -166,6 +169,7 @@ export default function WarrantiesPage() {
     admin?.position === 'sales' ||
     admin?.position === 'cashier';
   const isTechnician = admin?.position === 'technician';
+  const { isShiftReady, shiftBlockReason, refreshShift } = useActiveShiftGuard(canCollectMoney);
 
   const [activeTab, setActiveTab] = useState<'tickets' | 'lookup' | 'bookings' | 'services'>('tickets');
   const [loading, setLoading] = useState<boolean>(true);
@@ -307,6 +311,10 @@ export default function WarrantiesPage() {
       }
     }
   }, []);
+
+  useRealtimeSync(['warranties', 'services', 'shifts'], () => {
+    fetchData();
+  }, { debounceMs: 400 });
 
   useEffect(() => {
     if (admin?.id && !ticketForm.assignedTechnicianId) {
@@ -627,7 +635,8 @@ export default function WarrantiesPage() {
   const handleStartIntakeFromLookup = (w: any) => {
     const now = new Date();
     const expiryDate = new Date(w.ngayHetBaoHanh);
-    const isValid = w.status === 'active' && expiryDate >= now;
+    const isVoid = w.status === 'void';
+    const isValid = !isVoid && (w.status === 'active' || w.status === 'pending_activation') && expiryDate >= now;
 
     setTicketForm({
       customerName: w.user?.name || '',
@@ -649,7 +658,11 @@ export default function WarrantiesPage() {
           price: 0,
           warrantyCoverage: 0,
           finalAmount: 0,
-          technicianNote: isValid ? 'Áp dụng bảo hành chính hãng miễn phí' : 'Hết hạn bảo hành, tính phí dịch vụ',
+          technicianNote: isVoid
+            ? 'Thẻ bảo hành đã bị thu hồi (void), tính phí dịch vụ'
+            : isValid
+              ? 'Áp dụng bảo hành chính hãng miễn phí'
+              : 'Hết hạn bảo hành, tính phí dịch vụ',
         },
       ],
     });
@@ -1271,43 +1284,54 @@ export default function WarrantiesPage() {
                     {lookupResults.map((w: any) => {
                       const expiryDate = new Date(w.ngayHetBaoHanh);
                       const now = new Date();
-                      const isExpired = expiryDate < now || w.status === 'expired';
-                      const isPending = w.status === 'pending_activation';
+                      const isVoid = w.status === 'void';
+                      const isExpired = !isVoid && (expiryDate < now || w.status === 'expired');
+                      const isPending = !isVoid && w.status === 'pending_activation';
                       const diffTime = Math.abs(expiryDate.getTime() - now.getTime());
                       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
                       return (
                         <div
                           key={w.id}
-                          className={`luxury-card p-5 rounded-2xl border transition-all ${isExpired
-                            ? 'bg-[#150d0d] border-amber-500/30 shadow-lg shadow-amber-950/20'
-                            : isPending
-                              ? 'bg-[#131109] border-amber-500/35 shadow-lg shadow-amber-950/20'
-                              : 'bg-[#08150f] border-emerald-500/30 shadow-lg shadow-emerald-950/20'
+                          className={`luxury-card p-5 rounded-2xl border transition-all ${isVoid
+                            ? 'bg-[#121316] border-stone-600/40 shadow-lg'
+                            : isExpired
+                              ? 'bg-[#150d0d] border-amber-500/30 shadow-lg shadow-amber-950/20'
+                              : isPending
+                                ? 'bg-[#131109] border-amber-500/35 shadow-lg shadow-amber-950/20'
+                                : 'bg-[#08150f] border-emerald-500/30 shadow-lg shadow-emerald-950/20'
                             } space-y-4`}
                         >
                           {/* Header Thẻ: Trạng Thái Bảo Hành & Số Ngày */}
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
                             <div className="flex items-center gap-3">
                               <span
-                                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 border ${isExpired
-                                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                                  : isPending
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 border ${isVoid
+                                  ? 'bg-stone-700/40 text-stone-300 border-stone-500/40'
+                                  : isExpired
                                     ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                                    : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                    : isPending
+                                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                      : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                                   }`}
                               >
-                                <FontAwesomeIcon icon={isExpired ? faCircleExclamation : isPending ? faClock : faCircleCheck} />
+                                <FontAwesomeIcon icon={isVoid ? faRotateLeft : isExpired ? faCircleExclamation : isPending ? faClock : faCircleCheck} />
                                 <span>
-                                  {isExpired
-                                    ? 'ĐÃ HẾT HẠN BẢO HÀNH CHÍNH HÃNG'
-                                    : isPending
-                                      ? 'CHỜ KÍCH HOẠT BẢO HÀNH ĐIỆN TỬ'
-                                      : 'CÒN HIỆU LỰC BẢO HÀNH CHÍNH HÃNG'}
+                                  {isVoid
+                                    ? 'ĐÃ THU HỒI DO ĐỔI / TRẢ HÀNG'
+                                    : isExpired
+                                      ? 'ĐÃ HẾT HẠN BẢO HÀNH CHÍNH HÃNG'
+                                      : isPending
+                                        ? 'CHỜ KÍCH HOẠT BẢO HÀNH ĐIỆN TỬ'
+                                        : 'CÒN HIỆU LỰC BẢO HÀNH CHÍNH HÃNG'}
                                 </span>
                               </span>
                               <span className="text-xs text-stone-300">
-                                {isExpired ? (
+                                {isVoid ? (
+                                  <>
+                                    Thẻ bảo hành đã bị vô hiệu hóa do đơn đổi/trả trước đó - Áp dụng dịch vụ tính phí
+                                  </>
+                                ) : isExpired ? (
                                   <>
                                     Đã hết hạn cách đây <strong className="text-amber-400">{diffDays} ngày</strong> ({' '}
                                     <span className="font-mono text-white">{formatDate(w.ngayHetBaoHanh)}</span>) - Chuyển sang dịch vụ tính phí
@@ -1425,7 +1449,11 @@ export default function WarrantiesPage() {
                           {/* Hành Động Nhanh: 1-Click Lập Phiếu Tiếp Nhận */}
                           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-white/[0.08]">
                             <div className="text-[11px] text-stone-400">
-                              {isExpired ? (
+                              {isVoid ? (
+                                <span className="text-rose-400 font-medium">
+                                  ⚠ Thẻ bảo hành này đã bị thu hồi (void) sau đổi/trả hàng. Mọi hạng mục tiếp nhận sẽ tính phí dịch vụ.
+                                </span>
+                              ) : isExpired ? (
                                 <span className="text-amber-400 font-medium">
                                   ℹ Đồng hồ đã hết hạn bảo hành. Khi lập phiếu, các hạng mục sẽ được chuyển sang dạng dịch vụ tính phí.
                                 </span>
@@ -1441,7 +1469,7 @@ export default function WarrantiesPage() {
                             </div>
                             <button
                               onClick={() => handleStartIntakeFromLookup(w)}
-                              className={`px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 cursor-pointer transition-all shadow-md whitespace-nowrap ${!isExpired
+                              className={`px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 cursor-pointer transition-all shadow-md whitespace-nowrap ${!isExpired && !isVoid
                                 ? 'bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white'
                                 : 'bg-gradient-to-r from-[#d4af37] to-[#b38f28] hover:from-[#e5c04b] hover:to-[#c49a32] text-black'
                                 }`}
@@ -1592,10 +1620,11 @@ export default function WarrantiesPage() {
                     onChange={(e) => setStatusFilter(e.target.value)}
                     className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-stone-200 focus:outline-none focus:border-[#d4af37]"
                   >
-                    <option value="all">Tất cả tiến trình (3 giai đoạn)</option>
+                    <option value="all">Tất cả tiến trình (4 giai đoạn)</option>
                     <option value="received">1. Mới tiếp nhận máy</option>
                     <option value="repairing">2. Đang sửa chữa / bảo dưỡng</option>
-                    <option value="completed">3. Đã hoàn tất</option>
+                    <option value="ready_for_pickup">3. Sẵn sàng trả máy (Quầy thu ngân)</option>
+                    <option value="completed">4. Đã bàn giao khách</option>
                     <option value="cancelled">Đã hủy phiếu</option>
                   </select>
                 </div>
@@ -2297,13 +2326,17 @@ export default function WarrantiesPage() {
                               <FontAwesomeIcon icon={faCircleCheck} />
                               Đã xác thực cỗ máy trong hệ thống (ID #{modalSerialInfo.serialNumberId || modalSerialInfo.serialNumber?.id})
                             </span>
-                            {new Date(modalSerialInfo.ngayHetBaoHanh) >= new Date() ? (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                                🛡️ Còn BH đến {formatDate(modalSerialInfo.ngayHetBaoHanh)}
+                            {modalSerialInfo.status === 'void' ? (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                                ⚠ Đã thu hồi (Void)
                               </span>
-                            ) : (
+                            ) : modalSerialInfo.status === 'expired' || new Date(modalSerialInfo.ngayHetBaoHanh) < new Date() ? (
                               <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40">
                                 ⚠️ Hết BH ngày {formatDate(modalSerialInfo.ngayHetBaoHanh)}
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                                🛡️ Còn BH đến {formatDate(modalSerialInfo.ngayHetBaoHanh)}
                               </span>
                             )}
                           </div>
@@ -2682,6 +2715,13 @@ export default function WarrantiesPage() {
                         Dòng tiền {formatVND(payingTicket.finalAmount)} sẽ được quyết toán và ghi nhận vào hệ thống thu ngân.
                       </span>
                     </div>
+
+                    {!isShiftReady && (
+                      <ShiftGuardBanner
+                        shiftBlockReason={shiftBlockReason}
+                        onRefresh={refreshShift}
+                      />
+                    )}
                   </div>
                 ) : (
                   <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-emerald-300 text-xs">
@@ -2697,7 +2737,7 @@ export default function WarrantiesPage() {
                     </span>
                     <span className="text-[11px] text-stone-400 font-light block">
                       {payCompleteAndDeliver
-                        ? 'Chuyển tiến trình sang "3. Hoàn Tất" & ghi nhận ngày bàn giao.'
+                        ? 'Chuyển tiến trình sang "4. Đã Bàn Giao Khách" & ghi nhận ngày bàn giao.'
                         : 'Khách thanh toán trước. Giữ nguyên tiến trình hiện tại để thợ tiếp tục xử lý.'}
                     </span>
                   </div>
@@ -2733,8 +2773,8 @@ export default function WarrantiesPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={submittingPay}
-                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg disabled:opacity-50 transition-all cursor-pointer flex items-center gap-2"
+                    disabled={submittingPay || (Number(payingTicket.finalAmount) > 0 && !isShiftReady)}
+                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer flex items-center gap-2"
                   >
                     <FontAwesomeIcon icon={faCheck} />
                     {submittingPay

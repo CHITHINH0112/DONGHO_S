@@ -27,6 +27,8 @@ import serviceTicketRouter from './serviceTicket.route.js';
 import reportRouter from './report.route.js';
 import orderReturnRouter from './orderReturn.route.js';
 import systemSettingRouter from './systemSetting.route.js';
+import reviewRouter from './review.route.js';
+import notificationRouter from './notification.route.js';
 
 const router = express.Router();
 
@@ -102,5 +104,7 @@ router.use('/analytics', reportRouter);
 router.use('/returns', orderReturnRouter);
 router.use('/order-returns', orderReturnRouter);
 router.use('/settings', systemSettingRouter);
+router.use('/reviews', reviewRouter);
+router.use('/notifications', notificationRouter);
 
 export default router;

@@ -1,4 +1,5 @@
 import { Op } from 'sequelize';
+import { emitAdminEvent } from './realtime.service.js';
 import {
   sequelize,
   Voucher,
@@ -539,7 +540,9 @@ export const getVoucherById = async (id) => {
 };
 
 export const createVoucher = async (data) => {
-  return await Voucher.create(data);
+  const created = await Voucher.create(data);
+  emitAdminEvent({ topic: 'vouchers', action: 'created', entityId: created.id });
+  return created;
 };
 
 export const updateVoucher = async (id, data) => {
@@ -549,7 +552,47 @@ export const updateVoucher = async (id, data) => {
     error.statusCode = 404;
     throw error;
   }
-  return await voucher.update(data);
+
+  const allowedFields = [
+    'code',
+    'discountType',
+    'discountValue',
+    'minOrderValue',
+    'maxDiscountAmount',
+    'startDate',
+    'endDate',
+    'usageLimit',
+    'applicableChannel',
+    'requiredTierId',
+    'status',
+  ];
+  const payload = {};
+  for (const key of allowedFields) {
+    if (data[key] !== undefined) {
+      payload[key] = key === 'code' ? String(data[key]).trim().toUpperCase() : data[key];
+    }
+  }
+
+  const effectiveType = payload.discountType ?? voucher.discountType;
+  const effectiveValue =
+    payload.discountValue !== undefined ? Number(payload.discountValue) : Number(voucher.discountValue);
+  if (effectiveType === 'percent' && (effectiveValue < 1 || effectiveValue > 100)) {
+    const error = new Error('Mức giảm giá theo phần trăm phải nằm trong khoảng từ 1% đến 100%');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const effectiveStart = new Date(payload.startDate ?? voucher.startDate).getTime();
+  const effectiveEnd = new Date(payload.endDate ?? voucher.endDate).getTime();
+  if (!Number.isNaN(effectiveStart) && !Number.isNaN(effectiveEnd) && effectiveStart >= effectiveEnd) {
+    const error = new Error('Thời gian kết thúc phải diễn ra sau thời gian bắt đầu');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const updated = await voucher.update(payload);
+  emitAdminEvent({ topic: 'vouchers', action: 'updated', entityId: updated.id });
+  return updated;
 };
 
 export const deleteVoucher = async (id) => {
@@ -559,7 +602,9 @@ export const deleteVoucher = async (id) => {
     error.statusCode = 404;
     throw error;
   }
-  return await voucher.destroy();
+  await voucher.destroy();
+  emitAdminEvent({ topic: 'vouchers', action: 'deleted', entityId: Number(id) });
+  return true;
 };
 
 export default {

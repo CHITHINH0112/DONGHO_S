@@ -9,6 +9,7 @@ import {
   AuditLog,
 } from '../models/index.js';
 import { recordAuditLog } from '../middlewares/audit.middleware.js';
+import { emitAdminEvent } from './realtime.service.js';
 
 /**
  * Helper: Tạo nhãn hiển thị tên ca và ngày làm việc thân thiện cho con người (tránh ID cộc lốc)
@@ -132,6 +133,15 @@ export const openFirstShift = async ({ cashierId, tienGiaoDauCa, note, adminId, 
     note: `Quản lý ${adminName} bàn giao quỹ ${Number(tienGiaoDauCa).toLocaleString('vi-VN')}₫ cho Thu ngân ${cashierName} để mở ${shiftDisplay}`,
   });
 
+  emitAdminEvent({
+    topic: 'shifts',
+    action: 'opened_first',
+    entityId: shift.id,
+    summary: `Bàn giao quỹ mở ${shiftDisplay} cho ${cashierName}`,
+    positions: ['sales'],
+    actorAdminId: Number(adminId),
+  });
+
   return await getShiftById(shift.id);
 };
 
@@ -225,6 +235,15 @@ export const openSubsequentShift = async ({ cashierId, note, shiftType, workDate
     note: `Thu ngân ${cashierName} mở ${shiftDisplay}, nhận bàn giao quỹ ${handoverAmount.toLocaleString('vi-VN')}₫ từ ${prevShiftDisplay} của ${prevCashierName}`,
   });
 
+  emitAdminEvent({
+    topic: 'shifts',
+    action: 'opened_subsequent',
+    entityId: shift.id,
+    summary: `Thu ngân ${cashierName} mở ${shiftDisplay} (nhận ${handoverAmount.toLocaleString('vi-VN')}₫)`,
+    positions: ['sales'],
+    actorAdminId: Number(cashierId),
+  });
+
   return await getShiftById(shift.id);
 };
 
@@ -293,6 +312,15 @@ export const confirmOpeningCash = async ({ shiftId, cashierId, tienMatDemDuoc, n
       note: `Thu ngân ${cashierName} đã đếm khớp 100% số tiền ${expectedCash.toLocaleString('vi-VN')}₫ và kích hoạt ${shiftDisplay}.`,
     });
 
+    emitAdminEvent({
+      topic: 'shifts',
+      action: 'cash_confirmed',
+      entityId: shift.id,
+      summary: `${cashierName} đã xác nhận khớp quỹ ${shiftDisplay}`,
+      positions: ['sales'],
+      actorAdminId: Number(cashierId),
+    });
+
     return {
       shift: await getShiftById(shift.id),
       isMatched: true,
@@ -313,6 +341,15 @@ export const confirmOpeningCash = async ({ shiftId, cashierId, tienMatDemDuoc, n
       tableName: 'cashier_shifts',
       recordId: shift.id,
       note: `[LỆCH QUỸ] Thu ngân ${cashierName} đếm ${countedCash.toLocaleString('vi-VN')}₫ so với tiền giao ${expectedCash.toLocaleString('vi-VN')}₫ tại ${shiftDisplay}. Lệch: ${delta > 0 ? '+' : ''}${delta.toLocaleString('vi-VN')}₫.`,
+    });
+
+    emitAdminEvent({
+      topic: 'shifts',
+      action: 'cash_discrepancy',
+      entityId: shift.id,
+      summary: `Cảnh báo lệch quỹ ${delta > 0 ? '+' : ''}${delta.toLocaleString('vi-VN')}₫ tại ${shiftDisplay}`,
+      positions: ['sales'],
+      actorAdminId: Number(cashierId),
     });
 
     return {
@@ -364,6 +401,15 @@ export const adminResolveDiscrepancy = async ({ shiftId, adminId, approvedAmount
     tableName: 'cashier_shifts',
     recordId: shift.id,
     note: `Quản lý ${adminName} phê duyệt quỹ ${shiftDisplay} thành ${finalAmount.toLocaleString('vi-VN')}₫. Hướng xử lý: ${resolutionNote || 'Đồng ý mức thực đếm'}`,
+  });
+
+  emitAdminEvent({
+    topic: 'shifts',
+    action: 'discrepancy_resolved',
+    entityId: shift.id,
+    summary: `Quản lý đã phê duyệt lệch quỹ ${shiftDisplay}`,
+    positions: ['sales'],
+    actorAdminId: Number(adminId),
   });
 
   return await getShiftById(shift.id);
@@ -504,6 +550,15 @@ export const closeShift = async ({ shiftId, cashierId, tienMatDemDuocKhiChotCa, 
     note: `Thu ngân ${cashierName} chốt ${shiftDisplay}. Thực đếm: ${countedCash.toLocaleString('vi-VN')}₫ so với phải có: ${expectedCash.toLocaleString('vi-VN')}₫ (Lệch: ${delta > 0 ? '+' : ''}${delta.toLocaleString('vi-VN')}₫)`,
   });
 
+  emitAdminEvent({
+    topic: 'shifts',
+    action: 'closed',
+    entityId: shift.id,
+    summary: `${cashierName} đã chốt ${shiftDisplay} (Thực đếm: ${countedCash.toLocaleString('vi-VN')}₫)`,
+    positions: ['sales'],
+    actorAdminId: Number(cashierId),
+  });
+
   return {
     shift: await getShiftById(shift.id),
     closingSummary: {
@@ -598,6 +653,56 @@ export const getAllShifts = async (query = {}) => {
   };
 };
 
+/**
+ * Helper dùng chung: Kiểm tra bắt buộc phải có Ca Làm Việc đang mở ('open')
+ * và đã xác nhận khớp quỹ đầu ca ('confirmed') trước khi lập đơn POS hoặc thu/chi két.
+ */
+export const requireConfirmedOpenShift = async ({
+  shiftId = null,
+  transaction = null,
+  actionLabel = 'thực hiện giao dịch tại quầy',
+} = {}) => {
+  let openShift = null;
+  const queryOpts = transaction ? { transaction } : {};
+
+  if (shiftId) {
+    openShift = await CashierShift.findOne({
+      where: { id: Number(shiftId), status: 'open' },
+      ...queryOpts,
+    });
+  }
+
+  if (!openShift) {
+    openShift = await CashierShift.findOne({
+      where: { status: 'open' },
+      order: [['id', 'DESC']],
+      ...queryOpts,
+    });
+  }
+
+  if (!openShift) {
+    const error = new Error(
+      `Không thể ${actionLabel} vì hiện tại không có Ca Làm Việc nào đang mở. Vui lòng mở ca trực và xác nhận quỹ két tại trang Ca Làm Việc trước.`
+    );
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (openShift.openingCashStatus !== 'confirmed') {
+    const reasonMsg =
+      openShift.openingCashStatus === 'discrepancy'
+        ? 'đang phát sinh lệch quỹ đầu ca và chưa được Quản lý phê duyệt'
+        : 'chưa được Thu ngân xác nhận số tiền đếm được khi nhận ca';
+    const error = new Error(
+      `Không thể ${actionLabel} vì Ca trực #${openShift.id} ${reasonMsg}. Vui lòng hoàn tất xác nhận tiền quỹ két tại trang Ca Làm Việc trước.`
+    );
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return openShift;
+};
+
 export default {
   getCashiersList,
   openFirstShift,
@@ -609,5 +714,6 @@ export default {
   getCurrentActiveShift,
   getShiftById,
   getAllShifts,
+  requireConfirmedOpenShift,
 };
 

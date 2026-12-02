@@ -43,9 +43,14 @@ export default function ProductDetailModal() {
 
   useEffect(() => {
     if (selectedWatchModal) {
-      if (selectedWatchModal.variants && selectedWatchModal.variants.length > 0) {
-        setSelectedVariant(selectedWatchModal.variants[0]);
-        setModalImage(selectedWatchModal.variants[0].images?.[0] || selectedWatchModal.image);
+      const activeVariants = (selectedWatchModal.variants || []).filter(
+        (v) => !v.status || v.status === "active"
+      );
+      if (activeVariants.length > 0) {
+        const firstAvailable =
+          activeVariants.find((v) => Number(v.stockCount || 0) > 0) || activeVariants[0];
+        setSelectedVariant(firstAvailable);
+        setModalImage(firstAvailable.images?.[0] || selectedWatchModal.image);
       } else {
         setSelectedVariant(null);
         setModalImage(selectedWatchModal.image);
@@ -58,13 +63,17 @@ export default function ProductDetailModal() {
 
   const watch = selectedWatchModal;
   const isFavorited = isInWishlist(watch.id);
-  const variants = watch.variants || [];
+  const variants = (watch.variants || []).filter(
+    (v) => !v.status || v.status === "active"
+  );
 
   const currentPriceVND = selectedVariant ? selectedVariant.priceVND : watch.priceVND;
   const currentPriceUSD = selectedVariant ? selectedVariant.priceUSD : watch.priceUSD;
   const currentSku = selectedVariant ? selectedVariant.sku : `BRU-${watch.id}`;
   const currentStrap = watch.specs.strap;
-  const currentStock = selectedVariant ? selectedVariant.stockCount : 5;
+  const currentStock = selectedVariant
+    ? Number(selectedVariant.stockCount || 0)
+    : Number(variants[0]?.stockCount ?? 0);
 
   const handleClose = () => {
     watchAudio.click();
@@ -75,14 +84,19 @@ export default function ProductDetailModal() {
   const handleSelectVariant = (v: WatchVariant) => {
     watchAudio.tick();
     setSelectedVariant(v);
+    const maxAllowed = Math.max(1, Number(v.stockCount || 0));
+    setQuantity((prev) => Math.min(prev, maxAllowed));
     if (v.images && v.images.length > 0) {
       setModalImage(v.images[0]);
     }
   };
 
   const handleAddToCart = () => {
-    addToCart(watch, quantity, selectedVariant);
-    handleClose();
+    if (currentStock <= 0) return;
+    const added = addToCart(watch, quantity, selectedVariant);
+    if (added) {
+      handleClose();
+    }
   };
 
   const handleVipBooking = () => {
@@ -332,9 +346,10 @@ export default function ProductDetailModal() {
                   <button
                     onClick={() => {
                       watchAudio.tick();
-                      setQuantity(quantity + 1);
+                      setQuantity((q) => Math.min(Math.max(1, currentStock), q + 1));
                     }}
-                    className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
+                    disabled={currentStock <= 0 || quantity >= currentStock}
+                    className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/10 text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     aria-label="Tăng số lượng"
                   >
                     <FontAwesomeIcon icon={faPlus} className="w-3 h-3" />
@@ -344,10 +359,11 @@ export default function ProductDetailModal() {
                 {/* Add to Cart */}
                 <button
                   onClick={handleAddToCart}
-                  className="flex-1 py-3 px-6 rounded-xl bg-gradient-to-r from-[#d4af37] to-[#b38f28] hover:from-[#e5c158] hover:to-[#c49f32] text-black font-semibold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#d4af37]/20 active:scale-98 transition-all cursor-pointer"
+                  disabled={currentStock <= 0}
+                  className="flex-1 py-3 px-6 rounded-xl bg-gradient-to-r from-[#d4af37] to-[#b38f28] hover:from-[#e5c158] hover:to-[#c49f32] disabled:opacity-50 disabled:cursor-not-allowed text-black font-semibold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#d4af37]/20 active:scale-98 transition-all cursor-pointer"
                 >
                   <FontAwesomeIcon icon={faBagShopping} className="w-4 h-4" />
-                  <span>Thêm Vào Giỏ Hàng</span>
+                  <span>{currentStock <= 0 ? "Tạm Hết Hàng" : "Thêm Vào Giỏ Hàng"}</span>
                 </button>
 
                 

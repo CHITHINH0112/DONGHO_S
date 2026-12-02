@@ -14,12 +14,34 @@ export const createOrder = asyncHandler(async (req, res) => {
     req.socket?.remoteAddress ||
     '127.0.0.1';
 
-  const result = await orderService.createOrder({
-    ...req.body,
-    userId,
-    saleStaffId,
-    ipAddr: typeof ipAddr === 'string' ? ipAddr.split(',')[0].trim() : '127.0.0.1',
-  });
+  const payload = isStaffOrAdmin
+    ? {
+        ...req.body,
+        userId,
+        saleStaffId,
+        ipAddr: typeof ipAddr === 'string' ? ipAddr.split(',')[0].trim() : '127.0.0.1',
+      }
+    : {
+        orderCode: req.body.orderCode || null,
+        userId,
+        userAddressId: req.body.userAddressId || null,
+        receiverName: req.body.receiverName,
+        receiverPhone: req.body.receiverPhone,
+        shippingAddress: req.body.shippingAddress,
+        items: req.body.items,
+        paymentMethod: req.body.paymentMethod || 'cod',
+        banOnlineHoacOffline: 'online',
+        saleStaffId: null,
+        shiftId: null,
+        voucherId: req.body.voucherId || null,
+        orderStatus: 'pending',
+        paymentStatus: null,
+        shippingFee: req.body.shippingFee || 0,
+        note: req.body.note || req.body.securityNotes || null,
+        ipAddr: typeof ipAddr === 'string' ? ipAddr.split(',')[0].trim() : '127.0.0.1',
+      };
+
+  const result = await orderService.createOrder(payload);
 
   const orderData = result?.order || result;
   const paymentUrl = result?.paymentUrl;
@@ -92,10 +114,17 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
 
 export const requestOrderReturn = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const returnRecord = await orderService.createOrderReturn({
-    ...req.body,
-    orderId: id,
-  });
+  const returnRecord = await orderService.createOrderReturn(
+    {
+      oldSerialNumberId: req.body.oldSerialNumberId,
+      newSerialNumberId: req.body.newSerialNumberId,
+      newSerialNumberIds: req.body.newSerialNumberIds,
+      reason: req.body.reason,
+      returnType: req.body.returnType || 'exchange',
+      orderId: id,
+    },
+    req.user
+  );
 
   return successResponse(res, {
     statusCode: 201,

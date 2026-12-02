@@ -1,4 +1,5 @@
 let transporterPromise = null;
+let cachedNodemailer = null;
 
 /**
  * Khởi tạo transporter Nodemailer linh hoạt
@@ -8,12 +9,15 @@ const getTransporter = async () => {
   if (transporterPromise) return transporterPromise;
 
   transporterPromise = (async () => {
-    let nodemailer = null;
-    try {
-      const mod = await import('nodemailer');
-      nodemailer = mod.default || mod;
-    } catch {
-      console.warn('[Email Service] Thư viện nodemailer chưa cài đặt. Sử dụng mock email transporter an toàn.');
+    let nodemailer = cachedNodemailer;
+    if (!nodemailer) {
+      try {
+        const mod = await import('nodemailer');
+        nodemailer = mod.default || mod;
+        cachedNodemailer = nodemailer;
+      } catch {
+        console.warn('[Email Service] Thư viện nodemailer chưa cài đặt. Sử dụng mock email transporter an toàn.');
+      }
     }
 
     if (!nodemailer) {
@@ -256,8 +260,8 @@ export const sendOrderConfirmationEmail = async (order) => {
 
     const info = await transporter.sendMail(mailOptions);
     console.log(`[Email Service] Đã gửi email xác nhận đơn hàng #${order.orderCode} tới ${recipientEmail}. MessageId: ${info.messageId}`);
-    if (nodemailer.getTestMessageUrl && info) {
-      const previewUrl = nodemailer.getTestMessageUrl(info);
+    if (cachedNodemailer?.getTestMessageUrl && info) {
+      const previewUrl = cachedNodemailer.getTestMessageUrl(info);
       if (previewUrl) {
         console.log(`[Email Service] Xem trước Email đơn hàng (Preview URL): ${previewUrl}`);
       }
@@ -400,8 +404,8 @@ export const sendServiceBookingEmail = async (ticket, fallbackEmail = null) => {
 
     const info = await transporter.sendMail(mailOptions);
     console.log(`[Email Service] Đã gửi email xác nhận lịch hẹn dịch vụ #${ticket.id} tới ${recipientEmail}. MessageId: ${info.messageId}`);
-    if (nodemailer.getTestMessageUrl && info) {
-      const previewUrl = nodemailer.getTestMessageUrl(info);
+    if (cachedNodemailer?.getTestMessageUrl && info) {
+      const previewUrl = cachedNodemailer.getTestMessageUrl(info);
       if (previewUrl) {
         console.log(`[Email Service] Xem trước Email lịch hẹn (Preview URL): ${previewUrl}`);
       }

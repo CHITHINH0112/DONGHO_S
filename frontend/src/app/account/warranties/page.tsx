@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import AccountNav from "@/components/AccountNav";
 import { useAuth } from "@/context/AuthContext";
@@ -33,13 +34,15 @@ import apiClient from "@/lib/axios";
 
 interface WarrantyItem {
   id: number;
-  warrantyCode: string;
+  cardCode: string;
+  warrantyCode?: string;
   orderId?: number;
   userId: number;
   serialNumberId: number;
   status: "pending_activation" | "active" | "expired" | "void";
   startDate: string | null;
-  endDate: string | null;
+  ngayHetBaoHanh: string | null;
+  endDate?: string | null;
   activatedAt: string | null;
   terms: string | null;
   serialNumber?: {
@@ -50,6 +53,9 @@ interface WarrantyItem {
       sku: string;
       color?: string;
       material?: string;
+      mauMatSo?: string;
+      mauDayDeo?: string;
+      mauNieng?: string;
       product?: {
         id: number;
         name: string;
@@ -135,9 +141,18 @@ const formatCurrency = (val: number | string | null | undefined) => {
   return new Intl.NumberFormat("vi-VN").format(num) + " ₫";
 };
 
-export default function WarrantiesPage() {
+function WarrantiesContent() {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<"warranties" | "tickets">("warranties");
+  const searchParams = useSearchParams();
+  const initialTabParam = searchParams.get("tab") === "tickets" ? "tickets" : "warranties";
+  const [activeTab, setActiveTab] = useState<"warranties" | "tickets">(initialTabParam);
+
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    if (tabParam === "tickets" || tabParam === "warranties") {
+      setActiveTab(tabParam);
+    }
+  }, [searchParams]);
 
   // State Thẻ bảo hành
   const [warranties, setWarranties] = useState<WarrantyItem[]>([]);
@@ -465,6 +480,11 @@ export default function WarrantiesPage() {
                   const isActive = w.status === "active";
                   const isVoid = w.status === "void";
                   const months = product?.warrantyMonths || 24;
+                  const variantLabel = [variant?.mauMatSo, variant?.mauDayDeo, variant?.mauNieng]
+                    .filter(Boolean)
+                    .join(" • ") || variant?.color || variant?.material || "Bản Tiêu Chuẩn";
+                  const displayCardCode = w.cardCode || w.warrantyCode || "Đang cập nhật";
+                  const displayExpiry = w.ngayHetBaoHanh || w.endDate;
 
                   return (
                     <div
@@ -494,7 +514,7 @@ export default function WarrantiesPage() {
                               {product?.name || "Kiệt Tác Đồng Hồ Cơ Khí"}
                             </h3>
                             <p className="text-xs text-stone-400 mt-0.5">
-                              {variant?.color || variant?.material || "Bản Tiêu Chuẩn"} • SKU:{" "}
+                              {variantLabel} • SKU:{" "}
                               <span className="font-mono text-stone-300">{variant?.sku}</span>
                             </p>
                           </div>
@@ -547,7 +567,7 @@ export default function WarrantiesPage() {
                               Mã Thẻ Bảo Hành:
                             </span>
                             <div className="font-mono font-semibold text-xs sm:text-sm text-stone-200 tracking-wider break-all select-all">
-                              {w.warrantyCode}
+                              {displayCardCode}
                             </div>
                           </div>
 
@@ -569,7 +589,7 @@ export default function WarrantiesPage() {
                               {isVoid ? "Trạng Thái Thẻ:" : "Hạn Bảo Hành Đến:"}
                             </span>
                             <div className={`font-mono font-medium ${isVoid ? "text-amber-400/90" : "text-stone-200"}`}>
-                              {isVoid ? "Đã thu hồi (Đổi cỗ máy mới)" : formatDate(w.endDate)}
+                              {isVoid ? "Đã thu hồi (Đổi cỗ máy mới)" : formatDate(displayExpiry)}
                             </div>
                           </div>
                         </div>
@@ -650,7 +670,7 @@ export default function WarrantiesPage() {
         )}
 
         {/* ========================================================================= */}
-        {/* TAB 2: TIẾN TRÌNH SỬA CHỮA & BẢO DƯỠNG (3 GIAI ĐOẠN TIÊU CHUẨN)            */}
+        {/* TAB 2: TIẾN TRÌNH SỬA CHỮA & BẢO DƯỠNG (4 GIAI ĐOẠN TIÊU CHUẨN)            */}
         {/* ========================================================================= */}
         {activeTab === "tickets" && (
           <div className="space-y-6">
@@ -681,7 +701,7 @@ export default function WarrantiesPage() {
                   <FontAwesomeIcon icon={faCircleCheck} />
                 </div>
                 <div>
-                  <p className="text-[11px] text-emerald-200">Đã Hoàn Tất / Sẵn Sàng Trả</p>
+                  <p className="text-[11px] text-emerald-200">Khách Hàng Đã Nhận Máy</p>
                   <p className="text-xl font-bold font-mono text-emerald-400">{ticketsCompletedCount}</p>
                 </div>
               </div>
@@ -710,7 +730,8 @@ export default function WarrantiesPage() {
                   { key: "all", label: "Tất Cả" },
                   { key: "received", label: "1. Tiếp Nhận" },
                   { key: "repairing", label: "2. Đang Sửa" },
-                  { key: "completed", label: "3. Hoàn Tất" },
+                  { key: "ready_for_pickup", label: "3. Sẵn Sàng Trả" },
+                  { key: "completed", label: "4. Đã Nhận Máy" },
                 ].map((item) => (
                   <button
                     key={item.key}
@@ -749,7 +770,7 @@ export default function WarrantiesPage() {
                   <p className="text-xs text-stone-400 font-light mt-1">
                     {ticketSearch || ticketStatusFilter !== "all"
                       ? "Vui lòng thử lại với từ khóa khác hoặc đặt lại bộ lọc trạng thái."
-                      : "Khi Quý Khách mang đồng hồ đến tiếp nhận tại Salon hoặc gửi bảo dưỡng định kỳ, tiến trình 3 giai đoạn sẽ tự động cập nhật trực tiếp tại đây."}
+                      : "Khi Quý Khách mang đồng hồ đến tiếp nhận tại Salon hoặc gửi bảo dưỡng định kỳ, tiến trình 4 giai đoạn sẽ tự động cập nhật trực tiếp tại đây."}
                   </p>
                 </div>
                 <Link
@@ -1161,5 +1182,19 @@ export default function WarrantiesPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function WarrantiesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen pt-32 pb-16 px-4 text-center text-xs font-mono text-[#d4af37]">
+          Đang tải hồ sơ bảo hành & dịch vụ...
+        </div>
+      }
+    >
+      <WarrantiesContent />
+    </Suspense>
   );
 }

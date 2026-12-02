@@ -3,7 +3,10 @@ import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import productService from '../services/product.service.js';
 
 export const getProducts = asyncHandler(async (req, res) => {
-  const result = await productService.getAllProducts(req.query);
+  const isInternal = Boolean(
+    req.user && (req.user.userType === 'admin' || ['admin', 'staff'].includes(req.user.role))
+  );
+  const result = await productService.getAllProducts(req.query, { isInternal });
   return successResponse(res, {
     message: 'Lấy danh sách sản phẩm thành công',
     data: result.products,
@@ -13,7 +16,10 @@ export const getProducts = asyncHandler(async (req, res) => {
 
 export const getProductDetail = asyncHandler(async (req, res) => {
   const { idOrSlug } = req.params;
-  const product = await productService.getProductByIdOrSlug(idOrSlug);
+  const isInternal = Boolean(
+    req.user && (req.user.userType === 'admin' || ['admin', 'staff'].includes(req.user.role))
+  );
+  const product = await productService.getProductByIdOrSlug(idOrSlug, { isInternal });
 
   if (!product) {
     return errorResponse(res, {

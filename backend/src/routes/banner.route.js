@@ -7,7 +7,7 @@ import {
   toggleBannerStatus,
   deleteBanner,
 } from '../controllers/banner.controller.js';
-import { verifyToken, authorizeRoles } from '../middlewares/auth.middleware.js';
+import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 import { requireFields } from '../middlewares/validate.middleware.js';
 
 const router = express.Router();
@@ -26,6 +26,6 @@ router.post(
 );
 router.put('/:id', verifyToken, authorizeRoles('admin', 'staff'), updateBanner);
 router.patch('/:id/toggle', verifyToken, authorizeRoles('admin', 'staff'), toggleBannerStatus);
-router.delete('/:id', verifyToken, authorizeRoles('admin'), deleteBanner);
+router.delete('/:id', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager'), deleteBanner);
 
 export default router;

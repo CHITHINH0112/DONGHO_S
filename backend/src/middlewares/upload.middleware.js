@@ -18,6 +18,12 @@ if (!fs.existsSync(bannerUploadDir)) {
   fs.mkdirSync(bannerUploadDir, { recursive: true });
 }
 
+// 3. Thư mục ảnh đánh giá thực tế từ khách hàng (tách riêng khỏi kho/sản phẩm)
+const reviewUploadDir = path.resolve(__dirname, '../../uploads/reviews');
+if (!fs.existsSync(reviewUploadDir)) {
+  fs.mkdirSync(reviewUploadDir, { recursive: true });
+}
+
 // Storage sản phẩm
 const productStorage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -93,6 +99,31 @@ export const uploadBannerMedia = multer({
   fileFilter: mediaFileFilter,
   limits: {
     fileSize: 100 * 1024 * 1024, // Tối đa 100MB cho video / ảnh chất lượng cao
+  },
+});
+
+// Storage ảnh đánh giá khách hàng (giới hạn 5MB/ảnh)
+const reviewStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, reviewUploadDir);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const cleanName = path
+      .basename(file.originalname, ext)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '-')
+      .substring(0, 24);
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e5)}`;
+    cb(null, `review-${cleanName}-${uniqueSuffix}${ext}`);
+  },
+});
+
+export const uploadReviewImages = multer({
+  storage: reviewStorage,
+  fileFilter: imageFileFilter,
+  limits: {
+    fileSize: 5 * 1024 * 1024, // Tối đa 5MB mỗi ảnh
   },
 });
 

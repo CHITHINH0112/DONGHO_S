@@ -9,7 +9,7 @@ import {
   updateShipmentStatus,
   syncShipmentGHN,
 } from '../controllers/shipment.controller.js';
-import { verifyToken, authorizeRoles } from '../middlewares/auth.middleware.js';
+import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 
 const router = express.Router();
 
@@ -22,7 +22,7 @@ router.get('/tracking/:code', getTrackingTimeline);
 
 // Admin quản lý vận đơn GHN Express
 router.get('/', verifyToken, authorizeRoles('admin', 'staff'), getShipments);
-router.put('/:id/status', verifyToken, authorizeRoles('admin', 'staff'), updateShipmentStatus);
-router.post('/:id/sync', verifyToken, authorizeRoles('admin', 'staff'), syncShipmentGHN);
+router.put('/:id/status', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager', 'warehouse'), updateShipmentStatus);
+router.post('/:id/sync', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager', 'warehouse'), syncShipmentGHN);
 
 export default router;

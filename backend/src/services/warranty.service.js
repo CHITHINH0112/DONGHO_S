@@ -5,11 +5,13 @@ import {
   WatchService,
   SerialNumber,
   ProductVariant,
+  ProductVariantImage,
   Product,
   Brand,
   User,
   Admin,
 } from '../models/index.js';
+import { emitAdminEvent } from './realtime.service.js';
 
 export const checkWarranty = async (rawIdentifier) => {
   if (!rawIdentifier || typeof rawIdentifier !== 'string') return [];
@@ -25,6 +27,11 @@ export const checkWarranty = async (rawIdentifier) => {
           model: ProductVariant,
           as: 'variant',
           include: [
+            {
+              model: ProductVariantImage,
+              as: 'images',
+              attributes: ['id', 'imageUrl'],
+            },
             {
               model: Product,
               as: 'product',
@@ -171,7 +178,14 @@ export const createWarranty = async (data) => {
 };
 
 export const createWarrantyClaim = async (data) => {
-  return await WarrantyClaim.create(data);
+  const claim = await WarrantyClaim.create(data);
+  emitAdminEvent({
+    topic: 'warranties',
+    action: 'claim_created',
+    entityId: claim.id,
+    positions: ['technician', 'sales'],
+  });
+  return claim;
 };
 
 export const getWarrantyClaims = async (query = {}, reqUser = null) => {
@@ -221,6 +235,12 @@ export const updateClaimStatus = async (id, { status, returnedDate, note }) => {
   if (note !== undefined) claim.note = note;
 
   await claim.save();
+  emitAdminEvent({
+    topic: 'warranties',
+    action: 'claim_updated',
+    entityId: claim.id,
+    positions: ['technician', 'sales'],
+  });
   return claim;
 };
 
@@ -290,6 +310,18 @@ export const activateWarranty = async (warrantyId, userId, userRole) => {
     throw error;
   }
 
+  if (warranty.status === 'void') {
+    const error = new Error('Thẻ bảo hành này đã bị thu hồi do đổi/trả cỗ máy, không thể kích hoạt lại.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (warranty.status === 'expired' || (warranty.ngayHetBaoHanh && new Date(warranty.ngayHetBaoHanh) < new Date())) {
+    const error = new Error('Thẻ bảo hành này đã hết thời hạn hiệu lực, không thể kích hoạt.');
+    error.statusCode = 400;
+    throw error;
+  }
+
   if (warranty.status === 'active') {
     return { warranty, alreadyActive: true, message: 'Thẻ bảo hành này đã được kích hoạt trước đó.' };
   }
@@ -297,6 +329,15 @@ export const activateWarranty = async (warrantyId, userId, userRole) => {
   warranty.status = 'active';
   warranty.activatedAt = new Date();
   await warranty.save();
+
+  emitAdminEvent({
+    topic: 'warranties',
+    action: 'activated',
+    entityId: warranty.id,
+    summary: `Thẻ bảo hành #${warranty.id} vừa được kích hoạt`,
+    positions: ['technician', 'sales'],
+    actorAdminId: userRole !== 'customer' ? Number(userId) : null,
+  });
 
   return { warranty, alreadyActive: false, message: 'Kích hoạt thẻ bảo hành điện tử thành công! Chế độ bảo hành chính hãng đã có hiệu lực.' };
 };

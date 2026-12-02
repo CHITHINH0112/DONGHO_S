@@ -1,5 +1,7 @@
 import { Op } from 'sequelize';
+import { emitAdminEvent } from './realtime.service.js';
 import {
+  sequelize,
   Product,
   Brand,
   Category,
@@ -7,9 +9,44 @@ import {
   ProductVariantImage,
   SerialNumber,
   Feature,
+  ProductReview,
 } from '../models/index.js';
 
-export const getAllProducts = async (query = {}) => {
+const attachReviewStatsToProducts = async (productList = []) => {
+  const validProducts = productList.filter(Boolean);
+  if (validProducts.length === 0) return;
+
+  const productIds = validProducts.map((p) => p.id);
+  const statsRows = await ProductReview.findAll({
+    where: {
+      productId: productIds,
+      status: 'approved',
+    },
+    attributes: [
+      'productId',
+      [sequelize.fn('COUNT', sequelize.col('id')), 'reviewsCount'],
+      [sequelize.fn('AVG', sequelize.col('rating')), 'avgRating'],
+    ],
+    group: ['productId'],
+    raw: true,
+  });
+
+  const statsMap = new Map();
+  statsRows.forEach((row) => {
+    statsMap.set(Number(row.productId), {
+      reviewsCount: Number(row.reviewsCount) || 0,
+      rating: row.avgRating ? Number(Number(row.avgRating).toFixed(1)) : 0,
+    });
+  });
+
+  validProducts.forEach((p) => {
+    const stat = statsMap.get(Number(p.id)) || { reviewsCount: 0, rating: 0 };
+    p.setDataValue('reviewsCount', stat.reviewsCount);
+    p.setDataValue('rating', stat.rating);
+  });
+};
+
+export const getAllProducts = async (query = {}, { isInternal = false } = {}) => {
   const {
     brandId,
     categoryId,
@@ -48,9 +85,13 @@ export const getAllProducts = async (query = {}) => {
   }
 
   if (priceMin || priceMax) {
+    // where.basePrice = {};
+    // if (priceMin) where.basePrice[Op.gte] = Number(priceMin);
+    // if (priceMax) where.basePrice[Op.lte] = Number(priceMax);
     where.basePrice = {};
     if (priceMin) where.basePrice[Op.gte] = Number(priceMin);
     if (priceMax) where.basePrice[Op.lte] = Number(priceMax);
+
   }
 
   if (search) {
@@ -60,13 +101,17 @@ export const getAllProducts = async (query = {}) => {
     ];
   }
 
+  const ALLOWED_SORT_FIELDS = ['id', 'createdAt', 'basePrice', 'name'];
+  const safeSortBy = ALLOWED_SORT_FIELDS.includes(sortBy) ? sortBy : 'createdAt';
+  const safeOrder = String(order).toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+
   const offset = (Number(page) - 1) * Number(limit);
 
   const { count, rows } = await Product.findAndCountAll({
     where,
     limit: Number(limit),
     offset: Number(offset),
-    order: [[sortBy, order.toUpperCase()]],
+    order: [[safeSortBy, safeOrder]],
     distinct: true,
     include: [
       {
@@ -82,7 +127,9 @@ export const getAllProducts = async (query = {}) => {
       {
         model: ProductVariant,
         as: 'variants',
-        attributes: ['id', 'sku', 'price', 'costPrice', 'status', 'mauMatSo', 'mauDayDeo', 'mauNieng'],
+        attributes: isInternal
+          ? ['id', 'parentVariantId', 'sku', 'price', 'costPrice', 'status', 'conditionGrade', 'mauMatSo', 'mauDayDeo', 'mauNieng']
+          : ['id', 'parentVariantId', 'sku', 'price', 'status', 'conditionGrade', 'mauMatSo', 'mauDayDeo', 'mauNieng'],
         include: [
           {
             model: ProductVariantImage,
@@ -91,7 +138,7 @@ export const getAllProducts = async (query = {}) => {
           {
             model: SerialNumber,
             as: 'serialNumbers',
-            attributes: ['id', 'serialNumber', 'status'],
+            attributes: ['id', 'serialNumber', 'status', 'itemCondition'],
           },
         ],
       },
@@ -104,6 +151,8 @@ export const getAllProducts = async (query = {}) => {
     ],
   });
 
+  await attachReviewStatsToProducts(rows);
+
   return {
     products: rows,
     pagination: {
@@ -115,7 +164,7 @@ export const getAllProducts = async (query = {}) => {
   };
 };
 
-export const getProductByIdOrSlug = async (identifier) => {
+export const getProductByIdOrSlug = async (identifier, { isInternal = false } = {}) => {
   const isNumber = !isNaN(identifier);
   const where = isNumber ? { id: Number(identifier) } : { slug: identifier };
 
@@ -133,6 +182,9 @@ export const getProductByIdOrSlug = async (identifier) => {
       {
         model: ProductVariant,
         as: 'variants',
+        attributes: isInternal
+          ? undefined
+          : ['id', 'parentVariantId', 'productId', 'sku', 'price', 'status', 'conditionGrade', 'mauMatSo', 'mauDayDeo', 'mauNieng', 'createdAt', 'updatedAt'],
         include: [
           {
             model: ProductVariantImage,
@@ -141,7 +193,9 @@ export const getProductByIdOrSlug = async (identifier) => {
           {
             model: SerialNumber,
             as: 'serialNumbers',
-            attributes: ['id', 'serialNumber', 'status', 'itemCondition', 'location', 'importedByAdminId', 'adminApprovedAt', 'warehouseConfirmedById', 'warehouseConfirmedAt', 'note'],
+            attributes: isInternal
+              ? ['id', 'serialNumber', 'status', 'itemCondition', 'location', 'importedByAdminId', 'adminApprovedAt', 'warehouseConfirmedById', 'warehouseConfirmedAt', 'note']
+              : ['id', 'serialNumber', 'status', 'itemCondition'],
           },
         ],
       },
@@ -152,6 +206,10 @@ export const getProductByIdOrSlug = async (identifier) => {
       },
     ],
   });
+
+  if (product) {
+    await attachReviewStatsToProducts([product]);
+  }
 
   return product;
 };
@@ -200,6 +258,14 @@ export const createProduct = async (data) => {
     await product.setFeatures(featureIds);
   }
 
+  emitAdminEvent({
+    topic: 'products',
+    action: 'created',
+    entityId: product.id,
+    summary: `Đã tạo sản phẩm mới: ${product.name}`,
+    positions: ['sales', 'warehouse', 'technician'],
+  });
+
   return await getProductByIdOrSlug(product.id);
 };
 
@@ -219,13 +285,31 @@ export const updateProduct = async (id, data) => {
     await product.setFeatures(featureIds);
   }
 
+  emitAdminEvent({
+    topic: 'products',
+    action: 'updated',
+    entityId: product.id,
+    summary: `Đã cập nhật sản phẩm: ${product.name}`,
+    positions: ['sales', 'warehouse', 'technician'],
+  });
+
   return await getProductByIdOrSlug(id);
 };
 
 export const deleteProduct = async (id) => {
   const product = await Product.findByPk(id);
   if (!product) return null;
+  const productName = product.name;
   await product.destroy();
+
+  emitAdminEvent({
+    topic: 'products',
+    action: 'deleted',
+    entityId: Number(id),
+    summary: `Đã xóa sản phẩm: ${productName}`,
+    positions: ['sales', 'warehouse', 'technician'],
+  });
+
   return true;
 };
 
@@ -243,6 +327,15 @@ export const addVariant = async (productId, data) => {
     }));
     await ProductVariantImage.bulkCreate(imageRecords);
   }
+
+  emitAdminEvent({
+    topic: 'products',
+    action: 'variant_created',
+    entityId: variant.id,
+    summary: `Đã thêm phiên bản mới (${variant.sku})`,
+    positions: ['sales', 'warehouse', 'technician'],
+    meta: { productId: Number(productId) },
+  });
 
   return await ProductVariant.findByPk(variant.id, {
     include: [{ model: ProductVariantImage, as: 'images' }],
@@ -269,6 +362,15 @@ export const updateVariant = async (variantId, data) => {
     }
   }
 
+  emitAdminEvent({
+    topic: 'products',
+    action: 'variant_updated',
+    entityId: variant.id,
+    summary: `Đã cập nhật phiên bản ${variant.sku}`,
+    positions: ['sales', 'warehouse', 'technician'],
+    meta: { productId: variant.productId },
+  });
+
   return await ProductVariant.findByPk(variant.id, {
     include: [{ model: ProductVariantImage, as: 'images' }],
   });
@@ -277,7 +379,19 @@ export const updateVariant = async (variantId, data) => {
 export const deleteVariant = async (variantId) => {
   const variant = await ProductVariant.findByPk(variantId);
   if (!variant) return null;
+  const sku = variant.sku;
+  const productId = variant.productId;
   await variant.destroy();
+
+  emitAdminEvent({
+    topic: 'products',
+    action: 'variant_deleted',
+    entityId: Number(variantId),
+    summary: `Đã xóa phiên bản ${sku}`,
+    positions: ['sales', 'warehouse', 'technician'],
+    meta: { productId },
+  });
+
   return true;
 };
 

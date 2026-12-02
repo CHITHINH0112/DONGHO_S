@@ -9,14 +9,14 @@ import {
   updateProductVariant,
   deleteProductVariant,
 } from '../controllers/product.controller.js';
-import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
+import { verifyToken, optionalToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 import { requireFields } from '../middlewares/validate.middleware.js';
 
 const router = express.Router();
 
-// Public routes
-router.get('/', getProducts);
-router.get('/:idOrSlug', getProductDetail);
+// Public routes (optionalToken dùng để nhận diện internal admin/staff hiển thị costPrice)
+router.get('/', optionalToken, getProducts);
+router.get('/:idOrSlug', optionalToken, getProductDetail);
 
 // Protected routes (Admin / Manager only)
 router.post(
@@ -39,7 +39,7 @@ router.put(
 router.delete(
   '/:id',
   verifyToken,
-  authorizeRoles('admin'),
+  authorizeRoles('admin', 'staff'),
   authorizePositions('manager'),
   deleteProduct
 );
@@ -64,7 +64,7 @@ router.put(
 router.delete(
   '/:id/variants/:variantId',
   verifyToken,
-  authorizeRoles('admin'),
+  authorizeRoles('admin', 'staff'),
   authorizePositions('manager'),
   deleteProductVariant
 );

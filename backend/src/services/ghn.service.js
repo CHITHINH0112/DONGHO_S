@@ -1,7 +1,9 @@
-import { Shipment, Order, User, UserAddress } from '../models/index.js';
+import { Shipment, Order, User, UserAddress, PaymentTransaction } from '../models/index.js';
 import { GHN_PROVINCES, GHN_DISTRICTS, GHN_WARDS } from '../data/ghnAdministrativeData.js';
 import { Op } from 'sequelize';
 import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
+import { emitAdminEvent } from './realtime.service.js';
+import { checkAndRankUpUser } from './crm.service.js';
 
 /**
  * Giao Hàng Nhanh (GHN Express) Service
@@ -747,11 +749,37 @@ export const updateShipmentStatus = async (shipmentId, status) => {
   if (status === 'delivered') {
     const order = await Order.findByPk(shipment.orderId);
     if (order) {
+      const wasCompleted = order.orderStatus === 'completed';
+      const wasPaid = order.paymentStatus === 'paid';
       order.orderStatus = 'completed';
       if (order.paymentMethod === 'cod') {
         order.paymentStatus = 'paid';
       }
       await order.save();
+
+      if (order.paymentMethod === 'cod' && !wasPaid) {
+        const existingTx = await PaymentTransaction.findOne({ where: { orderId: order.id } });
+        if (!existingTx) {
+          await PaymentTransaction.create({
+            orderId: order.id,
+            paymentMethod: 'cod',
+            transactionType: 'payment',
+            amount: Number(order.tongTienDonHang || 0),
+            status: 'completed',
+            referenceCode: shipment.trackingCode || `COD-${order.orderCode}`,
+            note: `Thanh toán COD qua GHN (${shipment.trackingCode || order.orderCode})`,
+            processedAt: new Date(),
+          });
+        }
+      }
+
+      if (!wasCompleted) {
+        try {
+          await checkAndRankUpUser(order.id);
+        } catch (crmErr) {
+          console.warn('[GHN CRM RankUp Error]:', crmErr.message);
+        }
+      }
 
       // Tự động kích hoạt thẻ bảo hành điện tử chính hãng online
       try {
@@ -763,6 +791,27 @@ export const updateShipmentStatus = async (shipmentId, status) => {
     }
   } else if (status === 'delivering') {
     await Order.update({ orderStatus: 'shipping' }, { where: { id: shipment.orderId } });
+  }
+
+  emitAdminEvent({
+    topic: 'shipments',
+    action: 'status_updated',
+    entityId: shipment.id,
+    positions: ['sales', 'warehouse'],
+  });
+  emitAdminEvent({
+    topic: 'orders',
+    action: 'shipment_updated',
+    entityId: shipment.orderId,
+    positions: ['sales', 'warehouse'],
+  });
+  if (status === 'delivered') {
+    emitAdminEvent({
+      topic: 'warranties',
+      action: 'auto_activated',
+      entityId: shipment.orderId,
+      positions: ['sales', 'technician'],
+    });
   }
 
   return shipment;
@@ -856,6 +905,28 @@ export const syncShipmentGHN = async (shipmentId) => {
     delivering: 'Đang giao hàng tới khách',
     delivered: 'Đã giao hàng thành công',
   };
+
+  emitAdminEvent({
+    topic: 'shipments',
+    action: 'synced',
+    entityId: shipment.id,
+    summary: `Vận đơn #${shipment.trackingCode}: ${statusLabels[shipment.status] || shipment.status}`,
+    positions: ['sales', 'warehouse'],
+  });
+  emitAdminEvent({
+    topic: 'orders',
+    action: 'shipment_synced',
+    entityId: shipment.orderId,
+    positions: ['sales', 'warehouse'],
+  });
+  if (shipment.status === 'delivered') {
+    emitAdminEvent({
+      topic: 'warranties',
+      action: 'auto_activated',
+      entityId: shipment.orderId,
+      positions: ['sales', 'technician'],
+    });
+  }
 
   return {
     shipment,

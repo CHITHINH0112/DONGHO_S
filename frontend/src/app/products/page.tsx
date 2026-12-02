@@ -45,6 +45,7 @@ function ProductsContent() {
 
   const [filters, setFilters] = useState<FilterState>({
     brand: initialBrand,
+    category: initialCategory,
     movement: "all",
     priceRange: "all",
     diameter: "all",
@@ -75,10 +76,14 @@ function ProductsContent() {
   // Sync with URL params if changed externally
   useEffect(() => {
     const b = searchParams.get("brand");
-    if (b) {
+    const c = searchParams.get("category");
+    const q = searchParams.get("q");
+    if (b || c || q !== null) {
       setFilters((prev) => ({
         ...prev,
-        brand: b,
+        ...(b ? { brand: b } : {}),
+        ...(c ? { category: c } : {}),
+        ...(q !== null ? { search: q } : {}),
       }));
     }
   }, [searchParams]);
@@ -87,6 +92,7 @@ function ProductsContent() {
     watchAudio.tick();
     setFilters({
       brand: "all",
+      category: "all",
       movement: "all",
       priceRange: "all",
       diameter: "all",
@@ -157,11 +163,20 @@ function ProductsContent() {
   // Filter & Sort Logic
   const filteredWatches = useMemo(() => {
     return activeWatches.filter((watch) => {
+
+      //  if (w.priceVND < 2000000) return false;
       // Brand filter
       if (filters.brand !== "all") {
         const watchBrandNorm = watch.brand.toLowerCase();
         const filterBrandNorm = filters.brand.toLowerCase();
         if (!watchBrandNorm.includes(filterBrandNorm) && !filterBrandNorm.includes(watchBrandNorm)) {
+          return false;
+        }
+      }
+
+      // Category filter
+      if (filters.category && filters.category !== "all") {
+        if (String(watch.category || "").toLowerCase() !== filters.category.toLowerCase()) {
           return false;
         }
       }
@@ -206,6 +221,7 @@ function ProductsContent() {
         const mat = watch.specs.caseMaterial.toLowerCase();
         if (filters.material === "gold" && !mat.includes("vàng") && !mat.includes("gold")) return false;
         if (filters.material === "steel" && !mat.includes("thép") && !mat.includes("steel")) return false;
+        if (filters.material === "titanium" && !mat.includes("titan")) return false;
         if (filters.material === "platinum" && !mat.includes("bạch kim") && !mat.includes("platinum")) return false;
         if (filters.material === "diamond" && !mat.includes("kim cương") && !mat.includes("ngọc") && !mat.includes("diamond")) return false;
       }
@@ -291,7 +307,7 @@ function ProductsContent() {
         {/* Catalog Control Bar & Content Layout */}
         <div className="max-w-7xl mx-auto px-6 sm:px-12 mt-6">
           {/* Search, Sort and Mobile Filter Button */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-card/90 backdrop-blur-xl border border-[#d4af37]/25 shadow-lg flex flex-col md:flex-row items-center justify-between gap-4 mb-8">
+          <div className="relative z-30 p-4 sm:p-5 rounded-2xl bg-card/90 backdrop-blur-xl border border-[#d4af37]/25 shadow-lg flex flex-col md:flex-row items-center justify-between gap-4 mb-8">
             {/* Search Input */}
             <div className="relative w-full md:w-80">
               <FontAwesomeIcon
@@ -325,8 +341,8 @@ function ProductsContent() {
                     setViewMode("grid");
                   }}
                   className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-mono transition-all cursor-pointer ${viewMode === "grid"
-                      ? "bg-[#006039] text-white shadow-xs font-bold"
-                      : "text-muted-foreground dark:text-white/60 hover:text-foreground dark:hover:text-white"
+                    ? "bg-[#006039] text-white shadow-xs font-bold"
+                    : "text-muted-foreground dark:text-white/60 hover:text-foreground dark:hover:text-white"
                     }`}
                   title="Chế độ lưới: 1 dòng 3 sản phẩm"
                   aria-label="Chế độ lưới 3 sản phẩm"
@@ -341,8 +357,8 @@ function ProductsContent() {
                     setViewMode("horizontal");
                   }}
                   className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-mono transition-all cursor-pointer ${viewMode === "horizontal"
-                      ? "bg-[#006039] text-white shadow-xs font-bold"
-                      : "text-muted-foreground dark:text-white/60 hover:text-foreground dark:hover:text-white"
+                    ? "bg-[#006039] text-white shadow-xs font-bold"
+                    : "text-muted-foreground dark:text-white/60 hover:text-foreground dark:hover:text-white"
                     }`}
                   title="Chế độ danh sách: 1 dòng 1 sản phẩm chi tiết"
                   aria-label="Chế độ thẻ ngang chi tiết"
@@ -388,7 +404,7 @@ function ProductsContent() {
                 </div>
 
                 {isSortOpen && (
-                  <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-card border border-border shadow-2xl p-1.5 z-50 animate-fadeIn backdrop-blur-xl">
+                  <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-card dark:bg-[#0c1611] border border-[#d4af37]/30 shadow-2xl p-1.5 z-50 animate-fadeIn">
                     {SORT_OPTIONS.map((opt) => {
                       const isSelected = filters.sortBy === opt.value;
                       return (
@@ -399,11 +415,10 @@ function ProductsContent() {
                             setFilters({ ...filters, sortBy: opt.value });
                             setIsSortOpen(false);
                           }}
-                          className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-mono flex items-center justify-between transition-colors cursor-pointer ${
-                            isSelected
-                              ? "bg-[#d4af37]/15 text-[#d4af37] font-bold"
-                              : "text-foreground hover:bg-muted/70 hover:text-[#d4af37]"
-                          }`}
+                          className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-mono flex items-center justify-between transition-colors cursor-pointer ${isSelected
+                            ? "bg-[#d4af37]/15 text-[#d4af37] font-bold"
+                            : "text-foreground hover:bg-muted/70 hover:text-[#d4af37]"
+                            }`}
                         >
                           <span>{opt.label}</span>
                           {isSelected && <FontAwesomeIcon icon={faCheck} className="w-3 h-3 text-[#d4af37]" />}
@@ -584,3 +599,4 @@ export default function ProductsPage() {
     </Suspense>
   );
 }
+

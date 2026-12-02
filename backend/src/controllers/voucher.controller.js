@@ -60,17 +60,33 @@ export const claimVoucher = asyncHandler(async (req, res) => {
  */
 export const validateVoucher = asyncHandler(async (req, res) => {
   const userId = req.user ? req.user.id : null;
-  const { voucherId, subtotal, channel = 'online' } = req.body;
+  const { voucherId, voucherCode, subtotal, channel = 'online' } = req.body;
 
-  if (!voucherId) {
+  let resolvedVoucherId = voucherId ? Number(voucherId) : null;
+  if (!resolvedVoucherId && voucherCode) {
+    const { Voucher } = await import('../models/index.js');
+    const matched = await Voucher.findOne({
+      where: { code: String(voucherCode).trim().toUpperCase() },
+      attributes: ['id'],
+    });
+    if (!matched) {
+      return errorResponse(res, {
+        statusCode: 404,
+        message: `Mã ưu đãi "${String(voucherCode).trim().toUpperCase()}" không tồn tại`,
+      });
+    }
+    resolvedVoucherId = matched.id;
+  }
+
+  if (!resolvedVoucherId) {
     return errorResponse(res, {
       statusCode: 400,
-      message: 'Vui lòng cung cấp voucherId',
+      message: 'Vui lòng cung cấp voucherId hoặc voucherCode',
     });
   }
 
   const result = await voucherService.validateVoucherForOrder({
-    voucherId: Number(voucherId),
+    voucherId: resolvedVoucherId,
     userId,
     subtotal: Number(subtotal) || 0,
     channel,

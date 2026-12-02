@@ -7,6 +7,7 @@ import {
   Admin,
 } from '../models/index.js';
 import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
+import { emitAdminEvent } from './realtime.service.js';
 
 export const getAllServices = async (options = {}) => {
   const where = {};
@@ -20,13 +21,16 @@ export const getAllServices = async (options = {}) => {
 };
 
 export const createService = async (data) => {
-  return await WatchService.create(data);
+  const srv = await WatchService.create(data);
+  emitAdminEvent({ topic: 'services', action: 'created', entityId: srv.id });
+  return srv;
 };
 
 export const updateService = async (id, data) => {
   const service = await WatchService.findByPk(id);
   if (!service) return null;
   await service.update(data);
+  emitAdminEvent({ topic: 'services', action: 'updated', entityId: service.id });
   return service;
 };
 
@@ -43,6 +47,7 @@ export const deleteService = async (id) => {
   }
 
   await service.destroy();
+  emitAdminEvent({ topic: 'services', action: 'deleted', entityId: id });
   return true;
 };
 
@@ -120,7 +125,15 @@ export const createServiceBooking = async (data) => {
   }
   payload.customerPhone = cleanPhone;
 
-  return await ServiceBooking.create(payload);
+  const created = await ServiceBooking.create(payload);
+  emitAdminEvent({
+    topic: 'warranties',
+    action: 'booking_created',
+    entityId: created.id,
+    summary: `Lịch hẹn bảo dưỡng mới từ ${created.customerName}`,
+    positions: ['technician', 'sales'],
+  });
+  return created;
 };
 
 /**
@@ -170,6 +183,13 @@ export const updateServiceBookingStatus = async (id, { status, note }) => {
   if (status) booking.status = status;
   if (note !== undefined) booking.note = note;
   await booking.save();
+
+  emitAdminEvent({
+    topic: 'warranties',
+    action: 'booking_updated',
+    entityId: booking.id,
+    positions: ['technician', 'sales'],
+  });
 
   return booking;
 };

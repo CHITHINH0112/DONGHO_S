@@ -12,7 +12,7 @@ export const getServiceTickets = asyncHandler(async (req, res) => {
 
 export const getServiceTicketById = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const ticket = await serviceTicketService.getServiceTicketById(id);
+  const ticket = await serviceTicketService.getServiceTicketById(id, req.user);
 
   if (!ticket) {
     return errorResponse(res, {

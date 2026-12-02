@@ -81,8 +81,36 @@ export const handleUploadBannerMedia = asyncHandler(async (req, res) => {
   });
 });
 
+export const handleUploadReviewImages = asyncHandler(async (req, res) => {
+  if (!req.files || req.files.length === 0) {
+    return errorResponse(res, {
+      statusCode: 400,
+      message: 'Vui lòng chọn ít nhất 1 ảnh hợp lệ (JPEG, PNG, WEBP, tối đa 5MB/ảnh).',
+    });
+  }
+
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const filesData = req.files.map((file) => {
+    const relativePath = `/uploads/reviews/${file.filename}`;
+    return {
+      url: `${baseUrl}${relativePath}`,
+      relativePath,
+      filename: file.filename,
+      size: file.size,
+      mimetype: file.mimetype,
+    };
+  });
+
+  return successResponse(res, {
+    statusCode: 201,
+    message: `Đã tải lên ${filesData.length} ảnh đánh giá thành công`,
+    data: filesData,
+  });
+});
+
 export default {
   handleUploadImage,
   handleUploadMultipleImages,
   handleUploadBannerMedia,
+  handleUploadReviewImages,
 };

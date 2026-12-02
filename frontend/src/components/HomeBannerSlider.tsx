@@ -17,6 +17,7 @@ import {
   faCrown,
 } from "@fortawesome/free-solid-svg-icons";
 import { apiClient } from "@/lib/axios";
+import { normalizeImageUrl } from "@/utils/productMapper";
 
 interface BannerSlide {
   id: number | string;
@@ -183,8 +184,8 @@ export default function HomeBannerSlider() {
                       ref={(el) => {
                         videoRefs.current[key] = el;
                       }}
-                      src={slide.videoUrl}
-                      poster={slide.imageUrl || undefined}
+                      src={normalizeImageUrl(slide.videoUrl)}
+                      poster={slide.imageUrl ? normalizeImageUrl(slide.imageUrl) : undefined}
                       autoPlay
                       loop
                       muted={isMuted}
@@ -193,7 +194,7 @@ export default function HomeBannerSlider() {
                     />
                   ) : slide.imageUrl ? (
                     <img
-                      src={slide.imageUrl}
+                      src={normalizeImageUrl(slide.imageUrl)}
                       alt={slide.title}
                       className="absolute inset-0 w-full h-full object-cover transition-transform duration-1000 ease-out"
                     />

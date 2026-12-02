@@ -12,6 +12,12 @@ export const ProductVariant = sequelize.define('ProductVariant', {
     allowNull: false,
     field: 'product_id',
   },
+  parentVariantId: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    field: 'parent_variant_id',
+    comment: 'Liên kết tới biến thể gốc nếu đây là biến thể hàng đổi trả (99%/98%/90%)',
+  },
   sku: {
     type: DataTypes.STRING(100),
     allowNull: false,
@@ -30,6 +36,12 @@ export const ProductVariant = sequelize.define('ProductVariant', {
     type: DataTypes.ENUM('active', 'hidden'),
     allowNull: false,
     defaultValue: 'active',
+  },
+  conditionGrade: {
+    type: DataTypes.STRING(50),
+    allowNull: true,
+    field: 'condition_grade',
+    comment: 'Phân hạng hàng đổi trả / cũ (VD: 99%, 98%, 90%)',
   },
   mauMatSo: {
     type: DataTypes.STRING(50),

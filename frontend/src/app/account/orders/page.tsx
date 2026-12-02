@@ -1,14 +1,22 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useSearchParams, useRouter } from "next/navigation";
 import AccountNav from "@/components/AccountNav";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { apiClient } from "@/lib/axios";
 import { watchAudio } from "@/utils/audio";
 import { normalizeImageUrl } from "@/utils/productMapper";
+import ReviewModal, { ReviewTargetItem } from "@/components/ReviewModal";
+import {
+  isOnlineAwaitingPayment,
+  getRemainingPaymentMs,
+  formatRemainingCountdown,
+  clearPendingUnpaidOrderHint,
+} from "@/utils/pendingPayment";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faBoxArchive,
@@ -20,6 +28,7 @@ import {
   faCircleCheck,
   faCircleXmark,
   faClock,
+  faRotateLeft,
   faArrowRight,
   faWrench,
   faXmark,
@@ -31,6 +40,7 @@ import {
   faHouse,
   faCheck,
   faMagnifyingGlass,
+  faStar,
 } from "@fortawesome/free-solid-svg-icons";
 
 export interface BackendOrder {
@@ -85,22 +95,42 @@ export interface BackendOrder {
       images?: Array<{ id: number; imageUrl: string }>;
     };
     serials?: Array<{ id: number; serialNumber: string; status: string }>;
+    review?: {
+      id: number;
+      rating: number;
+      title?: string | null;
+      comment?: string | null;
+      images?: string[] | null;
+      status: "pending" | "approved" | "hidden";
+    } | null;
   }>;
 }
 
-export default function AccountOrdersPage() {
+function AccountOrdersContent() {
   const { user } = useAuth();
   const { formatPrice, showToast } = useCart();
+  const searchParams = useSearchParams();
+  const router = useRouter();
 
   const [orders, setOrders] = useState<BackendOrder[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [fetchError, setFetchError] = useState<boolean>(false);
   const [selectedOrder, setSelectedOrder] = useState<BackendOrder | null>(null);
   const [trackingTimeline, setTrackingTimeline] = useState<any[]>([]);
   const [loadingTracking, setLoadingTracking] = useState<boolean>(false);
 
   // Filter tabs & Search
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const initialStatusParam = searchParams.get("status") || "all";
+  const [statusFilter, setStatusFilter] = useState<string>(initialStatusParam);
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const statusParam = searchParams.get("status");
+    if (statusParam) {
+      setStatusFilter(statusParam);
+    }
+  }, [searchParams]);
 
   // Cancel order modal state
   const [cancellingOrderId, setCancellingOrderId] = useState<number | null>(null);
@@ -111,19 +141,29 @@ export default function AccountOrdersPage() {
   const [selectedReturnItem, setSelectedReturnItem] = useState<{
     orderId: number;
     serial: string;
+    serialId?: number;
+    productName?: string;
   } | null>(null);
+  const [returnTypeSelection, setReturnTypeSelection] = useState<
+    "warranty" | "sizing" | "exchange" | "inspection"
+  >("warranty");
   const [returnReason, setReturnReason] = useState("");
   const [returnSubmitted, setReturnSubmitted] = useState(false);
+
+  // Review modal state
+  const [reviewTarget, setReviewTarget] = useState<ReviewTargetItem | null>(null);
 
   // Tải danh sách đơn hàng thực tế của chính tài khoản này từ MySQL CSDL
   const fetchOrders = useCallback(async () => {
     if (!user) {
       setOrders([]);
+      setFetchError(false);
       setLoading(false);
       return;
     }
     try {
       setLoading(true);
+      setFetchError(false);
       const res = await apiClient.get("/orders?limit=50");
       if (res.data?.success && Array.isArray(res.data?.data)) {
         setOrders(res.data.data);
@@ -132,6 +172,7 @@ export default function AccountOrdersPage() {
       }
     } catch (err) {
       console.warn("Chưa thể tải đơn hàng từ máy chủ:", err);
+      setFetchError(true);
       setOrders([]);
     } finally {
       setLoading(false);
@@ -145,6 +186,33 @@ export default function AccountOrdersPage() {
       setOrders([]);
     }
   }, [user, fetchOrders]);
+
+  // Hỗ trợ mở nhanh modal đánh giá khi bấm từ Thông báo (kể cả khi đang ở sẵn trang /account/orders)
+  const reviewItemParam = searchParams.get("reviewItem");
+  useEffect(() => {
+    if (!reviewItemParam || orders.length === 0) return;
+    const targetItemId = Number(reviewItemParam);
+    for (const ord of orders) {
+      const matched = ord.items?.find((it) => it.id === targetItemId);
+      if (matched && ord.orderStatus === "completed") {
+        setReviewTarget({
+          orderId: ord.id,
+          orderCode: ord.orderCode,
+          orderItemId: matched.id,
+          productId: matched.variant?.product?.id || 0,
+          productName: matched.variant?.product?.name || "Đồng Hồ Chế Tác",
+          variantSku: matched.variant?.sku,
+          variantLabel: matched.variant?.mauMatSo,
+          imageUrl:
+            matched.variant?.images?.[0]?.imageUrl ||
+            matched.variant?.product?.imageUrl,
+          existingReview: matched.review || null,
+        });
+        router.replace("/account/orders", { scroll: false });
+        break;
+      }
+    }
+  }, [reviewItemParam, orders, router]);
 
   // Khi mở xem chi tiết đơn hàng, tự động tải hành trình GHN
   const handleOpenOrderDetail = async (order: BackendOrder) => {
@@ -199,6 +267,12 @@ export default function AccountOrdersPage() {
           color: "text-[#d4af37] bg-[#d4af37]/10 border-[#d4af37]/30",
           icon: faCertificate,
         };
+      case "returned":
+        return {
+          label: "Đã Đổi / Trả Hàng",
+          color: "text-amber-300 bg-amber-500/10 border-amber-500/30",
+          icon: faRotateLeft,
+        };
       case "cancelled":
         return {
           label: "Đã Hủy Đơn",
@@ -238,8 +312,28 @@ export default function AccountOrdersPage() {
   };
 
   // Lọc theo tabs & Từ khóa tìm kiếm
+  const awaitingPaymentOrders = orders.filter((o) => isOnlineAwaitingPayment(o));
+  const awaitingPaymentCount = awaitingPaymentOrders.length;
+
+  useEffect(() => {
+    if (awaitingPaymentCount === 0) return;
+    const timer = setInterval(() => {
+      setNowTick(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [awaitingPaymentCount]);
+
+  useEffect(() => {
+    if (!loading && !fetchError && user && orders.length >= 0) {
+      if (awaitingPaymentCount === 0) {
+        clearPendingUnpaidOrderHint();
+      }
+    }
+  }, [loading, fetchError, user, orders.length, awaitingPaymentCount]);
+
   const filteredOrders = orders.filter((o) => {
     if (statusFilter !== "all") {
+      if (statusFilter === "unpaid" && !isOnlineAwaitingPayment(o)) return false;
       if (statusFilter === "pending" && o.orderStatus !== "pending") return false;
       if (statusFilter === "shipping" && o.orderStatus !== "shipping" && o.orderStatus !== "packing") return false;
       if (statusFilter === "completed" && o.orderStatus !== "completed") return false;
@@ -264,6 +358,7 @@ export default function AccountOrdersPage() {
         reason: cancelReason || "Khách hàng yêu cầu hủy đơn hàng",
       });
       if (res.data?.success) {
+        clearPendingUnpaidOrderHint(cancellingOrderId);
         showToast("Đã hủy đơn hàng thành công.");
         setCancellingOrderId(null);
         setCancelReason("Đổi ý, muốn chọn cỗ máy khác");
@@ -278,21 +373,66 @@ export default function AccountOrdersPage() {
     }
   };
 
-  const handleOpenReturnModal = (orderId: number, serial: string) => {
+  const handleOpenReturnModal = (
+    orderId: number,
+    serial: string,
+    serialId?: number,
+    productName?: string
+  ) => {
     watchAudio.click();
-    setSelectedReturnItem({ orderId, serial });
+    setSelectedReturnItem({ orderId, serial, serialId, productName });
+    setReturnTypeSelection("warranty");
     setReturnReason("");
     setReturnSubmitted(false);
   };
 
-  const handleSubmitReturn = (e: React.FormEvent) => {
+  const handleSubmitReturn = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedReturnItem) return;
     watchAudio.chime();
-    setReturnSubmitted(true);
-    setTimeout(() => {
-      setSelectedReturnItem(null);
-      showToast("Yêu cầu hỗ trợ kỹ thuật theo Serial đã được tiếp nhận.");
-    }, 1800);
+
+    try {
+      if (returnTypeSelection === "exchange") {
+        if (!selectedReturnItem.serialId) {
+          showToast("Không tìm thấy mã định danh Serial hợp lệ để gửi yêu cầu đổi trả.");
+          return;
+        }
+        await apiClient.post(`/orders/${selectedReturnItem.orderId}/returns`, {
+          oldSerialNumberId: selectedReturnItem.serialId,
+          returnType: "exchange",
+          reason: returnReason.trim(),
+        });
+      } else {
+        const cleanPhone = (user?.phone || "").replace(/\s+/g, "");
+        if (!cleanPhone) {
+          showToast("Vui lòng cập nhật số điện thoại trong Hồ Sơ trước khi đặt lịch kỹ thuật.");
+          return;
+        }
+        const typeLabelMap: Record<string, string> = {
+          warranty: "Bảo dưỡng định kỳ",
+          sizing: "Cắt/nối mắt dây đeo",
+          inspection: "Kiểm định sai số COSC",
+        };
+        await apiClient.post("/services/bookings", {
+          customerName: user?.name || "Khách hàng VIP",
+          customerPhone: cleanPhone,
+          serialNumberId: selectedReturnItem.serialId || undefined,
+          watchInfo: `${selectedReturnItem.productName || "Đồng hồ"} (Serial: ${selectedReturnItem.serial})`,
+          locationType: "salon",
+          salonBranch: "Showroom BRU_WATCH",
+          notes: `[${typeLabelMap[returnTypeSelection] || returnTypeSelection}] ${returnReason.trim()}`,
+        });
+      }
+
+      setReturnSubmitted(true);
+      setTimeout(() => {
+        setSelectedReturnItem(null);
+        showToast("Yêu cầu hỗ trợ theo Serial đã được ghi nhận vào hệ thống.");
+        fetchOrders();
+      }, 1500);
+    } catch (err: any) {
+      showToast(err.response?.data?.message || "Không thể gửi yêu cầu lúc này. Vui lòng thử lại.");
+    }
   };
 
   return (
@@ -337,6 +477,13 @@ export default function AccountOrdersPage() {
           <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs font-mono">
             {[
               { id: "all", label: "Tất Cả" },
+              {
+                id: "unpaid",
+                label:
+                  awaitingPaymentCount > 0
+                    ? `Chờ Thanh Toán (${awaitingPaymentCount})`
+                    : "Chờ Thanh Toán",
+              },
               { id: "pending", label: "Chờ Tiếp Nhận" },
               { id: "shipping", label: "Đang Vận Chuyển GHN" },
               { id: "completed", label: "Đã Bàn Giao" },
@@ -406,6 +553,9 @@ export default function AccountOrdersPage() {
               const statusInfo = getOrderStatusBadge(order.orderStatus);
               const trackingCode = order.shipment?.trackingCode || `GHN-LUX-${order.id}-8899`;
               const carrier = order.shipment?.tenHangGiao || "Giao Hàng Nhanh (GHN Express)";
+              const isAwaitingPayment = isOnlineAwaitingPayment(order);
+              void nowTick;
+              const remainingMs = isAwaitingPayment ? getRemainingPaymentMs(order.createdAt) : 0;
 
               return (
                 <div
@@ -425,6 +575,16 @@ export default function AccountOrdersPage() {
                           <FontAwesomeIcon icon={statusInfo.icon} className="w-2.5 h-2.5" />
                           <span>{statusInfo.label}</span>
                         </span>
+                        {isAwaitingPayment && (
+                          <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 font-semibold tabular-nums flex items-center gap-1">
+                            <FontAwesomeIcon icon={faClock} className="w-2.5 h-2.5" />
+                            <span>
+                              {remainingMs > 0
+                                ? `Giữ đơn ${formatRemainingCountdown(remainingMs)}`
+                                : "Quá hạn giữ đơn"}
+                            </span>
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs font-mono text-stone-400 mt-1 flex items-center gap-2">
                         <span>Ngày đặt: {order.createdAt ? new Date(order.createdAt).toLocaleDateString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }) : "Vừa xong"}</span>
@@ -520,7 +680,8 @@ export default function AccountOrdersPage() {
                       const itemImg = normalizeImageUrl(rawImg);
                       const itemPrice = Number(item.giaSanPhamTaiLucDo || v?.price || 0);
                       const isMultiQty = (item.quantity || 1) > 1;
-                      const singleSerial = item.serials?.[0]?.serialNumber || `SN-${order.id}-${idx + 1}-GENEVE`;
+                      const singleSerialObj = item.serials?.[0];
+                      const singleSerial = singleSerialObj?.serialNumber || "";
 
                       return (
                         <div
@@ -555,37 +716,126 @@ export default function AccountOrdersPage() {
                                   </span>
                                 </div>
 
-                                {/* Nếu chỉ mua 1 chiếc: hiển thị badge serial trực tiếp */}
+                                {/* Nếu chỉ mua 1 chiếc: hiển thị badge serial thực tế */}
                                 {!isMultiQty && (
-                                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#d4af37]/10 border border-[#d4af37]/25 text-[10px] font-mono text-[#d4af37] mt-1.5">
-                                    <FontAwesomeIcon icon={faCertificate} className="w-2.5 h-2.5" />
-                                    <span>Serial Máy: <strong>{singleSerial}</strong></span>
-                                  </div>
+                                  singleSerial ? (
+                                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#d4af37]/10 border border-[#d4af37]/25 text-[10px] font-mono text-[#d4af37] mt-1.5">
+                                      <FontAwesomeIcon icon={faCertificate} className="w-2.5 h-2.5" />
+                                      <span>Serial Máy: <strong>{singleSerial}</strong></span>
+                                    </div>
+                                  ) : (
+                                    <span className="block text-stone-500 italic text-[11px] mt-1.5 font-mono">
+                                      Đang chờ thủ kho niêm phong số Seri...
+                                    </span>
+                                  )
                                 )}
                               </div>
                             </div>
 
-                            {/* Nếu chỉ mua 1 chiếc: hiển thị nút tra cứu & đổi trả ở bên phải */}
+                            {/* Nếu chỉ mua 1 chiếc: hiển thị nút tra cứu, đổi trả & đánh giá */}
                             {!isMultiQty && (
-                              <div className="flex items-center gap-2 sm:self-center shrink-0">
-                                <Link
-                                  href={`/warranty?serial=${encodeURIComponent(singleSerial)}`}
-                                  className="px-3.5 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-mono transition-all flex items-center gap-1.5 text-stone-300 hover:text-white"
-                                >
-                                  <FontAwesomeIcon icon={faShieldHalved} className="w-3 h-3 text-[#d4af37]" />
-                                  <span>Tra Cứu Bảo Hành</span>
-                                </Link>
+                              <div className="flex flex-wrap items-center gap-2 sm:self-center shrink-0">
+                                {order.orderStatus === "completed" && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setReviewTarget({
+                                        orderId: order.id,
+                                        orderCode: order.orderCode,
+                                        orderItemId: item.id,
+                                        productId: prod?.id || 0,
+                                        productName: prod?.name || "Đồng Hồ Cơ Khí Chế Tác",
+                                        variantSku: v?.sku,
+                                        variantLabel: v?.mauMatSo,
+                                        imageUrl: itemImg,
+                                        existingReview: item.review || null,
+                                      })
+                                    }
+                                    className={`px-3.5 py-2 rounded-xl text-xs font-mono transition-all flex items-center gap-1.5 cursor-pointer border ${
+                                      item.review
+                                        ? "bg-[#d4af37]/10 border-[#d4af37]/30 text-[#d4af37] hover:bg-[#d4af37]/20"
+                                        : "bg-gradient-to-r from-[#d4af37]/20 to-amber-500/10 border-[#d4af37]/45 text-[#d4af37] hover:from-[#d4af37]/30 hover:to-amber-500/20"
+                                    }`}
+                                  >
+                                    <FontAwesomeIcon icon={faStar} className="w-3 h-3" />
+                                    <span>
+                                      {item.review
+                                        ? `${item.review.rating}★ (${
+                                            item.review.status === "pending"
+                                              ? "Chờ duyệt"
+                                              : item.review.status === "hidden"
+                                              ? "Đang ẩn"
+                                              : "Đã duyệt"
+                                          }) • Sửa`
+                                        : "Đánh Giá"}
+                                    </span>
+                                  </button>
+                                )}
+                                {singleSerial && (
+                                  <>
+                                    <Link
+                                      href={`/warranty?serial=${encodeURIComponent(singleSerial)}`}
+                                      className="px-3.5 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-mono transition-all flex items-center gap-1.5 text-stone-300 hover:text-white"
+                                    >
+                                      <FontAwesomeIcon icon={faShieldHalved} className="w-3 h-3 text-[#d4af37]" />
+                                      <span>Tra Cứu Bảo Hành</span>
+                                    </Link>
 
-                                <button
-                                  onClick={() => handleOpenReturnModal(order.id, singleSerial)}
-                                  className="px-3.5 py-2 rounded-xl border border-white/[0.08] hover:border-amber-500/50 text-xs font-mono transition-all text-stone-400 hover:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1.5 cursor-pointer"
-                                >
-                                  <FontAwesomeIcon icon={faWrench} className="w-3 h-3 text-amber-400" />
-                                  <span>Bảo Dưỡng / Đổi Trả</span>
-                                </button>
+                                    <button
+                                      onClick={() =>
+                                        handleOpenReturnModal(
+                                          order.id,
+                                          singleSerial,
+                                          singleSerialObj?.id,
+                                          prod?.name
+                                        )
+                                      }
+                                      className="px-3.5 py-2 rounded-xl border border-white/[0.08] hover:border-amber-500/50 text-xs font-mono transition-all text-stone-400 hover:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                      <FontAwesomeIcon icon={faWrench} className="w-3 h-3 text-amber-400" />
+                                      <span>Bảo Dưỡng / Đổi Trả</span>
+                                    </button>
+                                  </>
+                                )}
                               </div>
                             )}
                           </div>
+
+                          {/* Nếu mua nhiều hơn 1 chiếc: hiển thị nút đánh giá chung cho item + danh sách từng máy */}
+                          {isMultiQty && order.orderStatus === "completed" && (
+                            <div className="pl-0 sm:pl-20 flex items-center justify-between gap-2 pb-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReviewTarget({
+                                    orderId: order.id,
+                                    orderCode: order.orderCode,
+                                    orderItemId: item.id,
+                                    productId: prod?.id || 0,
+                                    productName: prod?.name || "Đồng Hồ Cơ Khí Chế Tác",
+                                    variantSku: v?.sku,
+                                    variantLabel: v?.mauMatSo,
+                                    imageUrl: itemImg,
+                                    existingReview: item.review || null,
+                                  })
+                                }
+                                className="px-3.5 py-1.5 rounded-xl bg-[#d4af37]/15 hover:bg-[#d4af37]/25 border border-[#d4af37]/40 text-xs font-mono text-[#d4af37] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                              >
+                                <FontAwesomeIcon icon={faStar} className="w-3 h-3" />
+                                <span>
+                                  {item.review
+                                    ? `Đã đánh giá ${item.review.rating}★ (${
+                                        item.review.status === "pending"
+                                          ? "Chờ duyệt"
+                                          : item.review.status === "hidden"
+                                          ? "Đang ẩn"
+                                          : "Đã duyệt"
+                                      }) • Chỉnh sửa`
+                                    : "Đánh Giá Mẫu Đồng Hồ Này"}
+                                </span>
+                              </button>
+                            </div>
+                          )}
 
                           {/* Nếu mua nhiều hơn 1 chiếc: hiển thị danh sách từng cỗ máy với mã Serial và nút bảo hành riêng */}
                           {isMultiQty && (
@@ -630,7 +880,14 @@ export default function AccountOrdersPage() {
                                           </Link>
 
                                           <button
-                                            onClick={() => handleOpenReturnModal(order.id, currentSerial)}
+                                            onClick={() =>
+                                              handleOpenReturnModal(
+                                                order.id,
+                                                currentSerial,
+                                                serialObj?.id,
+                                                prod?.name
+                                              )
+                                            }
                                             className="px-2.5 py-1.5 rounded-lg border border-white/[0.08] hover:border-amber-500/50 text-[11px] transition-all text-stone-400 hover:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1 cursor-pointer"
                                           >
                                             <FontAwesomeIcon icon={faWrench} className="w-2.5 h-2.5 text-amber-400" />
@@ -900,6 +1157,8 @@ export default function AccountOrdersPage() {
                     Nhu Cầu Của Quý Khách
                   </label>
                   <select
+                    value={returnTypeSelection}
+                    onChange={(e) => setReturnTypeSelection(e.target.value as any)}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37]"
                   >
                     <option value="warranty">Bảo dưỡng máy định kỳ (Lau dầu, cân chỉnh Chronometer)</option>
@@ -1012,6 +1271,31 @@ export default function AccountOrdersPage() {
           </div>
         </div>
       )}
+      <ReviewModal
+        target={reviewTarget}
+        onClose={() => setReviewTarget(null)}
+        onSuccess={() => {
+          showToast("Đã gửi đánh giá! Đánh giá đang chờ Quản trị viên duyệt.");
+          fetchOrders();
+        }}
+      />
     </div>
+  );
+}
+
+export default function AccountOrdersPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-background flex items-center justify-center text-[#d4af37] font-mono text-xs">
+          <div className="flex items-center gap-3">
+            <FontAwesomeIcon icon={faSpinner} className="animate-spin text-lg" />
+            <span>Đang tải lịch sử đơn hàng...</span>
+          </div>
+        </div>
+      }
+    >
+      <AccountOrdersContent />
+    </Suspense>
   );
 }

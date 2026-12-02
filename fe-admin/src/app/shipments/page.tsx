@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import AdminShell from '@/components/layout/AdminShell';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faTruckFast,
@@ -110,6 +111,10 @@ export default function ShipmentsManagementPage() {
   useEffect(() => {
     fetchShipments();
   }, [fetchShipments]);
+
+  useRealtimeSync(['shipments', 'orders'], () => {
+    fetchShipments();
+  }, { debounceMs: 400 });
 
   // Đồng bộ trạng thái trực tiếp từ GHN API
   const handleSyncGHN = async (shipmentId: number) => {

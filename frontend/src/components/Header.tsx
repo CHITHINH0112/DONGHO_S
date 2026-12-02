@@ -7,6 +7,12 @@ import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useStoreSettings } from "@/context/StoreSettingsContext";
 import { watchAudio } from "@/utils/audio";
+import NotificationBell from "@/components/NotificationBell";
+import {
+  fetchPendingUnpaidOrdersFromServer,
+  PENDING_ORDERS_EVENT,
+  readPendingUnpaidOrderHint,
+} from "@/utils/pendingPayment";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faSun,
@@ -51,7 +57,46 @@ export default function Header() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [pendingUnpaidCount, setPendingUnpaidCount] = useState<number>(0);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Kiểm tra đơn hàng trả trước đang chờ thanh toán của khách để hiển thị nhắc nhở
+  useEffect(() => {
+    if (!isAuthenticated || !user) {
+      setPendingUnpaidCount(0);
+      return;
+    }
+
+    const localHint = readPendingUnpaidOrderHint(user.id);
+    if (localHint) {
+      setPendingUnpaidCount((prev) => (prev > 0 ? prev : 1));
+    }
+
+    let cancelled = false;
+    const syncPending = async () => {
+      try {
+        const list = await fetchPendingUnpaidOrdersFromServer();
+        if (!cancelled) {
+          setPendingUnpaidCount(list.length);
+        }
+      } catch {
+        // ignore background sync errors
+      }
+    };
+
+    syncPending();
+
+    const handleSyncTrigger = () => {
+      syncPending();
+    };
+    window.addEventListener("pageshow", handleSyncTrigger);
+    window.addEventListener(PENDING_ORDERS_EVENT, handleSyncTrigger);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("pageshow", handleSyncTrigger);
+      window.removeEventListener(PENDING_ORDERS_EVENT, handleSyncTrigger);
+    };
+  }, [isAuthenticated, user]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -204,6 +249,9 @@ export default function Header() {
 
 
 
+            {/* User Notifications Center (Orders, Warranties, Repairs, Review Prompts) */}
+            <NotificationBell />
+
             {/* Giỏ Voucher Button */}
             <button
               onClick={() => {
@@ -250,8 +298,14 @@ export default function Header() {
                     className="flex items-center gap-1.5 pl-2 pr-2.5 py-1.5 rounded-full bg-white/[0.05] hover:bg-[#d4af37]/15 border border-[#d4af37]/35 text-foreground transition-all cursor-pointer"
                     title="Tài khoản"
                   >
-                    <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#d4af37] to-[#8c6a21] text-black flex items-center justify-center font-bold text-[10px] font-serif shadow">
+                    <div className="relative w-6 h-6 rounded-full bg-gradient-to-br from-[#d4af37] to-[#8c6a21] text-black flex items-center justify-center font-bold text-[10px] font-serif shadow">
                       {user.name.charAt(0)}
+                      {pendingUnpaidCount > 0 && (
+                        <span
+                          title={`${pendingUnpaidCount} đơn hàng chờ thanh toán`}
+                          className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 border border-black"
+                        />
+                      )}
                     </div>
                     <span className="text-[11px] font-mono font-medium max-w-[80px] sm:max-w-[100px] truncate hidden md:inline">
                       {user.name.split(" ").slice(-1)[0]}
@@ -300,12 +354,19 @@ export default function Header() {
                       </Link>
 
                       <Link
-                        href="/account/orders"
+                        href={pendingUnpaidCount > 0 ? "/account/orders?status=unpaid" : "/account/orders"}
                         onClick={() => setUserDropdownOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-white/80 hover:text-white hover:bg-white/[0.06] transition-colors"
+                        className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-white/80 hover:text-white hover:bg-white/[0.06] transition-colors"
                       >
-                        <FontAwesomeIcon icon={faBoxArchive} className="w-3.5 h-3.5 text-[#d4af37]" />
-                        <span>Lịch Sử Đơn Mua</span>
+                        <span className="flex items-center gap-2.5">
+                          <FontAwesomeIcon icon={faBoxArchive} className="w-3.5 h-3.5 text-[#d4af37]" />
+                          <span>Lịch Sử Đơn Mua</span>
+                        </span>
+                        {pendingUnpaidCount > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-semibold shrink-0">
+                            {pendingUnpaidCount} chờ TT
+                          </span>
+                        )}
                       </Link>
 
                       <Link
@@ -386,10 +447,10 @@ export default function Header() {
         <div className="fixed inset-0 z-40 lg:hidden bg-background/95 backdrop-blur-2xl flex flex-col justify-center px-8 py-16 animate-fadeIn">
           <div className="flex flex-col gap-5 text-foreground">
             {isAuthenticated && user ? (
-              <div className="p-4 rounded-2xl bg-white/[0.04] border border-[#d4af37]/30 flex items-center justify-between">
+              <div className="p-4 rounded-2xl bg-black/[0.04] dark:bg-white/[0.04] border border-[#d4af37]/30 flex items-center justify-between">
                 <div>
                   <div className="text-xs font-mono text-[#d4af37] uppercase">{user.vipTier}</div>
-                  <div className="font-serif text-lg font-normal text-white">{user.name}</div>
+                  <div className="font-serif text-lg font-normal text-foreground">{user.name}</div>
                 </div>
                 <Link
                   href="/account"

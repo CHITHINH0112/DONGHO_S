@@ -5,7 +5,7 @@ import {
   quickCreateCustomer,
   searchCustomers,
 } from '../controllers/userController.js';
-import { verifyToken, authorizeRoles } from '../middlewares/auth.middleware.js';
+import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 
 const router = express.Router();
 
@@ -24,7 +24,7 @@ router.post('/', quickCreateCustomer);
 router.get('/', getAllUser);
 router.get('/user', getAllUser);
 
-// PUT /api/v1/users/:id/status
-router.put('/:id/status', updateUserStatus);
+// PUT /api/v1/users/:id/status (Chỉ Quản lý / Admin)
+router.put('/:id/status', authorizePositions('manager'), updateUserStatus);
 
 export default router;

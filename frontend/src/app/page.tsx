@@ -1,6 +1,6 @@
 import WatchScrollHero from "@/components/WatchScrollHero";
 import HomeBannerSlider from "@/components/HomeBannerSlider";
-import ProductCatalog from "@/components/ProductCatalog";
+import BrandProductCarousels from "@/components/BrandProductCarousels";
 
 export default function Home() {
   return (
@@ -11,8 +11,8 @@ export default function Home() {
       {/* 2. Luxury Hybrid Video & Image Gliding Slider (Banner Lai Ảnh & Video Lướt Đi) */}
       <HomeBannerSlider />
 
-      {/* 3. The Complete Collection Catalog (Real Database Products Only) */}
-      <ProductCatalog />
+      {/* 3. Brand-by-Brand Horizontal Carousels (Full catalog lives on /products) */}
+      <BrandProductCarousels />
     </div>
   );
 }

@@ -40,6 +40,7 @@ import {
   faEye,
 } from '@fortawesome/free-solid-svg-icons';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 import { hasPermission } from '@/utils/permissions';
 import apiClient from '@/lib/axios';
 
@@ -54,6 +55,8 @@ interface VariantImage {
 interface Variant {
   id: number;
   productId: number;
+  parentVariantId?: number | null;
+  conditionGrade?: string | null;
   sku: string;
   price: string | number;
   costPrice?: string | number | null;
@@ -357,6 +360,10 @@ export default function ProductsPage() {
   useEffect(() => {
     fetchData();
   }, []);
+
+  useRealtimeSync(['products', 'inventory'], () => {
+    fetchData();
+  });
 
   const showToast = (type: 'success' | 'error', message: string) => {
     setToast({ type, message });
@@ -1144,6 +1151,11 @@ export default function ProductsPage() {
                                     <span className="font-mono font-semibold text-emerald-400 text-xs truncate">
                                       {v.sku}
                                     </span>
+                                    {v.conditionGrade && (
+                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0 bg-orange-500/20 text-orange-300 border border-orange-500/35">
+                                        Hàng Đổi Trả {v.conditionGrade}
+                                      </span>
+                                    )}
                                     <span
                                       className={`px-1.5 py-0.5 rounded text-[9px] font-medium shrink-0 ${
                                         v.status === 'active'
@@ -2499,7 +2511,7 @@ export default function ProductsPage() {
                           ))
                         ) : (
                           <tr>
-                            <td colSpan={6} className="py-4 text-center text-stone-500 italic">
+                            <td colSpan={7} className="py-4 text-center text-stone-500 italic">
                               Chưa có biến thể SKU nào cho mẫu này.
                             </td>
                           </tr>
@@ -2641,24 +2653,33 @@ export default function ProductsPage() {
                       <FontAwesomeIcon icon={faCheckDouble} className="text-sm" />
                       <span>Nhập Dữ Liệu Thành Công!</span>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] pt-1">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] pt-1">
                       <div className="p-2 rounded bg-black/30 border border-white/[0.04]">
                         <span className="text-stone-400 block text-[10px]">Tổng đọc được:</span>
                         <span className="font-mono font-bold text-white text-sm">{importResult.totalRows || 0}</span>
                       </div>
                       <div className="p-2 rounded bg-black/30 border border-white/[0.04]">
-                        <span className="text-stone-400 block text-[10px]">Thêm mới:</span>
-                        <span className="font-mono font-bold text-emerald-400 text-sm">+{importResult.createdCount || 0}</span>
-                      </div>
-                      <div className="p-2 rounded bg-black/30 border border-white/[0.04]">
-                        <span className="text-stone-400 block text-[10px]">Cập nhật:</span>
-                        <span className="font-mono font-bold text-sky-400 text-sm">{importResult.updatedCount || 0}</span>
+                        <span className="text-stone-400 block text-[10px]">Nhập thành công:</span>
+                        <span className="font-mono font-bold text-emerald-400 text-sm">
+                          +{importResult.successCount ?? importResult.createdCount ?? 0}
+                        </span>
                       </div>
                       <div className="p-2 rounded bg-black/30 border border-white/[0.04]">
                         <span className="text-stone-400 block text-[10px]">Bỏ qua/Lỗi:</span>
-                        <span className="font-mono font-bold text-amber-300 text-sm">{importResult.errorsCount || 0}</span>
+                        <span className="font-mono font-bold text-amber-300 text-sm">
+                          {importResult.failedCount ?? importResult.errorsCount ?? 0}
+                        </span>
                       </div>
                     </div>
+                    {Array.isArray(importResult.errors) && importResult.errors.length > 0 && (
+                      <div className="max-h-24 overflow-y-auto rounded bg-black/40 border border-amber-500/20 p-2 text-[10px] text-amber-200 space-y-1 font-mono">
+                        {importResult.errors.slice(0, 10).map((errItem: any, idx: number) => (
+                          <div key={idx}>
+                            • Dòng {errItem.row || idx + 1}: {errItem.message || errItem.error || JSON.stringify(errItem)}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     <p className="text-[11px] text-stone-300 pt-1 leading-relaxed">
                       Toàn bộ số Serial trên đã được chuyển sang trạng thái{' '}
                       <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono font-semibold">

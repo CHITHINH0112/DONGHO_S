@@ -11,6 +11,7 @@ import {
   getApprovals,
   getAuditLogs,
   getBadgeCounts,
+  streamAdminEvents,
 } from '../controllers/admin.controller.js';
 import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 import { requireFields } from '../middlewares/validate.middleware.js';
@@ -28,8 +29,8 @@ router.put('/staff/:id', authorizePositions('manager'), updateStaff);
 
 // Quản lý ca thu ngân
 router.get('/shifts', getShifts);
-router.post('/shifts/open', requireFields('tienMatDemDuocKhiNhanCa'), openShift);
-router.put('/shifts/:shiftId/close', requireFields('tienPhaiCoKhiChotCa'), closeShift);
+router.post('/shifts/open', authorizePositions('manager', 'sales'), requireFields('tienMatDemDuocKhiNhanCa'), openShift);
+router.put('/shifts/:shiftId/close', authorizePositions('manager', 'sales'), requireFields('tienPhaiCoKhiChotCa'), closeShift);
 
 // Quản lý phiếu phê duyệt (Hủy đơn, giảm giá...)
 router.get('/approvals', getApprovals);
@@ -41,5 +42,8 @@ router.get('/audit-logs', authorizePositions('manager'), getAuditLogs);
 
 // Lấy số lượng thông báo / việc cần làm trên sidebar
 router.get('/badge-counts', getBadgeCounts);
+
+// Kênh luồng sự kiện Realtime (SSE) theo từng Role / Position
+router.get('/events', streamAdminEvents);
 
 export default router;

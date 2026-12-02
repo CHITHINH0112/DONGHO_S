@@ -10,6 +10,11 @@ import { useCart } from "@/context/CartContext";
 import { apiClient } from "@/lib/axios";
 import { watchAudio } from "@/utils/audio";
 import { normalizeImageUrl } from "@/utils/productMapper";
+import ReviewModal, { ReviewTargetItem } from "@/components/ReviewModal";
+import {
+  clearPendingUnpaidOrderHint,
+  savePendingUnpaidOrderHint,
+} from "@/utils/pendingPayment";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faBoxArchive,
@@ -33,6 +38,7 @@ import {
   faUser,
   faReceipt,
   faCheck,
+  faStar,
 } from "@fortawesome/free-solid-svg-icons";
 import { BOUTIQUE_BANK_CONFIG, generateVietQrUrl } from "@/config/bankConfig";
 
@@ -62,6 +68,14 @@ export interface OrderItemType {
     images?: Array<{ id: number; imageUrl: string }>;
   };
   serials?: Array<{ id: number; serialNumber: string; status: string; location?: string }>;
+  review?: {
+    id: number;
+    rating: number;
+    title?: string | null;
+    comment?: string | null;
+    images?: string[] | null;
+    status: "pending" | "approved" | "hidden";
+  } | null;
 }
 
 export interface OrderDetailType {
@@ -117,6 +131,7 @@ function OrderDetailContent() {
   const [showCancelModal, setShowCancelModal] = useState<boolean>(false);
   const [cancelReason, setCancelReason] = useState<string>("");
   const [isCancelling, setIsCancelling] = useState<boolean>(false);
+  const [reviewTarget, setReviewTarget] = useState<ReviewTargetItem | null>(null);
 
   // Fetch Chi tiết Đơn hàng
   const fetchOrderDetail = useCallback(async () => {
@@ -127,6 +142,9 @@ function OrderDetailContent() {
       if (res.data?.success && res.data?.data) {
         const orderData: OrderDetailType = res.data.data;
         setOrder(orderData);
+        if (orderData.paymentStatus === "paid" || orderData.orderStatus !== "pending") {
+          clearPendingUnpaidOrderHint(orderData.id);
+        }
         setRepayMethod(
           orderData.paymentMethod === "bank_transfer"
             ? "bank_transfer"
@@ -174,6 +192,7 @@ function OrderDetailContent() {
       if (res.data?.success) {
         const paymentUrl = res.data?.meta?.paymentUrl;
         if (repayMethod === "vnpay" && paymentUrl) {
+          savePendingUnpaidOrderHint(order, paymentUrl);
           showToast("Đang chuyển hướng tới Cổng Thanh Toán VNPay Sandbox...");
           watchAudio.chime();
           window.location.href = paymentUrl;
@@ -187,6 +206,7 @@ function OrderDetailContent() {
         }
 
         if (repayMethod === "cod") {
+          clearPendingUnpaidOrderHint(order.id);
           showToast("Đã chuyển phương thức thanh toán sang Bàn Giao & Thanh Toán Tận Tay (COD).");
           fetchOrderDetail();
         }
@@ -216,6 +236,7 @@ function OrderDetailContent() {
         reason: cancelReason || "Khách hàng yêu cầu hủy đơn hàng",
       });
       if (res.data?.success) {
+        clearPendingUnpaidOrderHint(order.id);
         showToast("Đã hủy đơn hàng thành công.");
         setShowCancelModal(false);
         setCancelReason("");
@@ -261,7 +282,7 @@ function OrderDetailContent() {
 
   const isUnpaid = order.paymentStatus === "unpaid";
   const trackingCode = order.shipment?.trackingCode || `GHN-LUX-${order.id}-8899`;
-  const shippingFee = Number(order.shipment?.shippingFee || (order.tongTienDonHang - order.tongTienBanDau) || 0);
+  const shippingFee = Math.max(0, Number(order.shipment?.shippingFee ?? 0));
 
   return (
     <div className="min-h-screen bg-[#050b07] text-white pt-28 pb-24 px-4 sm:px-8 max-w-7xl mx-auto selection:bg-[#006039] selection:text-white">
@@ -322,6 +343,8 @@ function OrderDetailContent() {
                 ? "Đang Đóng Hộp Chuyên Dụng"
                 : order.orderStatus === "confirmed"
                 ? "Đã Xác Nhận Đơn"
+                : order.orderStatus === "returned"
+                ? "Đã Đổi / Trả Hàng"
                 : order.orderStatus === "cancelled"
                 ? "Đã Hủy Đơn"
                 : "Chờ Tiếp Nhận"}
@@ -424,7 +447,10 @@ function OrderDetailContent() {
                   const rawImg = v?.images?.[0]?.imageUrl || prod?.imageUrl || "/images/submariner-emerald.jpg";
                   const itemImg = normalizeImageUrl(rawImg);
                   const itemPrice = Number(item.giaSanPhamTaiLucDo || v?.price || 0);
-                  const serial = item.serials?.[0]?.serialNumber || `SN-${order.id}-${idx + 1}-GENEVE`;
+                  const serialsList = Array.isArray(item.serials)
+                    ? item.serials.filter((s) => Boolean(s?.serialNumber))
+                    : [];
+                  const primarySerial = serialsList[0]?.serialNumber || "";
 
                   return (
                     <div key={idx} className="py-5 first:pt-0 last:pb-0 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
@@ -451,10 +477,25 @@ function OrderDetailContent() {
                             {v?.mauNieng && <span>• Niềng: <strong className="text-stone-200">{v.mauNieng}</strong></span>}
                             <span>• SL: <strong className="text-white">{item.quantity}</strong></span>
                           </div>
-                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#d4af37]/10 border border-[#d4af37]/25 text-[11px] font-mono text-[#d4af37] mt-1">
-                            <FontAwesomeIcon icon={faCertificate} className="text-xs" />
-                            <span>Serial Máy: <strong>{serial}</strong></span>
-                          </div>
+                          {serialsList.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5 mt-1">
+                              {serialsList.map((sObj, sIndex) => (
+                                <div
+                                  key={sObj.id || sIndex}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#d4af37]/10 border border-[#d4af37]/25 text-[11px] font-mono text-[#d4af37]"
+                                >
+                                  <FontAwesomeIcon icon={faCertificate} className="text-xs" />
+                                  <span>
+                                    Serial Máy{serialsList.length > 1 ? ` #${sIndex + 1}` : ""}: <strong>{sObj.serialNumber}</strong>
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="block text-[11px] font-mono italic text-stone-500 mt-1">
+                              Đang chờ thủ kho niêm phong số Serial...
+                            </span>
+                          )}
                         </div>
                       </div>
 
@@ -462,13 +503,47 @@ function OrderDetailContent() {
                         <span className="font-serif text-base text-[#d4af37] font-medium">
                           {formatPrice(Math.round(itemPrice * item.quantity / 25000), itemPrice * item.quantity)}
                         </span>
-                        <Link
-                          href={`/warranty?serial=${encodeURIComponent(serial)}`}
-                          className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-mono text-stone-300 hover:text-white flex items-center gap-1.5 transition-all"
-                        >
-                          <FontAwesomeIcon icon={faShieldHalved} className="text-[#d4af37] text-[10px]" />
-                          <span>Tra Cứu Bảo Hành</span>
-                        </Link>
+                        {primarySerial && (
+                          <Link
+                            href={`/warranty?serial=${encodeURIComponent(primarySerial)}`}
+                            className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-mono text-stone-300 hover:text-white flex items-center gap-1.5 transition-all"
+                          >
+                            <FontAwesomeIcon icon={faShieldHalved} className="text-[#d4af37] text-[10px]" />
+                            <span>Tra Cứu Bảo Hành</span>
+                          </Link>
+                        )}
+                        {order.orderStatus === "completed" && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReviewTarget({
+                                orderId: order.id,
+                                orderCode: order.orderCode,
+                                orderItemId: item.id,
+                                productId: prod?.id || 0,
+                                productName: prod?.name || "Đồng Hồ Cơ Khí Chế Tác",
+                                variantSku: v?.sku,
+                                variantLabel: v?.mauMatSo,
+                                imageUrl: itemImg,
+                                existingReview: item.review || null,
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-xl bg-[#d4af37]/15 hover:bg-[#d4af37]/25 border border-[#d4af37]/35 text-[11px] font-mono text-[#d4af37] flex items-center gap-1.5 transition-all cursor-pointer"
+                          >
+                            <FontAwesomeIcon icon={faStar} className="text-[10px]" />
+                            <span>
+                              {item.review
+                                ? `${item.review.rating}★ (${
+                                    item.review.status === "pending"
+                                      ? "Chờ duyệt"
+                                      : item.review.status === "hidden"
+                                      ? "Đang ẩn"
+                                      : "Đã duyệt"
+                                  }) • Sửa`
+                                : "Đánh Giá"}
+                            </span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -751,9 +826,21 @@ function OrderDetailContent() {
             </div>
 
             <button
-              onClick={() => {
-                setShowQrModal(false);
-                fetchOrderDetail();
+              onClick={async () => {
+                try {
+                  const statusRes = await apiClient.get(
+                    `/payment/sepay-status/${encodeURIComponent(order.orderCode)}`
+                  );
+                  if (statusRes.data?.data?.paymentStatus === "paid") {
+                    showToast("Hệ thống đã xác nhận nhận được tiền chuyển khoản!");
+                    setShowQrModal(false);
+                  } else {
+                    showToast("Giao dịch đang được hệ thống ngân hàng đối soát, vui lòng chờ giây lát.");
+                  }
+                } catch {
+                  showToast("Đang đồng bộ trạng thái thanh toán...");
+                }
+                await fetchOrderDetail();
               }}
               className="w-full py-3 rounded-2xl bg-[#006039] hover:bg-[#007a48] text-white font-mono text-xs uppercase tracking-wider font-semibold transition-all cursor-pointer"
             >
@@ -831,6 +918,14 @@ function OrderDetailContent() {
           </div>
         </div>
       )}
+      <ReviewModal
+        target={reviewTarget}
+        onClose={() => setReviewTarget(null)}
+        onSuccess={() => {
+          showToast("Đã gửi đánh giá! Đánh giá đang chờ Quản trị viên duyệt.");
+          fetchOrderDetail();
+        }}
+      />
     </div>
   );
 }

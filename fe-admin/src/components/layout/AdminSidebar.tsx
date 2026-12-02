@@ -31,8 +31,10 @@ import {
   faFolder,
   faFolderOpen,
   faAnglesLeft,
+  faStar,
 } from '@fortawesome/free-solid-svg-icons';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 import { canAccessRoute, getPositionBadgeInfo } from '@/utils/permissions';
 import { apiClient } from '@/lib/axios';
 
@@ -73,27 +75,28 @@ export default function AdminSidebar({
   // Quản lý số lượng thông báo / công việc chờ xử lý real-time (dynamic badge counts)
   const [badgeCounts, setBadgeCounts] = useState<Record<string, number>>({});
 
-  // Polling lấy số lượng công việc chờ xử lý theo từng module
-  useEffect(() => {
-    let isMounted = true;
-    const fetchBadgeCounts = async () => {
-      try {
-        const res = await apiClient.get('/admin/badge-counts');
-        if (isMounted && res.data?.success && res.data?.data) {
-          setBadgeCounts(res.data.data);
-        }
-      } catch {
-        // Silent fail nếu lỗi kết nối mạng
+  // Lấy số lượng công việc chờ xử lý theo từng module
+  const fetchBadgeCounts = React.useCallback(async () => {
+    try {
+      const res = await apiClient.get('/admin/badge-counts');
+      if (res.data?.success && res.data?.data) {
+        setBadgeCounts(res.data.data);
       }
-    };
-
-    fetchBadgeCounts();
-    const interval = setInterval(fetchBadgeCounts, 30000); // Tự động cập nhật mỗi 30s
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
+    } catch {
+      // Silent fail nếu lỗi kết nối mạng
+    }
   }, []);
+
+  useEffect(() => {
+    fetchBadgeCounts();
+    const interval = setInterval(fetchBadgeCounts, 120000); // Fallback sync mỗi 120s
+    return () => clearInterval(interval);
+  }, [fetchBadgeCounts]);
+
+  // Đồng bộ tức thì qua SSE khi có bất kỳ sự kiện nghiệp vụ nào phát sinh
+  useRealtimeSync('*', () => {
+    fetchBadgeCounts();
+  }, { debounceMs: 300 });
 
   // Phân chia 5 phân hệ hoạt động chuẩn ERP Haute Horlogerie
   const navigationGroups: NavigationGroup[] = [
@@ -188,6 +191,11 @@ export default function AdminSidebar({
           name: 'Voucher & Hạng Khách',
           href: '/vouchers',
           icon: faTicket,
+        },
+        {
+          name: 'Đánh Giá Khách Hàng',
+          href: '/reviews',
+          icon: faStar,
         },
       ],
     },

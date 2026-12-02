@@ -1,4 +1,5 @@
 import { Category, Product } from '../models/index.js';
+import { emitAdminEvent } from './realtime.service.js';
 
 export const getAllCategories = async () => {
   return await Category.findAll({
@@ -37,13 +38,16 @@ export const getCategoryByIdOrSlug = async (identifier) => {
 };
 
 export const createCategory = async (data) => {
-  return await Category.create(data);
+  const cat = await Category.create(data);
+  emitAdminEvent({ topic: 'categories', action: 'created', entityId: cat.id });
+  return cat;
 };
 
 export const updateCategory = async (id, data) => {
   const category = await Category.findByPk(id);
   if (!category) return null;
   await category.update(data);
+  emitAdminEvent({ topic: 'categories', action: 'updated', entityId: category.id });
   return category;
 };
 
@@ -51,6 +55,7 @@ export const deleteCategory = async (id) => {
   const category = await Category.findByPk(id);
   if (!category) return null;
   await category.destroy();
+  emitAdminEvent({ topic: 'categories', action: 'deleted', entityId: Number(id) });
   return true;
 };
 

@@ -27,32 +27,18 @@ export const verifyToken = async (req, res, next) => {
     let account = null;
 
     if (decoded.userType === 'admin') {
-      try {
-        account = await Admin.findByPk(decoded.id);
-      } catch (err) {
-        account = { id: decoded.id, email: decoded.email, role: decoded.role || 'staff', position: decoded.position, isActive: true };
-      }
-      if (!account) {
-        account = { id: decoded.id, email: decoded.email, role: decoded.role || 'staff', position: decoded.position, isActive: true };
-      }
-      if (!account.isActive) {
+      account = await Admin.findByPk(decoded.id);
+      if (!account || !account.isActive) {
         return errorResponse(res, {
           statusCode: 401,
           message: 'Tài khoản nhân viên không tồn tại hoặc đã bị khóa',
         });
       }
-      account.role = account.role || decoded.role || 'staff';
+      account.role = account.role || 'staff';
       account.userType = 'admin';
     } else {
-      try {
-        account = await User.findByPk(decoded.id);
-      } catch (err) {
-        account = { id: decoded.id, email: decoded.email, role: 'customer', status: 'active' };
-      }
-      if (!account) {
-        account = { id: decoded.id, email: decoded.email, role: 'customer', status: 'active' };
-      }
-      if (account.status !== 'active') {
+      account = await User.findByPk(decoded.id);
+      if (!account || account.status !== 'active') {
         return errorResponse(res, {
           statusCode: 401,
           message: 'Tài khoản khách hàng không tồn tại hoặc đã bị khóa',

@@ -32,6 +32,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 import { hasPermission } from '@/utils/permissions';
 
 export type WatchServiceType =
@@ -97,6 +98,7 @@ const SERVICE_TYPE_CONFIG: Record<
 export default function ServicesPage() {
   const { admin } = useAdminAuth();
   const canManage = hasPermission(admin, 'WARRANTIES_MANAGE');
+  const canDeleteService = admin?.role === 'admin' || admin?.position === 'manager';
 
   const [services, setServices] = useState<WatchServiceItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -160,6 +162,10 @@ export default function ServicesPage() {
   useEffect(() => {
     fetchServices();
   }, []);
+
+  useRealtimeSync(['services'], () => {
+    fetchServices();
+  }, { debounceMs: 400 });
 
   // Filtered Services
   const filteredServices = useMemo(() => {
@@ -735,13 +741,15 @@ export default function ServicesPage() {
                                 >
                                   <FontAwesomeIcon icon={faPenToSquare} className="text-xs" />
                                 </button>
-                                <button
-                                  onClick={() => setDeleteConfirm(service)}
-                                  className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-rose-500/10 transition-all cursor-pointer"
-                                  title="Xóa dịch vụ"
-                                >
-                                  <FontAwesomeIcon icon={faTrashCan} className="text-xs" />
-                                </button>
+                                {canDeleteService && (
+                                  <button
+                                    onClick={() => setDeleteConfirm(service)}
+                                    className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-rose-500/10 transition-all cursor-pointer"
+                                    title="Xóa dịch vụ"
+                                  >
+                                    <FontAwesomeIcon icon={faTrashCan} className="text-xs" />
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>

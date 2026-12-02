@@ -4,9 +4,11 @@ import {
   sequelize,
   SerialNumber,
   ProductVariant,
+  ProductVariantImage,
   Product,
   Admin,
 } from '../models/index.js';
+import { emitAdminEvent, emitAfterCommit } from './realtime.service.js';
 
 /**
  * Tạo file mẫu Excel nhập kho (Tự động điền danh sách SKU thực tế trong CSDL)
@@ -202,6 +204,13 @@ export const importSerialsFromExcel = async (fileBuffer, adminId) => {
   if (successList.length > 0) {
     await SerialNumber.bulkCreate(successList);
     createdCount = successList.length;
+    emitAdminEvent({
+      topic: 'inventory',
+      action: 'excel_imported',
+      summary: `Admin vừa nhập kho ${createdCount} số Serial mới chờ kiểm định`,
+      positions: ['warehouse'],
+      actorAdminId: adminId || null,
+    });
   }
 
   return {
@@ -218,6 +227,7 @@ export const importSerialsFromExcel = async (fileBuffer, adminId) => {
 export const getSerialNumbers = async (query = {}) => {
   const {
     status,
+    itemCondition,
     variantId,
     productId,
     search,
@@ -228,6 +238,9 @@ export const getSerialNumbers = async (query = {}) => {
   const where = {};
   if (status && status !== 'all') {
     where.status = status;
+  }
+  if (itemCondition && itemCondition !== 'all') {
+    where.itemCondition = itemCondition;
   }
   if (variantId) {
     where.variantId = variantId;
@@ -241,7 +254,7 @@ export const getSerialNumbers = async (query = {}) => {
     variantWhere.productId = productId;
   }
 
-  const [countResult, statusCounts] = await Promise.all([
+  const [countResult, statusCounts, returnedPreOwnedCount] = await Promise.all([
     SerialNumber.findAndCountAll({
       where,
       include: [
@@ -254,6 +267,11 @@ export const getSerialNumbers = async (query = {}) => {
               model: Product,
               as: 'product',
               attributes: ['id', 'name', 'slug', 'imageUrl', 'chatLieuDayDeo'],
+            },
+            {
+              model: ProductVariant,
+              as: 'parentVariant',
+              attributes: ['id', 'sku', 'price', 'mauMatSo', 'mauDayDeo', 'mauNieng'],
             },
           ],
         },
@@ -280,6 +298,12 @@ export const getSerialNumbers = async (query = {}) => {
       group: ['status'],
       raw: true,
     }),
+    SerialNumber.count({
+      where: {
+        status: 'returned_to_warehouse',
+        itemCondition: 'pre_owned',
+      },
+    }),
   ]);
 
   const { rows, count } = countResult;
@@ -290,6 +314,7 @@ export const getSerialNumbers = async (query = {}) => {
     defective: 0,
     missing: 0,
     returned: 0,
+    returnedPreOwned: Number(returnedPreOwnedCount) || 0,
     total: 0,
   };
   statusCounts.forEach((sc) => {
@@ -366,6 +391,16 @@ export const confirmWarehouseSerials = async (serialIds, warehouseStaffId) => {
     }
   );
 
+  if (updatedCount > 0) {
+    emitAdminEvent({
+      topic: 'inventory',
+      action: 'warehouse_confirmed',
+      summary: `Kho đã kiểm tra & mở bán ${updatedCount} Serial`,
+      positions: ['sales', 'warehouse'],
+      actorAdminId: warehouseStaffId || null,
+    });
+  }
+
   return {
     confirmedCount: updatedCount,
   };
@@ -389,6 +424,15 @@ export const reportSerialDiscrepancy = async (serialId, status, note, warehouseS
     note: note ? `[Kho báo cáo] ${note}` : `[Kho báo cáo] Hàng phát hiện trạng thái: ${status}`,
     warehouseConfirmedById: warehouseStaffId,
     warehouseConfirmedAt: new Date(),
+  });
+
+  emitAdminEvent({
+    topic: 'inventory',
+    action: 'discrepancy_reported',
+    entityId: serial.id,
+    summary: `Kho báo cáo sai lệch Serial ${serial.serialNumber} (${status})`,
+    positions: ['warehouse'],
+    actorAdminId: warehouseStaffId || null,
   });
 
   return serial;
@@ -423,6 +467,16 @@ export const requestPosHandover = async ({ serialId, cashierId, cashierName }) =
   serial.warehouseConfirmedAt = null; // Reset mốc thời gian kho cũ
   serial.note = `[YÊU CẦU QUẦY POS lúc ${new Date().toLocaleTimeString('vi-VN')}]: Thu ngân ${cashierName || '#' + cashierId} yêu cầu lấy ra quầy`;
   await serial.save();
+
+  emitAdminEvent({
+    topic: 'inventory',
+    action: 'pos_handover_requested',
+    entityId: serial.id,
+    summary: `Thu ngân ${cashierName || '#' + cashierId} yêu cầu lấy Serial ${serial.serialNumber} ra quầy POS`,
+    positions: ['warehouse', 'sales'],
+    actorAdminId: cashierId || null,
+  });
+
   return serial;
 };
 
@@ -438,6 +492,16 @@ export const warehouseConfirmPosHandover = async ({ serialId, warehouseStaffId, 
   serial.warehouseConfirmedAt = new Date();
   serial.note = `[KHO ĐÃ GIAO RA QUẦY lúc ${new Date().toLocaleTimeString('vi-VN')}]: Nhân viên kho ${warehouseStaffName || '#' + warehouseStaffId} đã đưa máy ra quầy showroom`;
   await serial.save();
+
+  emitAdminEvent({
+    topic: 'inventory',
+    action: 'pos_handover_delivered',
+    entityId: serial.id,
+    summary: `Kho đã đưa Serial ${serial.serialNumber} ra quầy Showroom`,
+    positions: ['sales', 'warehouse'],
+    actorAdminId: warehouseStaffId || null,
+  });
+
   return serial;
 };
 
@@ -456,11 +520,30 @@ export const saleConfirmPosSerial = async ({ serialId, cashierId, isMatched, rej
     serial.warehouseConfirmedAt = null;
     serial.note = `[THU NGÂN BÁO SAI SERI lúc ${new Date().toLocaleTimeString('vi-VN')}]: Thu ngân ${cashierName || '#' + cashierId} báo sai mã máy. Lý do: "${rejectReason || 'Không đúng mã'}"`;
     await serial.save();
+
+    emitAdminEvent({
+      topic: 'inventory',
+      action: 'pos_handover_rejected',
+      entityId: serial.id,
+      summary: `Thu ngân báo sai Serial ${serial.serialNumber}, đã hoàn về kho`,
+      positions: ['warehouse', 'sales'],
+      actorAdminId: cashierId || null,
+    });
+
     return { serial, verified: false, message: 'Đã báo sai Seri và hoàn trạng thái máy về kho kiểm tra lại.' };
   } else {
     // Thu ngân xác nhận đúng 100%
     serial.note = `[THU NGÂN ĐÃ KIỂM ĐÚNG lúc ${new Date().toLocaleTimeString('vi-VN')}]: Thu ngân ${cashierName || '#' + cashierId} đã đối chiếu khớp 100% với nắp lưng máy`;
     await serial.save();
+
+    emitAdminEvent({
+      topic: 'inventory',
+      action: 'pos_handover_verified',
+      entityId: serial.id,
+      positions: ['warehouse', 'sales'],
+      actorAdminId: cashierId || null,
+    });
+
     return { serial, verified: true, message: 'Thu ngân đã xác nhận đúng số Serial thành công!' };
   }
 };
@@ -552,6 +635,289 @@ export const getSerialStatusById = async (serialId) => {
   });
   if (!serial) throw new Error('Không tìm thấy thông tin số Serial');
   return serial;
+};
+
+/**
+ * Chuẩn hóa nhãn phân hạng hàng đổi trả (VD: '99' -> '99%', '98%' -> '98%')
+ */
+const normalizeResaleGrade = (rawGrade) => {
+  const trimmed = String(rawGrade || '').trim();
+  if (!trimmed) {
+    throw new Error('Vui lòng nhập hoặc chọn phân hạng tình trạng hàng (VD: 99%, 98%, 90%).');
+  }
+  const normalizedGrade = /^\d+$/.test(trimmed) ? `${trimmed}%` : trimmed;
+  const skuSuffix =
+    normalizedGrade
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[đĐ]/g, 'D')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .toUpperCase()
+      .slice(0, 16) || 'USED';
+
+  return { normalizedGrade, skuSuffix };
+};
+
+/**
+ * Lấy danh sách các biến thể hàng đổi trả (Hàng 99%, 98%, 90%...) đang có trong hệ thống
+ */
+export const getResalePreOwnedVariants = async () => {
+  return await ProductVariant.findAll({
+    where: {
+      [Op.or]: [
+        { parentVariantId: { [Op.ne]: null } },
+        { conditionGrade: { [Op.ne]: null } },
+      ],
+    },
+    include: [
+      {
+        model: Product,
+        as: 'product',
+        attributes: ['id', 'name', 'slug', 'imageUrl'],
+      },
+      {
+        model: ProductVariant,
+        as: 'parentVariant',
+        attributes: ['id', 'sku', 'price', 'mauMatSo', 'mauDayDeo', 'mauNieng'],
+      },
+      {
+        model: ProductVariantImage,
+        as: 'images',
+      },
+      {
+        model: SerialNumber,
+        as: 'serialNumbers',
+        attributes: ['id', 'serialNumber', 'status', 'itemCondition', 'location', 'note'],
+        required: false,
+      },
+    ],
+    order: [['id', 'DESC']],
+  });
+};
+
+/**
+ * Đưa đồng hồ đổi trả (returned_to_warehouse) vào mục hàng lướt (99%/98%/90%) để mở bán lại với giá riêng
+ */
+export const assignReturnedSerialsForResale = async ({
+  serialIds,
+  conditionGrade,
+  resalePrice,
+  itemCondition,
+  adminId,
+}) => {
+  if (!Array.isArray(serialIds) || serialIds.length === 0) {
+    throw new Error('Vui lòng chọn ít nhất 1 số Serial đổi trả để thêm vào mục mở bán.');
+  }
+
+  const numericPrice = Number(resalePrice);
+  if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+    throw new Error('Vui lòng nhập giá bán lại hợp lệ (lớn hơn 0).');
+  }
+
+  const { normalizedGrade, skuSuffix } = normalizeResaleGrade(conditionGrade);
+  const validIds = serialIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0);
+  if (validIds.length === 0) {
+    throw new Error('Danh sách ID Serial không hợp lệ.');
+  }
+
+  return await sequelize.transaction(async (transaction) => {
+    const serials = await SerialNumber.findAll({
+      where: { id: validIds },
+      include: [
+        {
+          model: ProductVariant,
+          as: 'variant',
+        },
+      ],
+      lock: transaction.LOCK.UPDATE,
+      transaction,
+    });
+
+    if (serials.length !== validIds.length) {
+      throw new Error('Một hoặc nhiều số Serial không tồn tại trong hệ thống.');
+    }
+
+    const nonReturned = serials.filter((s) => s.status !== 'returned_to_warehouse');
+    if (nonReturned.length > 0) {
+      throw new Error(
+        `Serial ${nonReturned[0].serialNumber} không ở trạng thái Đã thu hồi về kho (returned_to_warehouse).`
+      );
+    }
+
+    const baseVariantIds = new Set(
+      serials.map((s) => Number(s.variant?.parentVariantId || s.variantId))
+    );
+    if (baseVariantIds.size !== 1) {
+      throw new Error(
+        'Vui lòng chọn các số Serial thuộc cùng 1 phiên bản gốc (cùng mã SKU gốc) trong mỗi lần thêm vào mục hàng cũ.'
+      );
+    }
+
+    const baseVariantId = Array.from(baseVariantIds)[0];
+    const baseVariant = await ProductVariant.findByPk(baseVariantId, {
+      include: [{ model: ProductVariantImage, as: 'images' }],
+      transaction,
+    });
+    if (!baseVariant) {
+      throw new Error('Không tìm thấy biến thể gốc của sản phẩm.');
+    }
+
+    let resaleVariant = await ProductVariant.findOne({
+      where: {
+        parentVariantId: baseVariant.id,
+        conditionGrade: normalizedGrade,
+      },
+      transaction,
+    });
+
+    if (resaleVariant) {
+      await resaleVariant.update(
+        {
+          price: numericPrice,
+          status: 'active',
+        },
+        { transaction }
+      );
+    } else {
+      const baseSku = `${baseVariant.sku}-${skuSuffix}`;
+      let candidateSku = baseSku;
+      let counter = 1;
+      while (await ProductVariant.findOne({ where: { sku: candidateSku }, attributes: ['id'], transaction })) {
+        candidateSku = `${baseSku}-${counter}`;
+        counter++;
+      }
+
+      resaleVariant = await ProductVariant.create(
+        {
+          productId: baseVariant.productId,
+          parentVariantId: baseVariant.id,
+          conditionGrade: normalizedGrade,
+          sku: candidateSku,
+          price: numericPrice,
+          costPrice: baseVariant.costPrice,
+          status: 'active',
+          mauMatSo: baseVariant.mauMatSo,
+          mauDayDeo: baseVariant.mauDayDeo,
+          mauNieng: baseVariant.mauNieng,
+        },
+        { transaction }
+      );
+
+      if (Array.isArray(baseVariant.images) && baseVariant.images.length > 0) {
+        const copiedImages = baseVariant.images.map((img, idx) => ({
+          variantId: resaleVariant.id,
+          imageUrl: img.imageUrl,
+          isDefault: img.isDefault ?? idx === 0,
+          sortOrder: img.sortOrder ?? idx,
+        }));
+        await ProductVariantImage.bulkCreate(copiedImages, { transaction });
+      }
+    }
+
+    const finalCondition =
+      itemCondition && ['like_new', 'pre_owned'].includes(itemCondition)
+        ? itemCondition
+        : skuSuffix === '99'
+        ? 'like_new'
+        : 'pre_owned';
+
+    const now = new Date();
+    const noteMessage = `[MỞ BÁN HÀNG ĐỔI TRẢ ${normalizedGrade}] Giá: ${numericPrice.toLocaleString('vi-VN')}đ (SKU: ${resaleVariant.sku})`;
+
+    for (const s of serials) {
+      await s.update(
+        {
+          variantId: resaleVariant.id,
+          status: 'available',
+          itemCondition: finalCondition,
+          location: 'warehouse',
+          warehouseConfirmedById: adminId || null,
+          warehouseConfirmedAt: now,
+          note: noteMessage,
+        },
+        { transaction }
+      );
+    }
+
+    emitAfterCommit(transaction, {
+      topic: 'inventory',
+      action: 'resale_assigned',
+      entityId: resaleVariant.id,
+      summary: `Đưa ${serials.length} đồng hồ đổi trả vào mục Hàng ${normalizedGrade}`,
+      positions: ['sales', 'warehouse'],
+      actorAdminId: adminId || null,
+    });
+    emitAfterCommit(transaction, {
+      topic: 'products',
+      action: 'variant_updated',
+      entityId: baseVariant.productId,
+      positions: ['sales', 'warehouse'],
+      actorAdminId: adminId || null,
+    });
+
+    return {
+      resaleVariant,
+      baseVariant,
+      updatedCount: serials.length,
+    };
+  });
+};
+
+/**
+ * Cập nhật giá (và tùy chọn phân hạng) cho biến thể hàng đổi trả / cũ
+ */
+export const updateResaleVariantPrice = async ({ variantId, price, conditionGrade }) => {
+  const numericPrice = Number(price);
+  if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+    throw new Error('Giá bán mới phải lớn hơn 0.');
+  }
+
+  const variant = await ProductVariant.findByPk(variantId);
+  if (!variant) {
+    throw new Error(`Không tìm thấy biến thể ID '${variantId}'.`);
+  }
+
+  if (!variant.parentVariantId && !variant.conditionGrade) {
+    throw new Error('Biến thể này là phiên bản hàng mới nguyên bản, vui lòng chỉnh sửa tại mục Quản lý sản phẩm.');
+  }
+
+  const updates = { price: numericPrice };
+  if (conditionGrade !== undefined && String(conditionGrade).trim() !== '') {
+    const { normalizedGrade } = normalizeResaleGrade(conditionGrade);
+    if (variant.parentVariantId) {
+      const duplicate = await ProductVariant.findOne({
+        where: {
+          id: { [Op.ne]: variant.id },
+          parentVariantId: variant.parentVariantId,
+          conditionGrade: normalizedGrade,
+        },
+        attributes: ['id', 'sku'],
+      });
+      if (duplicate) {
+        throw new Error(
+          `Phân hạng Hàng ${normalizedGrade} cho phiên bản gốc này đã tồn tại (SKU: ${duplicate.sku}).`
+        );
+      }
+    }
+    updates.conditionGrade = normalizedGrade;
+  }
+
+  await variant.update(updates);
+
+  emitAdminEvent({
+    topic: 'inventory',
+    action: 'resale_price_updated',
+    entityId: variant.id,
+    positions: ['sales', 'warehouse'],
+  });
+  emitAdminEvent({
+    topic: 'products',
+    action: 'variant_updated',
+    entityId: variant.productId,
+    positions: ['sales', 'warehouse'],
+  });
+
+  return variant;
 };
 
 

@@ -4,7 +4,7 @@ import vnpayService from '../services/vnpay.service.js';
 import sepayService from '../services/sepay.service.js';
 
 export const createVNPayUrl = asyncHandler(async (req, res) => {
-  const { orderId, amount, bankCode, orderInfo } = req.body;
+  const { orderId, bankCode, orderInfo } = req.body;
 
   if (!orderId) {
     return errorResponse(res, {
@@ -13,29 +13,59 @@ export const createVNPayUrl = asyncHandler(async (req, res) => {
     });
   }
 
-  let finalAmount = amount;
-  if (!finalAmount) {
-    const { Order } = await import('../models/index.js');
-    const { Op } = await import('sequelize');
-    const order = await Order.findOne({
-      where: isNaN(Number(orderId))
-        ? { orderCode: orderId }
-        : {
-            [Op.or]: [
-              { id: Number(orderId) },
-              { orderCode: String(orderId) },
-            ],
-          },
+  const { Order } = await import('../models/index.js');
+  const { Op } = await import('sequelize');
+  const order = await Order.findOne({
+    where: isNaN(Number(orderId))
+      ? { orderCode: String(orderId) }
+      : {
+          [Op.or]: [
+            { id: Number(orderId) },
+            { orderCode: String(orderId) },
+          ],
+        },
+  });
+
+  if (!order) {
+    return errorResponse(res, {
+      statusCode: 404,
+      message: 'Không tìm thấy đơn hàng để tạo thanh toán',
     });
-    if (order) {
-      finalAmount = Number(order.tongTienDonHang);
-    }
   }
 
-  if (!finalAmount) {
+  const isStaffOrAdmin =
+    req.user &&
+    (req.user.userType === 'admin' ||
+      req.user.role === 'admin' ||
+      req.user.role === 'staff' ||
+      Boolean(req.user.position));
+
+  if (!isStaffOrAdmin && order.userId && Number(order.userId) !== Number(req.user?.id)) {
+    return errorResponse(res, {
+      statusCode: 403,
+      message: 'Bạn không có quyền thanh toán đơn hàng này',
+    });
+  }
+
+  if (order.orderStatus === 'cancelled') {
     return errorResponse(res, {
       statusCode: 400,
-      message: 'Không tìm thấy số tiền cần thanh toán cho đơn hàng',
+      message: 'Đơn hàng đã bị hủy, không thể tạo liên kết thanh toán',
+    });
+  }
+
+  if (order.paymentStatus === 'paid') {
+    return errorResponse(res, {
+      statusCode: 400,
+      message: 'Đơn hàng đã được thanh toán thành công',
+    });
+  }
+
+  const finalAmount = Number(order.tongTienDonHang);
+  if (!finalAmount || finalAmount <= 0) {
+    return errorResponse(res, {
+      statusCode: 400,
+      message: 'Số tiền thanh toán của đơn hàng không hợp lệ',
     });
   }
 
@@ -46,10 +76,10 @@ export const createVNPayUrl = asyncHandler(async (req, res) => {
     '127.0.0.1';
 
   const paymentUrl = vnpayService.createPaymentUrl({
-    orderId,
+    orderId: order.id,
     amount: finalAmount,
     bankCode: bankCode || '',
-    orderInfo: orderInfo || `Thanh toan don hang #${orderId} tai BRU_WATCH`,
+    orderInfo: orderInfo || `Thanh toan don hang #${order.orderCode || order.id} tai BRU_WATCH`,
     ipAddr: typeof ipAddr === 'string' ? ipAddr.split(',')[0].trim() : '127.0.0.1',
   });
 
@@ -85,9 +115,13 @@ export const vnpayIpn = asyncHandler(async (req, res) => {
  */
 export const handleSepayWebhook = asyncHandler(async (req, res) => {
   const authHeader = req.headers['authorization'];
-  
-  // Xác thực API Key nếu có cấu hình (bỏ qua nếu là request giả lập dev test)
-  if (!req.body.isSimulated && !sepayService.verifyApiKey(authHeader)) {
+  const allowDevSim =
+    process.env.NODE_ENV === 'development' &&
+    Boolean(req.body?.isSimulated) &&
+    !process.env.SEPAY_API_KEY;
+
+  // Luôn kiểm tra API Key SePay nếu có cấu hình hoặc ngoài dev simulator
+  if (!allowDevSim && !sepayService.verifyApiKey(authHeader)) {
     return errorResponse(res, {
       statusCode: 401,
       message: 'Chữ ký hoặc API Key SePay không hợp lệ',

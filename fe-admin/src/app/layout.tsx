@@ -26,6 +26,7 @@ export const metadata: Metadata = {
 };
 
 import { AdminAuthProvider } from "@/context/AdminAuthContext";
+import { AdminRealtimeProvider } from "@/context/AdminRealtimeContext";
 
 export default function RootLayout({
   children,
@@ -35,7 +36,9 @@ export default function RootLayout({
   return (
     <html lang="vi" className={`${playfair.variable} ${jakarta.variable} dark`}>
       <body className="min-h-screen bg-[#070e0a] text-[#f4f6f5] font-sans antialiased selection:bg-[#d4af37]/20 selection:text-[#d4af37]">
-        <AdminAuthProvider>{children}</AdminAuthProvider>
+        <AdminAuthProvider>
+          <AdminRealtimeProvider>{children}</AdminRealtimeProvider>
+        </AdminAuthProvider>
       </body>
     </html>
   );

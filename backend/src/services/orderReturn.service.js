@@ -13,8 +13,42 @@ import {
   CashierShift,
   Admin,
   User,
+  SystemSetting,
 } from '../models/index.js';
 import { recordAuditLog } from '../middlewares/audit.middleware.js';
+import { emitAdminEvent } from './realtime.service.js';
+import { requireConfirmedOpenShift } from './shift.service.js';
+
+/**
+ * Helper: Kiểm tra mức khấu trừ (%) có nằm trong khung Min–Max tự duyệt của SystemSetting không
+ */
+const resolvePostInspectionApproval = async (pct) => {
+  const settings = await SystemSetting.findOne({
+    attributes: ['autoApproveReturn', 'min', 'max'],
+  });
+  const enabled = Boolean(settings?.autoApproveReturn);
+  const minPct = Number(settings?.min ?? 10);
+  const maxPct = Number(settings?.max ?? 30);
+  const numericPct = Number(pct);
+
+  if (enabled && !Number.isNaN(numericPct) && numericPct >= minPct && numericPct <= maxPct) {
+    return {
+      isAutoApproved: true,
+      status: 'approved',
+      minPct,
+      maxPct,
+      autoNote: `[TỰ ĐỘNG DUYỆT]: Mức khấu trừ ${numericPct}% nằm trong khung (${minPct}%–${maxPct}%).`,
+    };
+  }
+
+  return {
+    isAutoApproved: false,
+    status: 'pending_admin_approval',
+    minPct,
+    maxPct,
+    autoNote: '',
+  };
+};
 
 /**
  * Helper: Đính kèm danh sách cỗ máy mới (newSerials) vào các bản ghi phiếu đổi trả
@@ -573,6 +607,8 @@ export const createReturnRequest = async ({
   newSerialNumberIds = null,
   reason,
   creatorId,
+  creatorRole = '',
+  creatorPosition = '',
   phanTramKhauTru,
   inspectionNote,
 }) => {
@@ -592,6 +628,11 @@ export const createReturnRequest = async ({
     error.statusCode = 404;
     throw error;
   }
+  if (order.orderStatus !== 'completed') {
+    const error = new Error('Chỉ đơn hàng đã bàn giao hoàn tất mới có thể khởi tạo đổi trả');
+    error.statusCode = 400;
+    throw error;
+  }
   const resolvedOrderId = order.id;
 
   // Kiểm tra serial cũ
@@ -608,6 +649,25 @@ export const createReturnRequest = async ({
   if (!oldSerial) {
     const error = new Error('Serial đồng hồ mang trả không tồn tại');
     error.statusCode = 404;
+    throw error;
+  }
+
+  // Xác minh Serial cũ thuộc đúng đơn hàng này
+  const orderItemSerial = await OrderItemSerial.findOne({
+    where: { serialNumberId: oldSerialNumberId },
+    include: [
+      {
+        model: OrderItem,
+        as: 'orderItem',
+        where: { orderId: resolvedOrderId },
+        required: true,
+      },
+    ],
+  });
+
+  if (!orderItemSerial) {
+    const error = new Error(`Serial ${oldSerial.serialNumber} không thuộc đơn hàng #${order.orderCode}`);
+    error.statusCode = 400;
     throw error;
   }
 
@@ -671,16 +731,17 @@ export const createReturnRequest = async ({
     }
   }
 
-  // Tìm giá bán của máy cũ trong đơn hàng
-  const orderItemSerial = await OrderItemSerial.findOne({
-    where: { serialNumberId: oldSerialNumberId },
-    include: [{ model: OrderItem, as: 'orderItem' }],
-  });
-
   const oldPrice = Number(orderItemSerial?.orderItem?.giaSanPhamTaiLucDo || oldSerial.variant?.price || 0);
 
-  // Khấu trừ và Thẩm định kỹ thuật
-  const hasDirectInspection = phanTramKhauTru !== undefined && phanTramKhauTru !== null && phanTramKhauTru !== '';
+  // Chỉ Kỹ thuật viên / Quản lý / Admin mới được phép thẩm định trực tiếp ngay khi tạo phiếu (chống bypass tự duyệt)
+  const canDirectInspect =
+    creatorRole === 'admin' ||
+    ['manager', 'technician'].includes(String(creatorPosition || '').toLowerCase());
+  const hasDirectInspection =
+    canDirectInspect &&
+    phanTramKhauTru !== undefined &&
+    phanTramKhauTru !== null &&
+    phanTramKhauTru !== '';
   const finalKhauTruPct = hasDirectInspection
     ? Math.max(0, Math.min(100, Number(phanTramKhauTru) || 0))
     : 20.00;
@@ -692,6 +753,16 @@ export const createReturnRequest = async ({
     const totalNewPrice = newSerialsList.reduce((sum, s) => sum + Number(s.variant?.price || 0), 0);
     initialBuThem = totalNewPrice - initialSauTruPhi;
   }
+
+  const directAutoDecision = hasDirectInspection
+    ? await resolvePostInspectionApproval(finalKhauTruPct)
+    : null;
+  const baseDirectNote = hasDirectInspection
+    ? (inspectionNote?.trim() || 'Kỹ thuật viên đã thẩm định cỗ máy và đề xuất mức khấu trừ hao mòn.')
+    : null;
+  const combinedDirectNote = directAutoDecision?.isAutoApproved
+    ? `${baseDirectNote}\n${directAutoDecision.autoNote}`.trim()
+    : baseDirectNote;
 
   const returnRecord = await OrderReturn.create({
     orderId: resolvedOrderId,
@@ -705,26 +776,46 @@ export const createReturnRequest = async ({
     soTienSauTruPhi: initialSauTruPhi,
     soTienBuThemNeuCan: initialBuThem,
     technicianId: hasDirectInspection ? (creatorId || null) : null,
-    inspectionNote: hasDirectInspection ? (inspectionNote?.trim() || 'Kỹ thuật viên đã thẩm định cỗ máy và đề xuất mức khấu trừ hao mòn.') : null,
+    inspectionNote: combinedDirectNote,
     inspectedAt: hasDirectInspection ? new Date() : null,
-    status: hasDirectInspection ? 'pending_admin_approval' : 'pending_inspection',
+    approvedByAdminId: null,
+    approvedAt: directAutoDecision?.isAutoApproved ? new Date() : null,
+    status: hasDirectInspection ? directAutoDecision.status : 'pending_inspection',
     createdAt: new Date(),
   });
 
   // Ghi nhật ký kiểm toán: Tạo phiếu đổi trả
   try {
     const returnTypeLabel = returnType === 'exchange' ? 'Đổi hàng mới' : 'Trả hàng hoàn tiền';
+    const autoSuffix = directAutoDecision?.isAutoApproved
+      ? ` -> ${directAutoDecision.autoNote}`
+      : '';
     await recordAuditLog({
       actorType: creatorId ? 'admin' : 'system',
       actorId: creatorId || null,
       action: 'insert',
       tableName: 'order_returns',
       recordId: returnRecord.id,
-      note: `Tạo phiếu đổi trả #${returnRecord.id} [${returnTypeLabel}] cho Đơn #${resolvedOrderId} (Serial: ${oldSerial?.serialNumber || oldSerialNumberId}). Khấu trừ: ${finalKhauTruPct}%. Lý do: ${reason.trim()}`,
+      note: `Tạo phiếu đổi trả #${returnRecord.id} [${returnTypeLabel}] cho Đơn #${resolvedOrderId} (Serial: ${oldSerial?.serialNumber || oldSerialNumberId}). Khấu trừ: ${finalKhauTruPct}%. Lý do: ${reason.trim()}${autoSuffix}`,
     });
   } catch (auditErr) {
     console.warn('[Audit Log Warning] Lỗi ghi audit log tạo phiếu đổi trả:', auditErr.message);
   }
+
+  emitAdminEvent({
+    topic: 'returns',
+    action: directAutoDecision?.isAutoApproved ? 'auto_approved' : 'created',
+    entityId: returnRecord.id,
+    summary: directAutoDecision?.isAutoApproved
+      ? `Phiếu đổi trả #${returnRecord.id} tự động duyệt (${finalKhauTruPct}%)`
+      : hasDirectInspection
+      ? `Phiếu đổi trả #${returnRecord.id} mới (chờ Quản lý duyệt)`
+      : `Phiếu đổi trả #${returnRecord.id} mới (chờ KTV thẩm định)`,
+    positions: directAutoDecision?.isAutoApproved
+      ? ['sales', 'warehouse', 'technician']
+      : ['technician', 'sales'],
+    actorAdminId: creatorId || null,
+  });
 
   return await getReturnDetail(returnRecord.id);
 };
@@ -765,10 +856,10 @@ export const inspectReturnRequest = async ({
     throw error;
   }
 
-  // Tìm giá bán của máy cũ trong đơn hàng
+  // Tìm giá bán của máy cũ trong đúng đơn hàng
   const orderItemSerial = await OrderItemSerial.findOne({
     where: { serialNumberId: returnItem.oldSerialNumberId },
-    include: [{ model: OrderItem, as: 'orderItem' }],
+    include: [{ model: OrderItem, as: 'orderItem', where: { orderId: returnItem.orderId }, required: true }],
   });
 
   const oldPrice = Number(orderItemSerial?.orderItem?.giaSanPhamTaiLucDo || returnItem.oldSerial?.variant?.price || 0);
@@ -793,30 +884,55 @@ export const inspectReturnRequest = async ({
     buThem = totalNewPrice - sauTruPhi;
   }
 
+  const autoDecision = await resolvePostInspectionApproval(pct);
+  const baseInspectionNote = inspectionNote?.trim() || 'Kỹ thuật viên đã kiểm tra tình trạng máy.';
+
   returnItem.technicianId = technicianId;
-  returnItem.inspectionNote = inspectionNote?.trim() || 'Kỹ thuật viên đã kiểm tra tình trạng máy.';
+  returnItem.inspectionNote = autoDecision.isAutoApproved
+    ? `${baseInspectionNote}\n${autoDecision.autoNote}`.trim()
+    : baseInspectionNote;
   returnItem.inspectedAt = new Date();
   returnItem.phanTramKhauTru = pct;
   returnItem.soTienKhauTruMayCu = khauTruAmount;
   returnItem.soTienSauTruPhi = sauTruPhi;
   returnItem.soTienBuThemNeuCan = buThem;
-  returnItem.status = 'pending_admin_approval';
+  returnItem.status = autoDecision.status;
+  if (autoDecision.isAutoApproved) {
+    returnItem.approvedByAdminId = null;
+    returnItem.approvedAt = new Date();
+  }
 
   await returnItem.save();
 
   // Ghi nhật ký kiểm toán: Thẩm định kỹ thuật
   try {
+    const autoLogText = autoDecision.isAutoApproved
+      ? ` -> ${autoDecision.autoNote}`
+      : '';
     await recordAuditLog({
       actorType: 'admin',
       actorId: technicianId,
       action: 'update',
       tableName: 'order_returns',
       recordId: returnId,
-      note: `Kỹ thuật viên thẩm định phiếu #${returnId}: Khấu trừ ${pct}% (${khauTruAmount.toLocaleString('vi-VN')}₫). Ghi chú: ${returnItem.inspectionNote}`,
+      note: `Kỹ thuật viên thẩm định phiếu #${returnId}: Khấu trừ ${pct}% (${khauTruAmount.toLocaleString('vi-VN')}₫). Ghi chú: ${baseInspectionNote}${autoLogText}`,
     });
   } catch (auditErr) {
     console.warn('[Audit Log Warning] Lỗi ghi audit log thẩm định:', auditErr.message);
   }
+
+  emitAdminEvent({
+    topic: 'returns',
+    action: autoDecision.isAutoApproved ? 'auto_approved' : 'inspected',
+    entityId: returnId,
+    summary: autoDecision.isAutoApproved
+      ? `Phiếu đổi trả #${returnId} tự động duyệt (${pct}% trong khung ${autoDecision.minPct}%–${autoDecision.maxPct}%)`
+      : `KTV đã thẩm định phiếu đổi trả #${returnId} (chờ Manager duyệt)`,
+    positions: autoDecision.isAutoApproved
+      ? ['sales', 'warehouse', 'technician']
+      : ['sales', 'technician'],
+    actorAdminId: technicianId || null,
+  });
 
   return await getReturnDetail(returnId);
 };
@@ -870,6 +986,14 @@ export const approveReturnRequest = async ({
     const message = (note || rejectReason || 'Quản lý yêu cầu điều chỉnh lại % khấu trừ').trim();
     returnItem.inspectionNote = `${returnItem.inspectionNote || ''}\n[YÊU CẦU THẨM ĐỊNH LẠI BỞI QUẢN LÝ]: ${message}`.trim();
     await returnItem.save();
+    emitAdminEvent({
+      topic: 'returns',
+      action: 'reinspect_requested',
+      entityId: returnId,
+      summary: `Quản lý yêu cầu KTV thẩm định lại phiếu #${returnId}`,
+      positions: ['technician', 'sales'],
+      actorAdminId: adminId || null,
+    });
     return await getReturnDetail(returnId);
   }
 
@@ -880,6 +1004,14 @@ export const approveReturnRequest = async ({
     const message = (note || rejectReason || 'Không đủ điều kiện đổi trả').trim();
     returnItem.inspectionNote = `${returnItem.inspectionNote || ''}\n[TỪ CHỐI BỞI QUẢN LÝ]: ${message}`.trim();
     await returnItem.save();
+    emitAdminEvent({
+      topic: 'returns',
+      action: 'rejected',
+      entityId: returnId,
+      summary: `Phiếu đổi trả #${returnId} đã bị từ chối`,
+      positions: ['sales', 'technician'],
+      actorAdminId: adminId || null,
+    });
     return await getReturnDetail(returnId);
   }
 
@@ -889,7 +1021,7 @@ export const approveReturnRequest = async ({
 
     const orderItemSerial = await OrderItemSerial.findOne({
       where: { serialNumberId: returnItem.oldSerialNumberId },
-      include: [{ model: OrderItem, as: 'orderItem' }],
+      include: [{ model: OrderItem, as: 'orderItem', where: { orderId: returnItem.orderId }, required: true }],
     });
     const oldPrice = Number(orderItemSerial?.orderItem?.giaSanPhamTaiLucDo || returnItem.oldSerial?.variant?.price || 0);
     const khauTruAmount = Math.round((oldPrice * newPct) / 100);
@@ -940,6 +1072,15 @@ export const approveReturnRequest = async ({
     console.warn('[Audit Log Warning] Lỗi ghi audit log duyệt phiếu:', auditErr.message);
   }
 
+  emitAdminEvent({
+    topic: 'returns',
+    action: 'approved',
+    entityId: returnId,
+    summary: `Quản lý đã duyệt phiếu đổi trả #${returnId}`,
+    positions: ['sales', 'warehouse', 'technician'],
+    actorAdminId: adminId || null,
+  });
+
   return await getReturnDetail(returnId);
 };
 
@@ -949,6 +1090,7 @@ export const approveReturnRequest = async ({
 export const completeReturnProcess = async ({
   returnId,
   staffId,
+  userRole = '',
   userPosition,
   step = 'complete_all',
   paymentMethod = 'cash',
@@ -993,7 +1135,7 @@ export const completeReturnProcess = async ({
     }
 
     const pos = String(userPosition || '').toLowerCase();
-    const isManagerOrAdmin = userRoleIsAdmin(userPosition) || pos === 'manager';
+    const isManagerOrAdmin = userRoleIsAdmin(userRole) || userRoleIsAdmin(userPosition) || pos === 'manager';
     const isCashier = isManagerOrAdmin || pos === 'cashier' || pos === 'sales';
     const isWarehouse = isManagerOrAdmin || pos === 'warehouse';
 
@@ -1018,18 +1160,16 @@ export const completeReturnProcess = async ({
       throw error;
     }
 
-    // Helper: Hạch toán tài chính (nếu chưa thanh toán)
+    // Helper: Hạch toán tài chính (nếu chưa thanh toán) - Bắt buộc có ca mở & đã xác nhận quỹ két
     const processFinancials = async () => {
       if (returnItem.paymentSettledAt) return;
 
-      let targetShiftId = shiftId;
-      if (!targetShiftId) {
-        const openShift = await CashierShift.findOne({
-          where: { status: 'open' },
-          transaction: t,
-        });
-        targetShiftId = openShift ? openShift.id : null;
-      }
+      const openShift = await requireConfirmedOpenShift({
+        shiftId,
+        transaction: t,
+        actionLabel: 'thu/chi tiền đổi trả hàng',
+      });
+      const targetShiftId = openShift.id;
 
       if (returnItem.returnType === 'exchange') {
         const buThemAmount = Number(returnItem.soTienBuThemNeuCan || 0);
@@ -1241,14 +1381,12 @@ export const completeReturnProcess = async ({
         const finalOrderTotal = buThemAmount > 0 ? buThemAmount : 0;
         const exchangeOrderCode = `ORD-EXC-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
 
-        let targetShiftId = shiftId;
-        if (!targetShiftId) {
-          const openShift = await CashierShift.findOne({
-            where: { status: 'open' },
-            transaction: t,
-          });
-          targetShiftId = openShift ? openShift.id : null;
-        }
+        const openShift = await requireConfirmedOpenShift({
+          shiftId,
+          transaction: t,
+          actionLabel: 'tạo đơn đổi hàng tại quầy',
+        });
+        const targetShiftId = openShift.id;
 
         exchangeOrder = await Order.create(
           {
@@ -1518,6 +1656,13 @@ export const completeReturnProcess = async ({
       returnItem.warehouseConfirmedAt = returnItem.warehouseConfirmedAt || new Date();
       returnItem.status = 'completed';
       returnItem.inspectionNote = `${returnItem.inspectionNote || ''}\n[THU NGÂN]: Đã đối chiếu đúng Serial và trao cỗ máy tận tay khách hàng.`.trim();
+
+      if (returnItem.returnType === 'refund' && returnItem.order) {
+        returnItem.order.orderStatus = 'returned';
+        returnItem.order.paymentStatus = 'refunded';
+        await returnItem.order.save({ transaction: t });
+      }
+
       await returnItem.save({ transaction: t });
       return;
     }
@@ -1589,6 +1734,29 @@ export const completeReturnProcess = async ({
   } catch (auditErr) {
     console.warn('[Audit Log Warning] Lỗi ghi audit log xử lý bước đổi trả:', auditErr.message);
   }
+
+  emitAdminEvent({
+    topic: 'returns',
+    action: `step_${step}`,
+    entityId: returnId,
+    summary: `Cập nhật bước đổi trả phiếu #${returnId}`,
+    positions: ['sales', 'warehouse', 'technician'],
+    actorAdminId: staffId || null,
+  });
+  emitAdminEvent({
+    topic: 'inventory',
+    action: 'return_synced',
+    entityId: returnId,
+    positions: ['warehouse', 'sales'],
+    actorAdminId: staffId || null,
+  });
+  emitAdminEvent({
+    topic: 'orders',
+    action: 'return_synced',
+    entityId: returnId,
+    positions: ['sales'],
+    actorAdminId: staffId || null,
+  });
 
   return await getReturnDetail(returnId);
 };
@@ -1713,25 +1881,13 @@ export const finalizePosExchange = async ({
     returnItem.newSerialNumberIds = targetSerialIds;
     returnItem.soTienBuThemNeuCan = buThemAmount;
 
-    // 2. Hạch toán ca thu ngân (CashierShift)
-    let targetShiftId = shiftId;
-    if (!targetShiftId) {
-      const openShift = await CashierShift.findOne({
-        where: { status: 'open' },
-        transaction: t,
-      });
-      if (openShift && openShift.openingCashStatus !== 'confirmed') {
-        const reasonMsg = openShift.openingCashStatus === 'discrepancy'
-          ? 'đang phát sinh lệch quỹ đầu ca và chưa được Quản lý phê duyệt'
-          : 'chưa được Thu ngân xác nhận số tiền đếm được khi nhận ca';
-        const error = new Error(
-          `Không thể thực hiện đổi hàng POS vì Ca trực #${openShift.id} ${reasonMsg}. Vui lòng hoàn tất xác nhận tiền quỹ két trước.`
-        );
-        error.statusCode = 400;
-        throw error;
-      }
-      targetShiftId = openShift ? openShift.id : null;
-    }
+    // 2. Hạch toán ca thu ngân (CashierShift) - Bắt buộc có ca mở & đã xác nhận quỹ két
+    const openShift = await requireConfirmedOpenShift({
+      shiftId,
+      transaction: t,
+      actionLabel: 'thực hiện đổi hàng POS',
+    });
+    const targetShiftId = openShift.id;
 
     const serialListStr = newSerials.map((s) => s.serialNumber).join(', ');
     if (buThemAmount > 0) {
@@ -1953,6 +2109,35 @@ export const finalizePosExchange = async ({
   } catch (auditErr) {
     console.warn('[Audit Log Warning] Lỗi ghi audit log đổi POS:', auditErr.message);
   }
+
+  emitAdminEvent({
+    topic: 'returns',
+    action: 'pos_exchange_completed',
+    entityId: returnId,
+    summary: `Hoàn tất đổi trả quầy POS phiếu #${returnId}`,
+    positions: ['sales', 'warehouse', 'technician'],
+    actorAdminId: staffId || null,
+  });
+  emitAdminEvent({
+    topic: 'inventory',
+    action: 'return_completed',
+    entityId: returnId,
+    positions: ['warehouse', 'sales'],
+    actorAdminId: staffId || null,
+  });
+  emitAdminEvent({
+    topic: 'orders',
+    action: 'exchange_created',
+    entityId: returnId,
+    positions: ['sales', 'warehouse'],
+    actorAdminId: staffId || null,
+  });
+  emitAdminEvent({
+    topic: 'shifts',
+    action: 'updated',
+    positions: ['sales'],
+    actorAdminId: staffId || null,
+  });
 
   return await getReturnDetail(returnId);
 };

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AdminShell from '@/components/layout/AdminShell';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faChartPie,
@@ -191,6 +192,14 @@ export default function AdminAnalyticsDashboard() {
       fetchReportData();
     }
   }, [timeframe, chartDays, isAuthorized]);
+
+  useRealtimeSync(
+    ['orders', 'inventory', 'warranties', 'services', 'returns', 'reviews', 'shifts'],
+    () => {
+      if (isAuthorized) fetchReportData();
+    },
+    { debounceMs: 600, enabled: Boolean(isAuthorized) }
+  );
 
   // Max value cho biểu đồ cột
   const maxDayRevenue = useMemo(() => {

@@ -6,13 +6,14 @@ import {
   getPopularProducts,
   getBrandDistribution,
 } from '../controllers/report.controller.js';
-import { verifyToken, authorizeRoles } from '../middlewares/auth.middleware.js';
+import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 
 const router = express.Router();
 
-// Yêu cầu đăng nhập tài khoản quản trị (Chỉ Quản trị viên tối cao được phép xem báo cáo thống kê)
+// Yêu cầu đăng nhập tài khoản quản trị (Admin hoặc Manager)
 router.use(verifyToken);
-router.use(authorizeRoles('admin'));
+router.use(authorizeRoles('admin', 'staff'));
+router.use(authorizePositions('manager'));
 
 router.get('/', getFullDashboard);
 router.get('/dashboard', getFullDashboard);

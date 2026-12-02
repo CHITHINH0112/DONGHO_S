@@ -302,23 +302,82 @@ export const getProfile = async (userId, userType = 'user') => {
 };
 
 /**
+ * Cập nhật thông tin hồ sơ tài khoản khách hàng (/auth/me)
+ */
+export const updateProfile = async (userId, userType = 'user', { name, phone } = {}) => {
+  if (userType === 'admin') {
+    const admin = await Admin.findByPk(userId);
+    if (!admin) {
+      const error = new Error('Không tìm thấy tài khoản quản trị');
+      error.statusCode = 404;
+      throw error;
+    }
+    if (name !== undefined && String(name).trim()) {
+      admin.name = String(name).trim();
+    }
+    if (phone !== undefined && String(phone).trim()) {
+      const cleanPhone = normalizeVietnamPhone(phone);
+      if (!isValidVietnamPhone(cleanPhone)) {
+        const error = new Error('Số điện thoại không hợp lệ (yêu cầu 10 chữ số Việt Nam)');
+        error.statusCode = 400;
+        throw error;
+      }
+      admin.phone = cleanPhone;
+    }
+    await admin.save();
+    return admin;
+  }
+
+  const user = await User.findByPk(userId, {
+    include: [{ model: MemberTier, as: 'tier' }],
+  });
+  if (!user) {
+    const error = new Error('Không tìm thấy thông tin khách hàng');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  if (name !== undefined && String(name).trim()) {
+    user.name = String(name).trim();
+  }
+  if (phone !== undefined && String(phone).trim()) {
+    const cleanPhone = normalizeVietnamPhone(phone);
+    if (!isValidVietnamPhone(cleanPhone)) {
+      const error = new Error('Số điện thoại không hợp lệ (yêu cầu 10 chữ số Việt Nam)');
+      error.statusCode = 400;
+      throw error;
+    }
+    const duplicate = await User.findOne({ where: { phone: cleanPhone, id: { [Op.ne]: user.id } } });
+    if (duplicate) {
+      const error = new Error('Số điện thoại này đã được đăng ký cho tài khoản khác');
+      error.statusCode = 409;
+      throw error;
+    }
+    user.phone = cleanPhone;
+  }
+
+  await user.save();
+  return user;
+};
+
+/**
  * Đăng nhập hoặc Tự động đăng ký qua Google OAuth
  */
-export const googleLogin = async ({ email, name, googleId, avatar, credential, accessToken, idToken }) => {
-  let userEmail = (email || '').trim().toLowerCase();
-  let userName = (name || '').trim();
+export const googleLogin = async ({ accessToken, idToken, credential }) => {
+  let userEmail = '';
+  let userName = '';
 
-  // 1. Nếu có accessToken từ Google OAuth 2.0 flow, gọi Google UserInfo API để lấy thông tin xác thực
-  if (accessToken && !userEmail) {
+  // 1. Xác thực từ accessToken qua Google UserInfo API
+  if (accessToken) {
     try {
       const googleRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       if (googleRes.ok) {
         const googleUser = await googleRes.json();
-        if (googleUser && googleUser.email) {
+        if (googleUser?.email && googleUser.email_verified !== false) {
           userEmail = googleUser.email.toLowerCase();
-          userName = userName || googleUser.name || googleUser.given_name || userEmail.split('@')[0];
+          userName = googleUser.name || googleUser.given_name || userEmail.split('@')[0];
         }
       }
     } catch (fetchErr) {
@@ -326,23 +385,32 @@ export const googleLogin = async ({ email, name, googleId, avatar, credential, a
     }
   }
 
-  // 2. Giải mã ID Token Google nếu có
-  const tokenToDecode = idToken || credential;
-  if (tokenToDecode && !userEmail) {
+  // 2. Xác thực ID Token với Google tokeninfo (không dùng jwt.decode chưa verify chữ ký)
+  const rawIdToken = idToken || credential;
+  if (!userEmail && rawIdToken) {
     try {
-      const decoded = jwt.decode(tokenToDecode);
-      if (decoded && decoded.email) {
-        userEmail = decoded.email.toLowerCase();
-        userName = userName || decoded.name || decoded.given_name || userEmail.split('@')[0];
+      const verifyRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(rawIdToken)}`
+      );
+      if (verifyRes.ok) {
+        const tokenInfo = await verifyRes.json();
+        const aud = process.env.GOOGLE_CLIENT_ID;
+        const audValid = !aud || tokenInfo.aud === aud;
+        const emailVerified =
+          tokenInfo.email_verified === true || tokenInfo.email_verified === 'true';
+        if (tokenInfo?.email && emailVerified && audValid) {
+          userEmail = tokenInfo.email.toLowerCase();
+          userName = tokenInfo.name || tokenInfo.given_name || userEmail.split('@')[0];
+        }
       }
-    } catch (err) {
-      // Bỏ qua lỗi giải mã nếu đã có payload
+    } catch (verifyErr) {
+      console.warn('[Google IDToken Verify Warning]:', verifyErr.message);
     }
   }
 
   if (!userEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmail)) {
-    const error = new Error('Địa chỉ email từ Google không hợp lệ hoặc chưa được cấp quyền');
-    error.statusCode = 400;
+    const error = new Error('Token Google không hợp lệ hoặc chưa xác thực email');
+    error.statusCode = 401;
     throw error;
   }
 
@@ -397,4 +465,5 @@ export default {
   googleLogin,
   refreshToken: refreshTokenService,
   getProfile,
+  updateProfile,
 };

@@ -127,10 +127,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
     const availableStock = variant?.serialNumbers && variant.serialNumbers.length > 0
       ? variant.serialNumbers.filter((s: any) => s.status === "available").length
-      : 10;
+      : 0;
 
     const variantObj: WatchVariant = {
       id: variant?.id || item.variantId,
+      parentVariantId: variant?.parentVariantId ?? null,
+      conditionGrade: variant?.conditionGrade ?? null,
+      status: variant?.status || "active",
       sku: variant?.sku || `BRU-${item.variantId}`,
       priceVND,
       priceUSD,
@@ -138,13 +141,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       mauDayDeo: variant?.mauDayDeo || null,
       mauNieng: variant?.mauNieng || null,
       images: [normalizeImageUrl(rawImg)],
-      stockCount: availableStock > 0 ? availableStock : 1,
+      stockCount: availableStock,
     };
 
     const watchObj: WatchItem = {
       id: String(prod?.id || `watch-${item.variantId}`),
       name: prod?.name || "Đồng Hồ Cơ Khí Chế Tác",
-      brand: "BRU_WATCH",
+      brand: prod?.brand?.name || "BRU_WATCH",
       series: "Haute Horlogerie",
       category: "all",
       priceUSD,
@@ -199,7 +202,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [mapBackendItemToCartEntry]);
 
-  // Load from localStorage on client first
+  // Load from localStorage on client first & listen for logout/session-expired reset
   useEffect(() => {
     try {
       const savedCart = localStorage.getItem("chrono-cart");
@@ -213,6 +216,24 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Fallback
     }
+
+    const handleSessionReset = () => {
+      setCart([]);
+      setAppliedVoucher(null);
+      setPromoCode("");
+      setDiscountRate(0);
+      hasSyncedRef.current = false;
+      try {
+        localStorage.removeItem("chrono-cart");
+      } catch {}
+    };
+
+    window.addEventListener("bru_customer_logged_out", handleSessionReset);
+    window.addEventListener("bru_customer_session_expired", handleSessionReset);
+    return () => {
+      window.removeEventListener("bru_customer_logged_out", handleSessionReset);
+      window.removeEventListener("bru_customer_session_expired", handleSessionReset);
+    };
   }, []);
 
   // Tự động đồng bộ giỏ hàng khi người dùng đăng nhập
@@ -318,7 +339,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const addToCart = async (watch: WatchItem, qty = 1, variant?: WatchVariant | null) => {
     watchAudio.click();
-    const effectiveVariant = variant || watch.variants?.[0];
+    const effectiveVariant =
+      variant ||
+      watch.variants?.find((v) => !v.parentVariantId && (v.stockCount ?? 0) > 0) ||
+      watch.variants?.find((v) => (v.stockCount ?? 0) > 0) ||
+      watch.variants?.[0];
     const entryId = effectiveVariant ? `${watch.id}-var-${effectiveVariant.id}` : watch.id;
     const existingIndex = cart.findIndex((e) => (e.id || e.watch.id) === entryId);
 
@@ -364,8 +389,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           saveCart(mappedCart);
         }
       } catch (err: any) {
-        const msg = err.response?.data?.message;
-        if (msg) showToast(msg);
+        // Hoàn lại giỏ hàng trước đó nếu backend từ chối
+        saveCart(cart);
+        const msg = err.response?.data?.message || "Không thể thêm sản phẩm vào giỏ hàng.";
+        showToast(msg);
+        return false;
       }
     }
 
@@ -533,9 +561,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     };
     setAppliedVoucher(applied);
     setPromoCode(v.code);
-    if (v.discountType === "percent" && (!v.maxDiscountAmount || Number(v.maxDiscountAmount) === 0)) {
-      setDiscountRate(Number(v.discountValue) / 100);
-    }
+    // Không set discountRate cùng lúc với appliedVoucher để tránh bị trừ 2 lần tại checkout
+    setDiscountRate(0);
     showToast(`Đã áp dụng mã ưu đãi "${v.code}"!`);
     return true;
   };
@@ -548,25 +575,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     showToast("Đã gỡ mã ưu đãi.");
   };
 
-  const applyPromoCode = (code: string): boolean => {
-    watchAudio.ratchet();
-    const cleaned = code.trim().toUpperCase();
-    if (cleaned === "EMERALD10" || cleaned === "VIP2026") {
-      setPromoCode(cleaned);
-      setDiscountRate(0.1); // 10% discount
-      setAppliedVoucher({
-        voucherId: 999999,
-        code: cleaned,
-        discountType: "percent",
-        discountValue: 10,
-        maxDiscountAmount: null,
-        minOrderValue: 0,
-        discountAmount: Math.round(subtotalVND * 0.1),
-      });
-      showToast("Áp dụng mã đặc quyền VIP thành công! Giảm 10%.");
-      return true;
-    }
-    showToast("Vui lòng mở Giỏ Voucher để chọn hoặc kiểm tra mã hợp lệ.");
+  const applyPromoCode = (_code: string): boolean => {
+    watchAudio.click();
+    showToast("Vui lòng mở Giỏ Voucher để kiểm tra & áp dụng mã ưu đãi hợp lệ.");
+    setIsVoucherDrawerOpen(true);
     return false;
   };
 

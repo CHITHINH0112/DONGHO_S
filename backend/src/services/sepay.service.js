@@ -1,5 +1,6 @@
-import { Order, PaymentTransaction, User } from '../models/index.js';
+import { sequelize, Order, PaymentTransaction } from '../models/index.js';
 import { Op } from 'sequelize';
+import { emitAdminEvent } from './realtime.service.js';
 
 /**
  * SePay VietQR Payment Automation Service
@@ -97,8 +98,9 @@ class SepayService {
     // Nếu chưa tìm thấy bằng regex, thử tìm trực tiếp từng mã đơn đang chờ thanh toán
     if (!matchedOrder && fullContent) {
       const pendingOrders = await Order.findAll({
-        where: { paymentStatus: 'unpaid' },
-        limit: 50,
+        where: { paymentStatus: 'unpaid', orderStatus: { [Op.ne]: 'cancelled' } },
+        order: [['id', 'DESC']],
+        limit: 100,
       });
 
       matchedOrder = pendingOrders.find((ord) => {
@@ -184,43 +186,52 @@ class SepayService {
     sepayPaidOrdersCache.set(finalOrderCode.replace(/-/g, ''), paymentReceipt);
 
     if (matchedOrder) {
-      // Nếu đơn chưa thanh toán, cập nhật trạng thái đã thanh toán đủ
-      if (matchedOrder.paymentStatus !== 'paid') {
-        matchedOrder.paymentStatus = 'paid';
-        // Lưu ý: Giữ nguyên orderStatus (pending) để Admin kiểm duyệt thông tin & tồn kho trước khi tự tay bấm "Duyệt Đơn"
-        await matchedOrder.save();
+      const transaction = await sequelize.transaction();
+      let updatedPayment = false;
+      try {
+        const lockedOrder = await Order.findByPk(matchedOrder.id, {
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
 
-        // Ghi log giao dịch vào bảng PaymentTransaction
-        try {
-          await PaymentTransaction.create({
-            orderId: matchedOrder.id,
-            transactionType: 'in',
-            paymentMethod: 'bank_transfer',
-            amount: transferNum || Number(matchedOrder.tongTienDonHang),
-            referenceCode: referenceCode || `SEPAY_${sepayTransactionId || Date.now()}`,
-            note: isOverpaid
-              ? `Thanh toán VietQR SePay (${gateway}) [THỪA ${overpaidAmount.toLocaleString('vi-VN')}₫ CẦN HOÀN TRẢ] - GD #${referenceCode || sepayTransactionId}`
-              : `Thanh toán VietQR tự động qua SePay (${gateway}) - GD #${referenceCode || sepayTransactionId}`,
-          });
-        } catch (logErr) {
-          console.warn('[SePay Warning] Không thể ghi log PaymentTransaction:', logErr.message);
-        }
+        // Nếu đơn chưa hủy và chưa thanh toán, cập nhật trạng thái đã thanh toán đủ
+        if (lockedOrder && lockedOrder.orderStatus !== 'cancelled' && lockedOrder.paymentStatus !== 'paid') {
+          lockedOrder.paymentStatus = 'paid';
+          // Lưu ý: Giữ nguyên orderStatus (pending) để Admin kiểm duyệt thông tin & tồn kho trước khi tự tay bấm "Duyệt Đơn"
+          await lockedOrder.save({ transaction });
 
-        // Tích điểm VIP loyalty nếu đơn có tài khoản User
-        if (matchedOrder.userId) {
-          try {
-            const user = await User.findByPk(matchedOrder.userId);
-            if (user) {
-              const pointsEarned = Math.floor(Number(matchedOrder.tongTienDonHang) / 100000);
-              if (pointsEarned > 0) {
-                user.points = (user.points || 0) + pointsEarned;
-                await user.save();
-              }
-            }
-          } catch (userErr) {
-            console.warn('[SePay Warning] Tích điểm VIP lỗi:', userErr.message);
-          }
+          // Ghi log giao dịch vào bảng PaymentTransaction
+          await PaymentTransaction.create(
+            {
+              orderId: lockedOrder.id,
+              transactionType: 'in',
+              paymentMethod: 'bank_transfer',
+              amount: transferNum || Number(lockedOrder.tongTienDonHang),
+              referenceCode: referenceCode || `SEPAY_${sepayTransactionId || Date.now()}`,
+              note: isOverpaid
+                ? `Thanh toán VietQR SePay (${gateway}) [THỪA ${overpaidAmount.toLocaleString('vi-VN')}₫ CẦN HOÀN TRẢ] - GD #${referenceCode || sepayTransactionId}`
+                : `Thanh toán VietQR tự động qua SePay (${gateway}) - GD #${referenceCode || sepayTransactionId}`,
+            },
+            { transaction }
+          );
+          updatedPayment = true;
         }
+        await transaction.commit();
+      } catch (txErr) {
+        if (transaction && !transaction.finished) {
+          await transaction.rollback().catch(() => {});
+        }
+        console.warn('[SePay Warning] Lỗi cập nhật thanh toán:', txErr.message);
+      }
+
+      if (updatedPayment) {
+        emitAdminEvent({
+          topic: 'orders',
+          action: 'payment_updated',
+          entityId: matchedOrder.id,
+          summary: `Đơn #${matchedOrder.orderCode} đã thanh toán qua SePay VietQR`,
+          positions: ['sales', 'warehouse'],
+        });
       }
 
       return {

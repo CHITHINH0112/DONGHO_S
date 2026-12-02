@@ -88,6 +88,8 @@ export const createReturn = async (req, res) => {
       inspectionNote,
     } = req.body;
     const creatorId = req.user?.id;
+    const creatorRole = req.user?.role;
+    const creatorPosition = req.user?.position;
 
     const data = await returnService.createReturnRequest({
       orderId,
@@ -97,6 +99,8 @@ export const createReturn = async (req, res) => {
       newSerialNumberIds,
       reason,
       creatorId,
+      creatorRole,
+      creatorPosition,
       phanTramKhauTru,
       inspectionNote,
     });

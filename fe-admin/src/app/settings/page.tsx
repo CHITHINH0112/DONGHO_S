@@ -27,6 +27,9 @@ interface SystemSettingsData {
   storeHotline: string;
   maxDiscountPercent: number | string;
   maxDiscountAmount: number | string;
+  autoApproveReturn: boolean;
+  min: number | string;
+  max: number | string;
   storeAddress?: string;
   storeDescription?: string;
   updatedAt?: string;
@@ -46,6 +49,9 @@ export default function SettingsPage() {
     storeHotline: '1900 8888 99',
     maxDiscountPercent: 1.5,
     maxDiscountAmount: 20000000,
+    autoApproveReturn: false,
+    min: 10,
+    max: 30,
     storeDescription: 'Cửa hàng bán lẻ và dịch vụ đồng hồ cao cấp.',
   });
 
@@ -62,6 +68,9 @@ export default function SettingsPage() {
           storeHotline: data.storeHotline || '',
           maxDiscountPercent: data.maxDiscountPercent ?? 1.5,
           maxDiscountAmount: data.maxDiscountAmount ?? 20000000,
+          autoApproveReturn: Boolean(data.autoApproveReturn),
+          min: data.min ?? 10,
+          max: data.max ?? 30,
           storeAddress: data.storeAddress || '',
           storeDescription: data.storeDescription || 'Cửa hàng bán lẻ và dịch vụ đồng hồ cao cấp.',
           updatedAt: data.updatedAt,
@@ -97,6 +106,13 @@ export default function SettingsPage() {
       return;
     }
 
+    const minVal = Number(form.min);
+    const maxVal = Number(form.max);
+    if (Number.isNaN(minVal) || Number.isNaN(maxVal) || minVal < 0 || maxVal > 100 || minVal > maxVal) {
+      showToast('Ngưỡng tự duyệt đổi trả phải hợp lệ (0 <= Min <= Max <= 100)!', 'error');
+      return;
+    }
+
     try {
       setSaving(true);
       const res = await apiClient.put('/settings', {
@@ -107,6 +123,9 @@ export default function SettingsPage() {
         storeDescription: (form.storeDescription || '').trim(),
         maxDiscountPercent: Number(form.maxDiscountPercent) || 0,
         maxDiscountAmount: Number(form.maxDiscountAmount) || 0,
+        autoApproveReturn: Boolean(form.autoApproveReturn),
+        min: minVal,
+        max: maxVal,
       });
 
       if (res.data?.success) {
@@ -336,6 +355,95 @@ export default function SettingsPage() {
                   </p>
                 </div>
               </div>
+            </div>
+
+            {/* KHỐI 3: TỰ ĐỘNG DUYỆT ĐỔI TRẢ THEO KHUNG KHẤU TRỪ MIN - MAX */}
+            <div className="luxury-card rounded-xl p-6 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/[0.06]">
+                <div className="flex items-center gap-2">
+                  <FontAwesomeIcon icon={faSliders} className="text-[#d4af37] text-sm" />
+                  <h3 className="text-sm font-semibold text-white uppercase tracking-wide">
+                    Tự Động Duyệt Đổi Trả Theo Khung Khấu Trừ (Min – Max)
+                  </h3>
+                </div>
+
+                <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.autoApproveReturn)}
+                    disabled={!isManagerOrAdmin}
+                    onChange={(e) => setForm({ ...form, autoApproveReturn: e.target.checked })}
+                    className="sr-only peer"
+                  />
+                  <div className="w-10 h-5 rounded-full bg-white/[0.1] peer-checked:bg-[#00844e] border border-white/[0.12] relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 peer-checked:after:translate-x-5 after:w-3.5 after:h-3.5 after:rounded-full after:bg-white after:transition-transform" />
+                  <span
+                    className={`text-[11px] font-mono font-semibold ${
+                      form.autoApproveReturn ? 'text-emerald-400' : 'text-stone-400'
+                    }`}
+                  >
+                    {form.autoApproveReturn ? 'Đang BẬT tự duyệt' : 'Đang TẮT (Admin duyệt tay)'}
+                  </span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 text-xs">
+                <div>
+                  <label className="text-stone-300 block mb-1.5 font-medium flex items-center gap-1.5">
+                    <FontAwesomeIcon icon={faPercent} className="text-amber-400 text-[11px]" />
+                    <span>Min (%)</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="100"
+                      value={form.min}
+                      onChange={(e) => setForm({ ...form, min: e.target.value })}
+                      placeholder="10"
+                      className="w-full px-3.5 py-2.5 pr-10 rounded-lg bg-[#070e0a] border border-white/[0.08] text-stone-100 placeholder-stone-400 focus:border-[#d4af37] focus:ring-1 focus:ring-[#d4af37]/30 focus:outline-none transition-all font-mono font-semibold"
+                    />
+                    <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-stone-400 font-bold">
+                      %
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-stone-300 block mb-1.5 font-medium flex items-center gap-1.5">
+                    <FontAwesomeIcon icon={faPercent} className="text-emerald-400 text-[11px]" />
+                    <span>Max (%)</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="100"
+                      value={form.max}
+                      onChange={(e) => setForm({ ...form, max: e.target.value })}
+                      placeholder="30"
+                      className="w-full px-3.5 py-2.5 pr-10 rounded-lg bg-[#070e0a] border border-white/[0.08] text-stone-100 placeholder-stone-400 focus:border-[#d4af37] focus:ring-1 focus:ring-[#d4af37]/30 focus:outline-none transition-all font-mono font-semibold"
+                    />
+                    <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-stone-400 font-bold">
+                      %
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-stone-400 font-light">
+                {form.autoApproveReturn ? (
+                  <>
+                    Khi KTV thẩm định mức khấu trừ từ{' '}
+                    <span className="font-mono text-[#d4af37] font-semibold">{form.min || 0}%</span> đến{' '}
+                    <span className="font-mono text-[#d4af37] font-semibold">{form.max || 0}%</span>, phiếu sẽ{' '}
+                    <span className="text-emerald-400 font-medium">tự động duyệt</span>. Ngoài khoảng này vẫn chuyển Admin duyệt tay.
+                  </>
+                ) : (
+                  'Khi tắt, toàn bộ phiếu đổi trả sau thẩm định đều phải chờ Admin phê duyệt.'
+                )}
+              </p>
             </div>
 
             {/* HỘP BẢO MẬT & NÚT LƯU THIẾT LẬP */}

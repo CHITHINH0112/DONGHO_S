@@ -19,6 +19,7 @@ import {
   CashierShift,
   OrderItemSerial,
   Warranty,
+  ProductReview,
 } from '../models/index.js';
 import { checkAndRankUpUser, refundOrderVouchers } from './crm.service.js';
 import vnpayService from './vnpay.service.js';
@@ -26,6 +27,8 @@ import ghnService from './ghn.service.js';
 import emailService from './email.service.js';
 import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
 import { recordAuditLog } from '../middlewares/audit.middleware.js';
+import { emitAdminEvent } from './realtime.service.js';
+import { requireConfirmedOpenShift } from './shift.service.js';
 
 export const createOrder = async ({
   orderCode = null,
@@ -94,7 +97,12 @@ export const createOrder = async ({
           throw error;
         }
 
-        const quantity = Number(item.quantity) || 1;
+        const quantity = Number(item.quantity);
+        if (!Number.isInteger(quantity) || quantity <= 0) {
+          const error = new Error('Số lượng sản phẩm đặt mua phải là số nguyên dương lớn hơn 0.');
+          error.statusCode = 400;
+          throw error;
+        }
 
         // KIỂM TRA TỒN KHO SERIAL KHẢ DỤNG:
         if (banOnlineHoacOffline === 'offline' && item.serialIds && item.serialIds.length > 0) {
@@ -136,7 +144,10 @@ export const createOrder = async ({
           }
         }
 
-        const itemPrice = Number(item.price || variant.price);
+        const itemPrice =
+          banOnlineHoacOffline === 'offline' && item.price !== undefined && Number(item.price) > 0
+            ? Number(item.price)
+            : Number(variant.price);
         tongTienBanDau += itemPrice * quantity;
 
         validatedItems.push({
@@ -146,7 +157,7 @@ export const createOrder = async ({
           serialIds: item.serialIds || (item.serialId ? [item.serialId] : []),
         });
       }
-    } else if (totalAmount || tongTienBanDauParam) {
+    } else if (banOnlineHoacOffline === 'offline' && (totalAmount || tongTienBanDauParam)) {
       // Đơn hàng nhanh tại quầy POS
       const defaultVariant = await ProductVariant.findOne({
         where: { status: 'active' },
@@ -276,41 +287,11 @@ export const createOrder = async ({
     // BẮT BUỘC phải có một ca làm việc đang mở (status: 'open').
     let resolvedShiftId = null;
     if (banOnlineHoacOffline === 'offline') {
-      let openShift = null;
-      if (shiftId) {
-        openShift = await CashierShift.findOne({
-          where: { id: Number(shiftId), status: 'open' },
-          transaction,
-        });
-      }
-      if (!openShift) {
-        // Tự động tìm ca làm việc đang mở duy nhất trên hệ thống
-        openShift = await CashierShift.findOne({
-          where: { status: 'open' },
-          transaction,
-        });
-      }
-
-      if (!openShift) {
-        const error = new Error(
-          'Không thể lập đơn hàng tại quầy vì hiện tại không có Ca Làm Việc nào đang mở. Vui lòng mở ca trực và xác nhận quỹ két trước khi bán hàng.'
-        );
-        error.statusCode = 400;
-        throw error;
-      }
-
-      // RÀNG BUỘC KÉT TIỀN: Bắt buộc thu ngân phải xác nhận đếm khớp tiền nhận ca trước khi phát sinh giao dịch bán hàng
-      if (openShift.openingCashStatus !== 'confirmed') {
-        const reasonMsg = openShift.openingCashStatus === 'discrepancy'
-          ? 'đang phát sinh lệch quỹ đầu ca và chưa được Quản lý phê duyệt'
-          : 'chưa được Thu ngân xác nhận số tiền đếm được khi nhận ca';
-        const error = new Error(
-          `Không thể lập đơn hàng tại quầy vì Ca trực #${openShift.id} ${reasonMsg}. Vui lòng hoàn tất xác nhận tiền quỹ két tại trang Ca Làm Việc trước khi bán hàng.`
-        );
-        error.statusCode = 400;
-        throw error;
-      }
-
+      const openShift = await requireConfirmedOpenShift({
+        shiftId,
+        transaction,
+        actionLabel: 'lập đơn hàng tại quầy',
+      });
       resolvedShiftId = openShift.id;
     } else {
       // Đơn hàng online: Không bắt buộc ca showroom trực tiếp
@@ -320,10 +301,22 @@ export const createOrder = async ({
     // Xác định hình thức thanh toán (Hỗ trợ split / mixed payment)
     let finalPaymentMethod = paymentMethod;
     if (payments && Array.isArray(payments) && payments.length > 0) {
+      for (const p of payments) {
+        if (Number(p.amount) <= 0 || Number.isNaN(Number(p.amount))) {
+          const error = new Error('Số tiền từng phương thức thanh toán phải lớn hơn 0.');
+          error.statusCode = 400;
+          throw error;
+        }
+      }
       finalPaymentMethod = payments.length > 1 ? 'mixed' : payments[0].method;
     }
 
-    const resolvedPaymentStatus = paymentStatus || (finalPaymentMethod === 'cash' || finalPaymentMethod === 'mixed' ? 'paid' : 'unpaid');
+    const resolvedPaymentStatus =
+      paymentStatus ||
+      (banOnlineHoacOffline === 'offline' &&
+      (finalPaymentMethod === 'cash' || finalPaymentMethod === 'mixed')
+        ? 'paid'
+        : 'unpaid');
 
     // Xử lý liên kết địa chỉ & tạo bản ghi UserAddress nếu khách hàng nhập địa chỉ mới
     let resolvedUserAddressId = userAddressId ? Number(userAddressId) : null;
@@ -488,6 +481,7 @@ export const createOrder = async ({
           order: [['createdAt', 'ASC']],
           limit: item.quantity,
           transaction,
+          lock: transaction.LOCK.UPDATE,
         });
 
         for (const serial of availableSerials) {
@@ -585,6 +579,32 @@ export const createOrder = async ({
     }
 
     await transaction.commit();
+
+    // Phát sự kiện Realtime sau khi transaction tạo đơn commit xong
+    emitAdminEvent({
+      topic: 'orders',
+      action: 'created',
+      entityId: order.id,
+      summary: `Đơn hàng mới #${order.orderCode}`,
+      positions: ['sales', 'warehouse'],
+      actorAdminId: saleStaffId || null,
+    });
+    emitAdminEvent({
+      topic: 'inventory',
+      action: 'reserved',
+      entityId: order.id,
+      positions: ['warehouse'],
+      actorAdminId: saleStaffId || null,
+    });
+    if (order.orderStatus === 'completed') {
+      emitAdminEvent({
+        topic: 'shifts',
+        action: 'updated',
+        entityId: order.shiftId || order.id,
+        positions: ['sales'],
+        actorAdminId: saleStaffId || null,
+      });
+    }
 
     // Ghi nhận nhật ký kiểm toán cho đơn hàng mới
     try {
@@ -802,6 +822,11 @@ export const getOrders = async (query = {}, reqUser = null) => {
             as: 'serials',
             attributes: ['id', 'serialNumber', 'status', 'location'],
           },
+          {
+            model: ProductReview,
+            as: 'review',
+            required: false,
+          },
         ],
       },
       {
@@ -919,6 +944,11 @@ export const getOrderById = async (orderId, reqUser = null) => {
             model: SerialNumber,
             as: 'serials',
             attributes: ['id', 'serialNumber', 'status', 'location'],
+          },
+          {
+            model: ProductReview,
+            as: 'review',
+            required: false,
           },
         ],
       },
@@ -1038,6 +1068,11 @@ export const getOrderById = async (orderId, reqUser = null) => {
                 as: 'serials',
                 attributes: ['id', 'serialNumber', 'status', 'location'],
               },
+              {
+                model: ProductReview,
+                as: 'review',
+                required: false,
+              },
             ],
           },
           {
@@ -1093,8 +1128,8 @@ export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus },
     throw error;
   }
 
-  // BẢO VỆ TÀI SẢN BOUTIQUE: Đối với đơn trả trước trực tuyến (VNPay, Thẻ, Chuyển khoản), BẮT BUỘC phải thanh toán xong ('paid') mới được phép duyệt hoặc xuất kho
-  const isPrepaid = ['vnpay', 'credit_card', 'bank_transfer'].includes(order.paymentMethod);
+  // BẢO VỆ TÀI SẢN BOUTIQUE: Đối với đơn trả trước trực tuyến (VNPay, Thẻ, Chuyển khoản, MoMo), BẮT BUỘC phải thanh toán xong ('paid') mới được phép duyệt hoặc xuất kho
+  const isPrepaid = ['vnpay', 'card', 'credit_card', 'bank_transfer', 'momo'].includes(order.paymentMethod);
   const targetPaymentStatus = paymentStatus || order.paymentStatus;
   if (['confirmed', 'packing', 'shipping'].includes(orderStatus) && isPrepaid && targetPaymentStatus !== 'paid') {
     const error = new Error('Đơn hàng thanh toán trực tuyến chưa hoàn tất thanh toán (hoặc khách đã hủy giao dịch). Không thể duyệt đơn xuất kho.');
@@ -1103,6 +1138,7 @@ export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus },
   }
 
   const previousStatus = order.orderStatus;
+  const previousPaymentStatus = order.paymentStatus;
 
   if (orderStatus) {
     order.orderStatus = orderStatus;
@@ -1133,12 +1169,27 @@ export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus },
     }
   }
 
-  // Luồng 4: Kích hoạt hoàn mã khi trạng thái chuyển sang 'cancelled'
+  // Luồng 4: Nếu chuyển sang cancelled, giải phóng serial giữ chỗ, hủy vận đơn & hoàn mã voucher
   if (orderStatus === 'cancelled' && previousStatus !== 'cancelled') {
     try {
+      await Shipment.update({ status: 'cancelled' }, { where: { orderId: order.id } });
+      const itemsToRelease = await OrderItem.findAll({
+        where: { orderId: order.id },
+        include: [{ model: SerialNumber, as: 'serials' }],
+      });
+      for (const item of itemsToRelease) {
+        for (const s of item.serials || []) {
+          if (s.status === 'reserved') {
+            await SerialNumber.update(
+              { status: 'available', note: `[GIẢI PHÓNG HÀNG] Đơn #${order.orderCode} bị hủy` },
+              { where: { id: s.id, status: 'reserved' } }
+            );
+          }
+        }
+      }
       await refundOrderVouchers(order.id);
     } catch (refundErr) {
-      console.error('[Voucher Refund Error]', refundErr);
+      console.error('[Cancel Release/Voucher Refund Error]', refundErr);
     }
   }
 
@@ -1148,8 +1199,8 @@ export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus },
     if (orderStatus && orderStatus !== previousStatus) {
       changes.push(`Trạng thái: ${previousStatus} ➔ ${orderStatus}`);
     }
-    if (paymentStatus && paymentStatus !== order.paymentStatus) {
-      changes.push(`Thanh toán: ${order.paymentStatus} ➔ ${paymentStatus}`);
+    if (paymentStatus && paymentStatus !== previousPaymentStatus) {
+      changes.push(`Thanh toán: ${previousPaymentStatus} ➔ ${paymentStatus}`);
     }
     if (changes.length > 0) {
       const staffName = reqUser?.name || (reqUser?.id ? `Nhân viên #${reqUser.id}` : 'Hệ thống');
@@ -1167,17 +1218,38 @@ export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus },
     console.warn('[Audit Log Warning] Lỗi ghi audit log cập nhật đơn hàng:', auditErr.message);
   }
 
+  emitAdminEvent({
+    topic: 'orders',
+    action: 'status_updated',
+    entityId: order.id,
+    summary: `Cập nhật đơn #${order.orderCode} (${order.orderStatus})`,
+    positions: ['sales', 'warehouse'],
+    actorAdminId: reqUser?.id || null,
+  });
+  if (orderStatus === 'packing' || orderStatus === 'cancelled') {
+    emitAdminEvent({
+      topic: 'inventory',
+      action: orderStatus,
+      entityId: order.id,
+      positions: ['warehouse'],
+      actorAdminId: reqUser?.id || null,
+    });
+  }
+
   return await getOrderById(order.id, reqUser);
 };
 
-export const createOrderReturn = async ({
-  orderId,
-  oldSerialNumberId,
-  newSerialNumberId,
-  reason,
-  phanTramKhauTru = 20.0,
-  returnType = 'exchange',
-}) => {
+export const createOrderReturn = async (
+  {
+    orderId,
+    oldSerialNumberId,
+    newSerialNumberId,
+    reason,
+    phanTramKhauTru = 20.0,
+    returnType = 'exchange',
+  },
+  reqUser = null
+) => {
   const order = await Order.findByPk(orderId);
   if (!order) {
     const error = new Error('Đơn hàng không tồn tại');
@@ -1185,25 +1257,56 @@ export const createOrderReturn = async ({
     throw error;
   }
 
+  const isStaffOrAdmin =
+    reqUser &&
+    (reqUser.userType === 'admin' ||
+      reqUser.role === 'admin' ||
+      reqUser.role === 'staff' ||
+      Boolean(reqUser.position));
+
+  if (!isStaffOrAdmin && Number(order.userId) !== Number(reqUser?.id)) {
+    const error = new Error('Bạn không có quyền gửi yêu cầu đổi/trả cho đơn hàng này');
+    error.statusCode = 403;
+    throw error;
+  }
+
+  if (order.orderStatus !== 'completed') {
+    const error = new Error('Chỉ đơn hàng đã bàn giao hoàn tất mới có thể yêu cầu đổi/trả');
+    error.statusCode = 400;
+    throw error;
+  }
+
   const orderReturn = await OrderReturn.create({
-    orderId,
+    orderId: order.id,
     oldSerialNumberId,
-    newSerialNumberId,
+    newSerialNumberId: newSerialNumberId || null,
     reason,
-    phanTramKhauTru,
+    phanTramKhauTru: isStaffOrAdmin ? phanTramKhauTru : 20.0,
     returnType,
-    status: 'pending',
+    status: 'pending_inspection',
+  });
+
+  emitAdminEvent({
+    topic: 'returns',
+    action: 'created',
+    entityId: orderReturn.id,
+    summary: `Yêu cầu đổi trả mới #${orderReturn.id} từ đơn #${order.orderCode}`,
+    positions: ['technician', 'sales'],
   });
 
   return orderReturn;
 };
 
 export const createOrUpdateShipment = async (orderId, shipmentData) => {
-  const [shipment] = await Shipment.upsert({
+  const existing = await Shipment.findOne({ where: { orderId } });
+  if (existing) {
+    await existing.update(shipmentData);
+    return existing;
+  }
+  return await Shipment.create({
     ...shipmentData,
     orderId,
   });
-  return shipment;
 };
 
 export const retryOrderPayment = async (orderId, { paymentMethod, ipAddr = '127.0.0.1' }, reqUser = null) => {
@@ -1211,6 +1314,11 @@ export const retryOrderPayment = async (orderId, { paymentMethod, ipAddr = '127.
   if (!order) {
     const error = new Error(`Không tìm thấy đơn hàng ID '${orderId}'`);
     error.statusCode = 404;
+    throw error;
+  }
+  if (order.orderStatus === 'cancelled' || order.orderStatus === 'returned') {
+    const error = new Error('Đơn hàng đã hủy hoặc đã trả hàng, không thể thanh toán lại');
+    error.statusCode = 400;
     throw error;
   }
   if (order.paymentStatus === 'paid') {
@@ -1307,16 +1415,10 @@ export const cancelOrder = async (orderId, { reason = '' } = {}, reqUser = null)
     }
   }
 
-  // Hoàn trả voucher nếu có sử dụng
-  const orderVouchers = await OrderVoucher.findAll({ where: { orderId: order.id } });
-  for (const ov of orderVouchers) {
-    if (ov.voucherId) {
-      await Voucher.decrement('currentUses', {
-        by: 1,
-        where: { id: ov.voucherId, currentUses: { [Op.gt]: 0 } },
-      }).catch(() => {});
-    }
-  }
+  // Hoàn trả voucher & bật lại UserVoucher trong ví khách nếu có sử dụng
+  await refundOrderVouchers(order.id).catch((err) => {
+    console.warn('[CancelOrder Voucher Refund Warning]:', err.message);
+  });
 
   // Ghi Audit Log hệ thống chuẩn
   try {
@@ -1332,6 +1434,22 @@ export const cancelOrder = async (orderId, { reason = '' } = {}, reqUser = null)
   } catch (auditErr) {
     console.warn('[Audit Log Warning] Lỗi ghi audit log hủy đơn hàng:', auditErr.message);
   }
+
+  emitAdminEvent({
+    topic: 'orders',
+    action: 'cancelled',
+    entityId: order.id,
+    summary: `Hủy đơn #${order.orderCode}`,
+    positions: ['sales', 'warehouse'],
+    actorAdminId: reqUser?.id || null,
+  });
+  emitAdminEvent({
+    topic: 'inventory',
+    action: 'released',
+    entityId: order.id,
+    positions: ['warehouse'],
+    actorAdminId: reqUser?.id || null,
+  });
 
   return order;
 };
@@ -1558,6 +1676,22 @@ export const warehousePackOrder = async (orderId, { itemSerials }, warehouseStaf
   order.orderStatus = 'packing';
   await order.save();
 
+  emitAdminEvent({
+    topic: 'orders',
+    action: 'packed',
+    entityId: order.id,
+    summary: `Kho đã đóng gói đơn #${order.orderCode}`,
+    positions: ['sales', 'warehouse'],
+    actorAdminId: warehouseStaffId || reqUser?.id || null,
+  });
+  emitAdminEvent({
+    topic: 'inventory',
+    action: 'packed',
+    entityId: order.id,
+    positions: ['warehouse', 'sales'],
+    actorAdminId: warehouseStaffId || reqUser?.id || null,
+  });
+
   return await getOrderById(order.id);
 };
 
@@ -1739,6 +1873,21 @@ export const finalizeOrderPacking = async (orderId, warehouseStaffId = null, req
   order.orderStatus = 'packing';
   await order.save();
 
+  emitAdminEvent({
+    topic: 'orders',
+    action: 'packing_finalized',
+    entityId: order.id,
+    positions: ['sales', 'warehouse'],
+    actorAdminId: warehouseStaffId || reqUser?.id || null,
+  });
+  emitAdminEvent({
+    topic: 'inventory',
+    action: 'packing_finalized',
+    entityId: order.id,
+    positions: ['warehouse'],
+    actorAdminId: warehouseStaffId || reqUser?.id || null,
+  });
+
   return await getOrderById(order.id);
 };
 
@@ -1913,6 +2062,29 @@ export const dispatchOrderToGHN = async (orderId, warehouseStaffId = null, appro
   // Cập nhật trạng thái đơn sang shipping
   order.orderStatus = 'shipping';
   await order.save();
+
+  emitAdminEvent({
+    topic: 'orders',
+    action: 'dispatched_ghn',
+    entityId: order.id,
+    summary: `Đơn #${order.orderCode} đã xuất sang GHN Express (${ghnResult.trackingCode})`,
+    positions: ['sales', 'warehouse'],
+    actorAdminId: warehouseStaffId || reqUser?.id || null,
+  });
+  emitAdminEvent({
+    topic: 'shipments',
+    action: 'created',
+    entityId: ghnResult.shipment?.id || order.id,
+    positions: ['sales', 'warehouse'],
+    actorAdminId: warehouseStaffId || reqUser?.id || null,
+  });
+  emitAdminEvent({
+    topic: 'inventory',
+    action: 'dispatched',
+    entityId: order.id,
+    positions: ['warehouse'],
+    actorAdminId: warehouseStaffId || reqUser?.id || null,
+  });
 
   return {
     order: await getOrderById(order.id),

@@ -151,7 +151,9 @@ export default function WatchScrollHero() {
 
   const scrollToCollection = () => {
     watchAudio.click();
-    const catalog = document.getElementById("rolex-models");
+    const catalog =
+      document.getElementById("luxury-catalog") ||
+      document.getElementById("rolex-models");
     if (catalog) {
       catalog.scrollIntoView({ behavior: "smooth" });
     }

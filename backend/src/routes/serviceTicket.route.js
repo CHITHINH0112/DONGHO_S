@@ -30,11 +30,12 @@ router.post(
   createServiceTicket
 );
 
-// Cập nhật tiến độ kỹ thuật
+// Cập nhật tiến độ kỹ thuật (Manager / Technician)
 router.put(
   '/:id/status',
   verifyToken,
   authorizeRoles('admin', 'staff'),
+  authorizePositions('manager', 'technician'),
   updateTicketStatus
 );
 

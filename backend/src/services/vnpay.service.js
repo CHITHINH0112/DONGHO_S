@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import querystring from 'qs';
 import { Op } from 'sequelize';
-import { Order, PaymentTransaction } from '../models/index.js';
+import { sequelize, Order, PaymentTransaction } from '../models/index.js';
+import { emitAdminEvent } from './realtime.service.js';
 
 function sortObject(obj) {
   const sorted = {};
@@ -111,47 +112,70 @@ export const verifyReturnUrl = async (vnp_Params) => {
 
   let matchedOrder = null;
   if (isSuccess && orderId) {
-    matchedOrder = await Order.findOne({
-      where: isNaN(Number(orderId))
-        ? { orderCode: orderId }
-        : {
-            [Op.or]: [
-              { id: Number(orderId) },
-              { orderCode: String(orderId) },
-            ],
-          },
-    });
-
-    if (matchedOrder) {
-      const expectedAmount = Number(matchedOrder.tongTienDonHang);
-      // KIỂM TRA ĐỐI SOÁT SỐ TIỀN VNPAY
-      if (paidAmountVND >= expectedAmount) {
-        matchedOrder.paymentStatus = 'paid';
-        await matchedOrder.save();
-
-        // Ghi nhận giao dịch vào bảng payment_transactions
-        try {
-          await PaymentTransaction.findOrCreate({
-            where: {
-              orderId: matchedOrder.id,
-              referenceCode: vnp_Params['vnp_TransactionNo'] || `VNP-${Date.now()}`,
+    const transaction = await sequelize.transaction();
+    try {
+      matchedOrder = await Order.findOne({
+        where: isNaN(Number(orderId))
+          ? { orderCode: orderId }
+          : {
+              [Op.or]: [
+                { id: Number(orderId) },
+                { orderCode: String(orderId) },
+              ],
             },
-            defaults: {
-              orderId: matchedOrder.id,
-              transactionType: 'in',
-              paymentMethod: 'vnpay',
-              amount: paidAmountVND,
-              note: `Thanh toán thành công qua Cổng VNPay Sandbox - Mã GD: ${vnp_Params['vnp_TransactionNo']}`,
-            },
-          });
-        } catch (txErr) {
-          console.warn('[VNPay Service] Ghi transaction cảnh báo:', txErr.message);
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+
+      if (matchedOrder && matchedOrder.orderStatus !== 'cancelled' && matchedOrder.paymentStatus !== 'paid') {
+        const expectedAmount = Number(matchedOrder.tongTienDonHang);
+        // KIỂM TRA ĐỐI SOÁT SỐ TIỀN VNPAY
+        if (paidAmountVND >= expectedAmount) {
+          matchedOrder.paymentStatus = 'paid';
+          await matchedOrder.save({ transaction });
+
+          // Ghi nhận giao dịch vào bảng payment_transactions
+          try {
+            await PaymentTransaction.findOrCreate({
+              where: {
+                orderId: matchedOrder.id,
+                referenceCode: vnp_Params['vnp_TransactionNo'] || `VNP-${Date.now()}`,
+              },
+              defaults: {
+                orderId: matchedOrder.id,
+                transactionType: 'in',
+                paymentMethod: 'vnpay',
+                amount: paidAmountVND,
+                note: `Thanh toán thành công qua Cổng VNPay Sandbox - Mã GD: ${vnp_Params['vnp_TransactionNo']}`,
+              },
+              transaction,
+            });
+          } catch (txErr) {
+            console.warn('[VNPay Service] Ghi transaction cảnh báo:', txErr.message);
+          }
+        } else {
+          matchedOrder.paymentStatus = 'partially_paid';
+          await matchedOrder.save({ transaction });
+          console.warn(`[VNPay Warning] Đơn hàng #${matchedOrder.id} thanh toán thiếu: Nhận ${paidAmountVND}₫ / Cần ${expectedAmount}₫`);
         }
+
+        await transaction.commit();
+
+        emitAdminEvent({
+          topic: 'orders',
+          action: 'payment_updated',
+          entityId: matchedOrder.id,
+          summary: `Đơn #${matchedOrder.orderCode} cập nhật thanh toán VNPay (${matchedOrder.paymentStatus})`,
+          positions: ['sales', 'warehouse'],
+        });
       } else {
-        matchedOrder.paymentStatus = 'partially_paid';
-        await matchedOrder.save();
-        console.warn(`[VNPay Warning] Đơn hàng #${matchedOrder.id} thanh toán thiếu: Nhận ${paidAmountVND}₫ / Cần ${expectedAmount}₫`);
+        await transaction.rollback();
       }
+    } catch (txErr) {
+      if (transaction && !transaction.finished) {
+        await transaction.rollback().catch(() => {});
+      }
+      throw txErr;
     }
   }
 

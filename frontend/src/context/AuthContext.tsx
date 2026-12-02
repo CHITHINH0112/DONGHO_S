@@ -73,7 +73,7 @@ interface AuthContextType {
   loginWithGoogle: (data: { email?: string; name?: string; credential?: string; googleId?: string; avatar?: string; accessToken?: string; idToken?: string }) => Promise<{ success: boolean; message?: string }>;
   openGoogleOAuthPopup: () => Promise<{ success: boolean; message?: string }>;
   logout: () => void;
-  updateProfile: (profile: Partial<UserProfile>) => void;
+  updateProfile: (profile: Partial<UserProfile>) => Promise<{ success: boolean; message?: string }> | void;
   refreshProfile: () => Promise<void>;
   addAddress: (addr: Omit<UserAddress, "id">) => Promise<void> | void;
   updateAddress: (id: string, addr: Partial<UserAddress>) => Promise<void> | void;
@@ -106,19 +106,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await apiClient.get("/user-addresses");
       const list = res.data?.data;
       if (Array.isArray(list)) {
-        const mapped: UserAddress[] = list.map((item: any) => ({
-          id: String(item.id),
-          receiverName: item.receiverName || item.receiver_name || "",
-          phone: item.phone || "",
-          address: item.address || "",
-          city: item.address?.includes("Hà Nội") ? "Hà Nội" : "TP. Hồ Chí Minh",
-          isDefault: Boolean(item.isDefault ?? item.is_default),
-          tag: item.address?.includes("Công ty") || item.address?.includes("Tòa nhà") || item.address?.includes("Bitexco")
-            ? "Văn phòng VIP"
-            : item.address?.includes("Nhà riêng")
-              ? "Tư gia"
-              : "Dinh thự",
-        }));
+        const mapped: UserAddress[] = list.map((item: any) => {
+          const rawAddr = String(item.address || "");
+          const parts = rawAddr.split(",").map((s) => s.trim()).filter(Boolean);
+          const inferredCity = parts.length > 1 ? parts[parts.length - 1] : (rawAddr.includes("Hà Nội") ? "Hà Nội" : "TP. Hồ Chí Minh");
+          return {
+            id: String(item.id),
+            receiverName: item.receiverName || item.receiver_name || "",
+            phone: item.phone || "",
+            address: rawAddr,
+            city: inferredCity,
+            isDefault: Boolean(item.isDefault ?? item.is_default),
+            tag: rawAddr.includes("Công ty") || rawAddr.includes("Tòa nhà") || rawAddr.includes("Bitexco")
+              ? "Văn phòng VIP"
+              : rawAddr.includes("Nhà riêng")
+                ? "Tư gia"
+                : "Dinh thự",
+          };
+        });
         setAddresses(mapped);
         if (userId) {
           try {
@@ -211,6 +216,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAddresses([]);
       setOrders([]);
     }
+    return () => {};
+  }, []);
+
+  useEffect(() => {
+    const handleExpired = () => {
+      setToken(null);
+      setUser(null);
+      setAddresses([]);
+      setOrders([]);
+      try {
+        localStorage.removeItem("bru_pending_unpaid_order");
+      } catch {}
+    };
+    window.addEventListener("bru_customer_session_expired", handleExpired);
+    return () => window.removeEventListener("bru_customer_session_expired", handleExpired);
   }, []);
 
   const saveUser = (u: UserProfile | null) => {
@@ -472,12 +492,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (event.data?.type === "GOOGLE_AUTH_SUCCESS") {
           isResolved = true;
+          clearInterval(timer);
           window.removeEventListener("message", messageListener);
           const { accessToken, idToken } = event.data;
           const loginRes = await loginWithGoogle({ accessToken, idToken });
           resolve(loginRes);
         } else if (event.data?.type === "GOOGLE_AUTH_ERROR") {
           isResolved = true;
+          clearInterval(timer);
           window.removeEventListener("message", messageListener);
           resolve({
             success: false,
@@ -514,9 +536,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem("mdm_auth_user");
       localStorage.removeItem("mdm_user_addresses");
       localStorage.removeItem("mdm_user_orders");
+      localStorage.removeItem("chrono-cart");
+      localStorage.removeItem("bru_pending_unpaid_order");
       if (user?.id) {
         localStorage.removeItem(`mdm_user_orders_${user.id}`);
       }
+      window.dispatchEvent(new Event("bru_customer_logged_out"));
+      window.dispatchEvent(new Event("bru_pending_orders_changed"));
     } catch { }
     saveUser(null);
     // RESET HOÀN TOÀN ĐỊA CHỈ VÀ ĐƠN HÀNG TRÁNH LƯU VẾT CHO TÀI KHOẢN SAU
@@ -524,10 +550,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setOrders([]);
   };
 
-  const updateProfile = (data: Partial<UserProfile>) => {
-    if (!user) return;
+  const updateProfile = async (
+    data: Partial<UserProfile>
+  ): Promise<{ success: boolean; message?: string }> => {
+    if (!user) return { success: false, message: "Chưa đăng nhập" };
+    if (data.name !== undefined || data.phone !== undefined) {
+      try {
+        const res = await apiClient.put("/auth/me", {
+          ...(data.name !== undefined ? { name: data.name } : {}),
+          ...(data.phone !== undefined ? { phone: data.phone } : {}),
+        });
+        const serverAcc = res.data?.data;
+        const updated: UserProfile = {
+          ...user,
+          ...data,
+          ...(serverAcc?.name ? { name: serverAcc.name } : {}),
+          ...(serverAcc?.phone !== undefined ? { phone: serverAcc.phone || "" } : {}),
+        };
+        saveUser(updated);
+        return { success: true };
+      } catch (err: any) {
+        return {
+          success: false,
+          message: err.response?.data?.message || "Lỗi cập nhật thông tin hồ sơ.",
+        };
+      }
+    }
     const updated = { ...user, ...data };
     saveUser(updated);
+    return { success: true };
   };
 
   const addAddress = async (addr: Omit<UserAddress, "id">) => {
@@ -751,6 +802,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
       }
     } catch { }
+  }, []);
+
+  useEffect(() => {
+    const handleExpired = () => {
+      setToken(null);
+      setUser(null);
+      setAddresses([]);
+      setOrders([]);
+      try {
+        localStorage.removeItem("bru_pending_unpaid_order");
+      } catch {}
+    };
+    window.addEventListener("bru_customer_session_expired", handleExpired);
+    return () => window.removeEventListener("bru_customer_session_expired", handleExpired);
   }, []);
 
   return (

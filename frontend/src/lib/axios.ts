@@ -86,6 +86,7 @@ apiClient.interceptors.response.use(
       localStorage.removeItem('customer_token');
       localStorage.removeItem('customer_refresh_token');
       localStorage.removeItem('mdm_auth_user');
+      window.dispatchEvent(new Event('bru_customer_session_expired'));
       return Promise.reject(error);
     }
 
@@ -119,6 +120,7 @@ apiClient.interceptors.response.use(
       localStorage.removeItem('customer_token');
       localStorage.removeItem('customer_refresh_token');
       localStorage.removeItem('mdm_auth_user');
+      window.dispatchEvent(new Event('bru_customer_session_expired'));
       return Promise.reject(refreshErr);
     } finally {
       isRefreshing = false;

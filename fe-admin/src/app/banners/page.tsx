@@ -238,8 +238,20 @@ export default function BannersPage() {
       position: b.position || 'slider_home',
       sortOrder: b.sortOrder || 0,
       status: b.status || 'active',
-      startDate: b.startDate ? b.startDate.substring(0, 16) : '',
-      endDate: b.endDate ? b.endDate.substring(0, 16) : '',
+      startDate: (() => {
+        if (!b.startDate) return '';
+        const d = new Date(b.startDate);
+        if (Number.isNaN(d.getTime())) return '';
+        const pad = (n: number) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      })(),
+      endDate: (() => {
+        if (!b.endDate) return '';
+        const d = new Date(b.endDate);
+        if (Number.isNaN(d.getTime())) return '';
+        const pad = (n: number) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      })(),
     });
     setShowModal(true);
   };

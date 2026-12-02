@@ -397,19 +397,35 @@ export default function CategoriesPage() {
                             </td>
                             <td className="py-2.5 px-4 text-right">
                               {canManage && (
-                                <button
-                                  onClick={() =>
-                                    handleDelete({
-                                      id: child.id,
-                                      name: child.name,
-                                      slug: child.slug,
-                                    })
-                                  }
-                                  title="Xóa danh mục con"
-                                  className="p-1 rounded hover:bg-red-500/10 text-stone-400 hover:text-red-400 transition-colors"
-                                >
-                                  <FontAwesomeIcon icon={faTrashCan} className="text-[11px]" />
-                                </button>
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    onClick={() =>
+                                      openEditModal({
+                                        id: child.id,
+                                        name: child.name,
+                                        slug: child.slug,
+                                        parentId: child.parentId ?? cat.id,
+                                      })
+                                    }
+                                    title="Chỉnh sửa danh mục con"
+                                    className="p-1 rounded hover:bg-white/[0.06] text-stone-400 hover:text-[#d4af37] transition-colors"
+                                  >
+                                    <FontAwesomeIcon icon={faPenToSquare} className="text-[11px]" />
+                                  </button>
+                                  <button
+                                    onClick={() =>
+                                      handleDelete({
+                                        id: child.id,
+                                        name: child.name,
+                                        slug: child.slug,
+                                      })
+                                    }
+                                    title="Xóa danh mục con"
+                                    className="p-1 rounded hover:bg-red-500/10 text-stone-400 hover:text-red-400 transition-colors"
+                                  >
+                                    <FontAwesomeIcon icon={faTrashCan} className="text-[11px]" />
+                                  </button>
+                                </div>
                               )}
                             </td>
                           </tr>

@@ -6,7 +6,7 @@ import {
   updateBrand,
   deleteBrand,
 } from '../controllers/brand.controller.js';
-import { verifyToken, authorizeRoles } from '../middlewares/auth.middleware.js';
+import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 import { requireFields } from '../middlewares/validate.middleware.js';
 
 const router = express.Router();
@@ -14,9 +14,9 @@ const router = express.Router();
 router.get('/', getBrands);
 router.get('/:idOrSlug', getBrandDetail);
 
-// Protected routes (Admin only)
-router.post('/', verifyToken, authorizeRoles('admin'), requireFields('name', 'slug'), createBrand);
-router.put('/:id', verifyToken, authorizeRoles('admin'), updateBrand);
-router.delete('/:id', verifyToken, authorizeRoles('admin'), deleteBrand);
+// Protected routes (Admin / Manager only)
+router.post('/', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager'), requireFields('name', 'slug'), createBrand);
+router.put('/:id', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager'), updateBrand);
+router.delete('/:id', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager'), deleteBrand);
 
 export default router;

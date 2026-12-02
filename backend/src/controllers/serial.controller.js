@@ -209,6 +209,55 @@ export const getSerialStatus = asyncHandler(async (req, res) => {
   });
 });
 
+/**
+ * Lấy danh sách các biến thể hàng đổi trả (Hàng 99%, 98%, 90%...) đang bán
+ */
+export const getResalePreOwnedVariants = asyncHandler(async (req, res) => {
+  const data = await serialService.getResalePreOwnedVariants();
+  return successResponse(res, {
+    message: 'Lấy danh sách mục hàng đổi trả thành công',
+    data,
+  });
+});
+
+/**
+ * Admin chọn serial đổi trả đưa vào mục hàng cũ (99% / 98% / 90%) với giá tự set
+ */
+export const assignReturnedSerialsForResale = asyncHandler(async (req, res) => {
+  const { serialIds, conditionGrade, resalePrice, itemCondition } = req.body;
+  const result = await serialService.assignReturnedSerialsForResale({
+    serialIds,
+    conditionGrade,
+    resalePrice,
+    itemCondition,
+    adminId: req.user?.id,
+  });
+
+  return successResponse(res, {
+    statusCode: 201,
+    message: `Đã đưa ${result.updatedCount} chiếc vào mục Hàng ${result.resaleVariant.conditionGrade} (${result.resaleVariant.sku}) và mở bán lại!`,
+    data: result,
+  });
+});
+
+/**
+ * Admin chỉnh sửa giá bán lại (và phân hạng) cho mục hàng cũ
+ */
+export const updateResaleVariantPrice = asyncHandler(async (req, res) => {
+  const { variantId } = req.params;
+  const { price, conditionGrade } = req.body;
+  const updated = await serialService.updateResaleVariantPrice({
+    variantId,
+    price,
+    conditionGrade,
+  });
+
+  return successResponse(res, {
+    message: `Đã cập nhật giá bán cho ${updated.sku} thành ${Number(updated.price).toLocaleString('vi-VN')}đ`,
+    data: updated,
+  });
+});
+
 
 
 

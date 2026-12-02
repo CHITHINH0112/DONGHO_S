@@ -15,6 +15,9 @@ import {
   getPosPendingHandovers,
   getPosShowroomPendingChecks,
   getSerialStatus,
+  getResalePreOwnedVariants,
+  assignReturnedSerialsForResale,
+  updateResaleVariantPrice,
 } from '../controllers/serial.controller.js';
 import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 
@@ -155,6 +158,32 @@ router.get(
   verifyToken,
   authorizeRoles('admin', 'staff'),
   getSerialStatus
+);
+
+// Lấy danh sách các mục/biến thể hàng đổi trả (99%, 98%, 90%...)
+router.get(
+  '/resale-variants',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  getResalePreOwnedVariants
+);
+
+// Admin chọn serial đổi trả đưa vào mục hàng cũ (99% / 98% / 90%) & đặt giá mở bán
+router.post(
+  '/resale-assign',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  authorizePositions('manager'),
+  assignReturnedSerialsForResale
+);
+
+// Admin chỉnh giá cho biến thể hàng đổi trả
+router.put(
+  '/resale-variants/:variantId',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  authorizePositions('manager'),
+  updateResaleVariantPrice
 );
 
 export default router;

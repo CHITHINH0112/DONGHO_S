@@ -8,6 +8,7 @@ import { useCart } from "@/context/CartContext";
 import { watchAudio } from "@/utils/audio";
 import RolexCrown from "@/components/RolexCrown";
 import ProductCard from "@/components/ProductCard";
+import ProductReviewsSection from "@/components/ProductReviewsSection";
 import { mapDbProductToWatchItem } from "@/utils/productMapper";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -65,31 +66,65 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
 
   const [quantity, setQuantity] = useState(1);
   const variants = useMemo(() => watch.variants || [], [watch]);
+  const baseVariants = useMemo(() => {
+    const roots = variants.filter((v) => !v.parentVariantId);
+    return roots.length > 0 ? roots : variants;
+  }, [variants]);
+
+  const resaleVariantsByParent = useMemo(() => {
+    const grouped: Record<number, WatchVariant[]> = {};
+    for (const v of variants) {
+      if (v.parentVariantId && v.stockCount > 0 && v.status !== "hidden") {
+        if (!grouped[v.parentVariantId]) {
+          grouped[v.parentVariantId] = [];
+        }
+        grouped[v.parentVariantId].push(v);
+      }
+    }
+    return grouped;
+  }, [variants]);
+
   const [selectedVariant, setSelectedVariant] = useState<WatchVariant | null>(
-    variants.length > 0 ? variants[0] : null
+    baseVariants.length > 0 ? baseVariants[0] : null
   );
   const [activeImage, setActiveImage] = useState<string>(() => {
-    if (variants.length > 0 && variants[0].images && variants[0].images.length > 0) {
-      return variants[0].images[0];
+    const initial = baseVariants[0] || variants[0];
+    if (initial && initial.images && initial.images.length > 0) {
+      return initial.images[0];
     }
     return watch.image;
   });
   const [isCopied, setIsCopied] = useState(false);
   const [isZooming, setIsZooming] = useState(false);
   const [mousePos, setMousePos] = useState({ x: 50, y: 50 });
-  const [showStickyBar, setShowStickyBar] = useState(false);
 
   // Gallery array
   // Đồng bộ phiên bản và ảnh khi thay đổi sản phẩm
   useEffect(() => {
-    if (watch.variants && watch.variants.length > 0) {
-      setSelectedVariant(watch.variants[0]);
-      setActiveImage(watch.variants[0].images?.[0] || watch.image);
+    if (baseVariants.length > 0) {
+      setSelectedVariant(baseVariants[0]);
+      setActiveImage(baseVariants[0].images?.[0] || watch.image);
     } else {
       setSelectedVariant(null);
       setActiveImage(watch.image);
     }
-  }, [watch?.id]);
+  }, [watch?.id, baseVariants]);
+
+  const activeBaseVariant = useMemo(() => {
+    if (!selectedVariant) return null;
+    if (selectedVariant.parentVariantId) {
+      return (
+        baseVariants.find((bv) => bv.id === selectedVariant.parentVariantId) ||
+        selectedVariant
+      );
+    }
+    return selectedVariant;
+  }, [selectedVariant, baseVariants]);
+
+  const activeResaleOptions = useMemo(() => {
+    if (!activeBaseVariant) return [];
+    return resaleVariantsByParent[activeBaseVariant.id] || [];
+  }, [activeBaseVariant, resaleVariantsByParent]);
 
   // Các giá trị đồng bộ theo biến thể đang chọn
   const currentPriceVND = selectedVariant ? selectedVariant.priceVND : watch.priceVND;
@@ -106,6 +141,8 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
   const handleSelectVariant = (v: WatchVariant) => {
     watchAudio.tick();
     setSelectedVariant(v);
+    const maxStock = typeof v.stockCount === "number" ? v.stockCount : 0;
+    setQuantity((prev) => (maxStock > 0 ? Math.min(prev, maxStock) : 1));
     if (v.images && v.images.length > 0) {
       setActiveImage(v.images[0]);
     } else {
@@ -176,15 +213,6 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
     scored.sort((a, b) => a.score - b.score);
     return scored.slice(0, 3).map((s) => s.item);
   }, [watch, dbRelatedWatches, currentPriceVND]);
-
-  // Handle sticky action bar on scroll
-  useEffect(() => {
-    const handleScroll = () => {
-      setShowStickyBar(window.scrollY > 550);
-    };
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
 
   const handleAddToCart = () => {
     addToCart(watch, quantity, selectedVariant);
@@ -383,9 +411,18 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
             {/* Price Box */}
             <div className="p-6 rounded-3xl bg-card border border-[#d4af37]/30 shadow-xl flex flex-col sm:flex-row sm:items-baseline justify-between gap-3">
               <div>
-                <span className="text-[10px] font-mono uppercase text-muted-foreground block tracking-wider mb-1">
-                  GIÁ NIÊM YẾT CHÍNH THỨC TOÀN CẦU
-                </span>
+                <div className="flex items-center gap-2 mb-1 flex-wrap">
+                  <span className="text-[10px] font-mono uppercase text-muted-foreground tracking-wider">
+                    {selectedVariant?.conditionGrade
+                      ? `GIÁ HÀNG ĐỔI TRẢ (${selectedVariant.conditionGrade})`
+                      : "GIÁ NIÊM YẾT CHÍNH THỨC TOÀN CẦU"}
+                  </span>
+                  {selectedVariant?.conditionGrade && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                      Hàng Đổi Trả Kiểm Định • {selectedVariant.conditionGrade}
+                    </span>
+                  )}
+                </div>
                 <div className="font-serif text-3xl sm:text-4xl font-normal text-[#d4af37]">
                   {formatPrice(currentPriceUSD, currentPriceVND)}
                 </div>
@@ -407,23 +444,24 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
             </div>
 
             {/* Phiên Bản Chế Tác (Variants Selector) */}
-            {variants.length > 0 && (
+            {baseVariants.length > 0 && (
               <div className="space-y-3 p-5 rounded-3xl bg-black/[0.02] dark:bg-white/[0.02] border border-[#d4af37]/25 shadow-sm">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-mono uppercase tracking-[0.2em] text-[#d4af37] font-semibold flex items-center gap-2">
                     <FontAwesomeIcon icon={faLayerGroup} className="w-3.5 h-3.5" />
-                    <span>Phiên Bản Chế Tác ({variants.length} Tùy Chọn)</span>
+                    <span>Phiên Bản Chế Tác ({baseVariants.length} Tùy Chọn)</span>
                   </span>
-                  {selectedVariant && (
+                  {activeBaseVariant && (
                     <span className="text-[11px] font-mono text-muted-foreground">
-                      Đã chọn: <span className="text-[#d4af37] font-semibold">{selectedVariant.mauMatSo}</span>
+                      Đã chọn: <span className="text-[#d4af37] font-semibold">{activeBaseVariant.mauMatSo}</span>
                     </span>
                   )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {variants.map((v) => {
-                    const isSelected = selectedVariant?.id === v.id;
+                  {baseVariants.map((v) => {
+                    const isSelected = activeBaseVariant?.id === v.id;
+                    const childResale = resaleVariantsByParent[v.id] || [];
                     return (
                       <button
                         key={v.id}
@@ -462,7 +500,7 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
                           <p className="text-[11px] text-muted-foreground truncate font-sans">
                             {v.sku}
                           </p>
-                          <div className="flex items-center justify-between gap-1 mt-1">
+                          <div className="flex items-center justify-between gap-1 mt-1 flex-wrap">
                             <span className="text-xs font-mono font-bold text-[#d4af37]">
                               {formatPrice(v.priceUSD, v.priceVND)}
                             </span>
@@ -476,11 +514,85 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
                               </span>
                             )}
                           </div>
+                          {childResale.length > 0 && (
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {childResale.map((rv) => (
+                                <span
+                                  key={rv.id}
+                                  className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-amber-500/15 text-amber-400 border border-amber-500/25"
+                                >
+                                  Có hàng {rv.conditionGrade}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </button>
                     );
                   })}
                 </div>
+
+                {/* Các nút lựa chọn Hàng Đổi Trả / Hàng Lướt (99% / 98% / 90%) của phiên bản đang chọn */}
+                {activeBaseVariant && activeResaleOptions.length > 0 && (
+                  <div className="pt-3 mt-1 border-t border-[#d4af37]/15 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                        <FontAwesomeIcon icon={faTag} className="w-3 h-3 text-[#d4af37]" />
+                        <span>Chọn Tình Trạng Sản Phẩm ({activeBaseVariant.sku})</span>
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {/* Nút Hàng Mới 100% */}
+                      <button
+                        type="button"
+                        onClick={() => handleSelectVariant(activeBaseVariant)}
+                        className={`px-3.5 py-2 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                          selectedVariant?.id === activeBaseVariant.id
+                            ? "bg-[#d4af37]/15 border-[#d4af37] text-foreground ring-1 ring-[#d4af37]/35"
+                            : "bg-card/60 border-border/70 text-muted-foreground hover:border-[#d4af37]/40 hover:text-foreground"
+                        }`}
+                      >
+                        <div>
+                          <span className="text-xs font-medium block">Hàng Mới 100%</span>
+                          <span className="text-[10px] font-mono text-[#d4af37]">
+                            {formatPrice(activeBaseVariant.priceUSD, activeBaseVariant.priceVND)} • Còn {activeBaseVariant.stockCount}
+                          </span>
+                        </div>
+                      </button>
+
+                      {/* Nút Hàng 99% / 98% / 90% do Admin thêm */}
+                      {activeResaleOptions.map((rv) => {
+                        const isResaleSelected = selectedVariant?.id === rv.id;
+                        const rawGrade = (rv.conditionGrade || "Cũ").trim();
+                        const displayGradeLabel = /^(hàng|sản phẩm)/i.test(rawGrade)
+                          ? rawGrade
+                          : `Sản phẩm hàng ${rawGrade}`;
+                        return (
+                          <button
+                            key={rv.id}
+                            type="button"
+                            onClick={() => handleSelectVariant(rv)}
+                            className={`px-3.5 py-2 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                              isResaleSelected
+                                ? "bg-amber-500/15 border-amber-400 text-foreground ring-1 ring-amber-400/40"
+                                : "bg-card/60 border-amber-500/25 text-muted-foreground hover:border-amber-400/60 hover:text-foreground"
+                            }`}
+                          >
+                            <div>
+                              <span className="text-xs font-medium text-amber-300 block">
+                                {displayGradeLabel}
+                              </span>
+                              <span className="text-[10px] font-mono text-[#d4af37]">
+                                {formatPrice(rv.priceUSD, rv.priceVND)} • Còn {rv.stockCount}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -679,6 +791,13 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
       </section>
 
 
+      {/* Đánh giá từ chủ nhân sở hữu (Verified Purchase Reviews) */}
+      <ProductReviewsSection
+        productId={watch.id}
+        productName={watch.name}
+        productImage={watch.image}
+      />
+
       {/* Related Watches Recommendations */}
       {relatedWatches.length > 0 && (
         <section className="max-w-7xl mx-auto px-6 sm:px-12 py-24">
@@ -708,61 +827,6 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
         </section>
       )}
 
-      {/* Sticky Bottom Floating Action Bar on Scroll */}
-      {showStickyBar && (
-        <aside aria-label="Thanh mua hàng nhanh" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-4xl bg-card/95 backdrop-blur-2xl border border-[#d4af37]/35 px-5 sm:px-8 py-3.5 rounded-full shadow-[0_20px_50px_rgba(0,0,0,0.5)] flex items-center justify-between gap-4 animate-slideUp">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="relative w-11 h-11 rounded-xl bg-black/40 border border-border p-1 shrink-0 hidden sm:block">
-              <Image
-                src={selectedVariant?.images?.[0] || watch.image}
-                alt={watch.name}
-                fill
-                unoptimized
-                onError={(e) => {
-                  const target = e.currentTarget as HTMLImageElement;
-                  if (!target.src.includes('submariner-emerald.jpg')) {
-                    target.src = '/images/submariner-emerald.jpg';
-                  }
-                }}
-                className="object-contain"
-              />
-            </div>
-            <div className="min-w-0">
-              <span className="text-[10px] font-mono text-[#d4af37] uppercase tracking-wider block">
-                {watch.brand}
-              </span>
-              <h4 className="font-serif text-sm font-semibold text-foreground truncate max-w-[180px] sm:max-w-xs">
-                {watch.name}
-              </h4>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="text-right hidden md:block">
-              <span className="text-[9px] font-mono uppercase text-muted-foreground block">Giá Niêm Yết</span>
-              <span className="font-serif text-base font-bold text-[#d4af37]">
-                {formatPrice(currentPriceUSD, currentPriceVND)}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleAddToCart}
-              disabled={currentStock <= 0}
-              className={`px-5 py-2.5 rounded-full font-semibold text-xs font-mono uppercase tracking-wider flex items-center gap-2 shadow-md transition-all ${
-                currentStock <= 0
-                  ? "bg-stone-800 text-stone-500 border border-white/[0.08] cursor-not-allowed opacity-60"
-                  : "bg-gradient-to-r from-[#d4af37] to-[#b38f28] hover:from-[#e5c158] hover:to-[#c49f32] text-black cursor-pointer"
-              }`}
-            >
-              <FontAwesomeIcon icon={faBagShopping} className="w-3.5 h-3.5" />
-              <span>{currentStock <= 0 ? "Hết Hàng" : "Mua Ngay"}</span>
-            </button>
-
-
-          </div>
-        </aside>
-      )}
     </div>
   );
 }

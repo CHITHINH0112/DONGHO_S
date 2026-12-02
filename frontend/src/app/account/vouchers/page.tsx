@@ -68,7 +68,7 @@ interface MemberTier {
 
 export default function AccountVouchersPage() {
   const { user } = useAuth();
-  const { showToast } = useCart();
+  const { showToast, refreshVouchersCount } = useCart();
 
   const [activeTab, setActiveTab] = useState<"wallet" | "hunt">("wallet");
   const [walletVouchers, setWalletVouchers] = useState<WalletVoucher[]>([]);
@@ -118,7 +118,7 @@ export default function AccountVouchersPage() {
       const res = await apiClient.post("/vouchers/claim", { voucherId });
       showToast(res.data?.message || "Đã lưu mã giảm giá vào ví thành công!");
       watchAudio.chime();
-      await loadData();
+      await Promise.all([loadData(), refreshVouchersCount()]);
     } catch (err: any) {
       showToast(err.response?.data?.message || "Không thể lưu mã giảm giá này.");
     } finally {

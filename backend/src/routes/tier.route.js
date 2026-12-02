@@ -6,7 +6,7 @@ import {
   updateTier,
   deleteTier,
 } from '../controllers/tier.controller.js';
-import { verifyToken, authorizeRoles } from '../middlewares/auth.middleware.js';
+import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 
 const router = Router();
 
@@ -14,10 +14,10 @@ const router = Router();
 router.get('/', getAllTiers);
 router.get('/:id', getTierById);
 
-// Quản trị viên thay đổi mốc chi tiêu & tỷ lệ chiết khấu
-router.post('/', verifyToken, authorizeRoles('admin'), createTier);
-router.put('/:id', verifyToken, authorizeRoles('admin'), updateTier);
-router.delete('/:id', verifyToken, authorizeRoles('admin'), deleteTier);
+// Quản trị viên thay đổi mốc chi tiêu & tỷ lệ chiết khấu (Admin / Manager)
+router.post('/', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager'), createTier);
+router.put('/:id', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager'), updateTier);
+router.delete('/:id', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager'), deleteTier);
 
 export default router;
 

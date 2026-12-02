@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
 import { watchAudio } from "@/utils/audio";
+import PendingPaymentBanner from "@/components/PendingPaymentBanner";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faTrashCan,
@@ -73,6 +74,9 @@ export default function CartPage() {
             Tổng cộng: <span className="text-[#d4af37] font-semibold">{cart.length}</span> mẫu đồng hồ được chọn
           </div>
         </div>
+
+        {/* Pending Unpaid Order Recovery Banner */}
+        <PendingPaymentBanner variant="cart" />
 
         {/* Main Content */}
         {cart.length === 0 ? (

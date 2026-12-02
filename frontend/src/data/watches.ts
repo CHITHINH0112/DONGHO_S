@@ -1,5 +1,8 @@
 export interface WatchVariant {
   id: number;
+  parentVariantId?: number | null;
+  conditionGrade?: string | null;
+  status?: string;
   sku: string;
   priceVND: number;
   priceUSD: number;

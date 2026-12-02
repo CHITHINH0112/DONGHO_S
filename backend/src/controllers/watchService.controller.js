@@ -61,14 +61,26 @@ export const getRepairTickets = asyncHandler(async (req, res) => {
 });
 
 export const createRepairTicket = asyncHandler(async (req, res) => {
-  const staffId = req.user?.role === 'staff' || req.user?.role === 'admin' ? req.user.id : null;
-  const customerId = req.body.customerId || (req.user?.role === 'customer' ? req.user.id : null);
+  const isStaffOrAdmin =
+    req.user?.role === 'staff' ||
+    req.user?.role === 'admin' ||
+    Boolean(req.user?.position);
+  const staffId = isStaffOrAdmin ? req.user.id : null;
+  const customerId = isStaffOrAdmin ? (req.body.customerId || null) : req.user.id;
 
-  const ticket = await watchServiceService.createRepairTicket({
-    ...req.body,
-    staffId,
-    customerId,
-  });
+  const payload = isStaffOrAdmin
+    ? { ...req.body, staffId, customerId }
+    : {
+        serialNumberId: req.body.serialNumberId,
+        serviceId: req.body.serviceId,
+        issueDescription: req.body.issueDescription,
+        appointmentDate: req.body.appointmentDate,
+        note: req.body.note,
+        staffId: null,
+        customerId,
+      };
+
+  const ticket = await watchServiceService.createRepairTicket(payload);
 
   return successResponse(res, {
     statusCode: 201,

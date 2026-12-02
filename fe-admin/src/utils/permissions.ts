@@ -28,7 +28,9 @@ export type PermissionKey =
   | 'SHIPMENTS_MANAGE'
   | 'BANNERS_MANAGE'
   | 'RETURNS_VIEW'
-  | 'RETURNS_MANAGE';
+  | 'RETURNS_MANAGE'
+  | 'REVIEWS_VIEW'
+  | 'REVIEWS_MANAGE';
 
 // Matrix mapping permissions to positions
 const POSITION_PERMISSIONS: Record<string, PermissionKey[]> = {
@@ -60,6 +62,8 @@ const POSITION_PERMISSIONS: Record<string, PermissionKey[]> = {
     'BANNERS_MANAGE',
     'RETURNS_VIEW',
     'RETURNS_MANAGE',
+    'REVIEWS_VIEW',
+    'REVIEWS_MANAGE',
   ],
 
   // Sales: Tư vấn bán hàng kiêm Thu ngân trực két (Không có quyền xem Báo cáo & Thống kê doanh thu)
@@ -80,6 +84,7 @@ const POSITION_PERMISSIONS: Record<string, PermissionKey[]> = {
   // Warehouse: Thủ kho (Chỉ kiểm định đối chiếu Serial, tình trạng hàng và xác nhận nhập kho)
   warehouse: [
     'PRODUCTS_VIEW', // Chỉ xem danh sách và thông số mẫu đồng hồ (Read-only, KHÔNG được tạo/sửa/xóa)
+    'FEATURES_MANAGE', // Quản lý tính năng kỹ thuật của đồng hồ
     'INVENTORY_VIEW', // Vào trang Kiểm Kho & Serial
     'INVENTORY_CONFIRM', // Xác nhận serial & báo sai lệch
     'ORDERS_VIEW', // Xem đơn để điều phối đóng gói & xuất kho
@@ -118,6 +123,7 @@ const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
   '/staff': 'STAFF_MANAGE',
   '/vouchers': 'VOUCHERS_MANAGE',
   '/banners': 'BANNERS_MANAGE',
+  '/reviews': 'REVIEWS_VIEW',
   '/settings': 'SETTINGS_MANAGE',
 };
 

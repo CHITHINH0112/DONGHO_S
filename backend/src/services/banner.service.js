@@ -1,5 +1,6 @@
 import { Op } from 'sequelize';
 import { Banner, Admin } from '../models/index.js';
+import { emitAdminEvent } from './realtime.service.js';
 
 /**
  * Lấy danh sách banner công khai cho khách hàng xem trên Website
@@ -86,7 +87,9 @@ export const createBanner = async (data, adminId) => {
     payload.imageUrl = null;
   }
 
-  return await Banner.create(payload);
+  const banner = await Banner.create(payload);
+  emitAdminEvent({ topic: 'banners', action: 'created', entityId: banner.id });
+  return banner;
 };
 
 /**
@@ -102,6 +105,7 @@ export const updateBanner = async (id, data, adminId) => {
   };
 
   await banner.update(payload);
+  emitAdminEvent({ topic: 'banners', action: 'updated', entityId: banner.id });
   return await Banner.findByPk(id, {
     include: [
       {
@@ -122,6 +126,7 @@ export const toggleBannerStatus = async (id) => {
 
   const newStatus = banner.status === 'active' ? 'inactive' : 'active';
   await banner.update({ status: newStatus });
+  emitAdminEvent({ topic: 'banners', action: 'toggled', entityId: banner.id });
   return banner;
 };
 
@@ -132,6 +137,7 @@ export const deleteBanner = async (id) => {
   const banner = await Banner.findByPk(id);
   if (!banner) return null;
   await banner.destroy();
+  emitAdminEvent({ topic: 'banners', action: 'deleted', entityId: Number(id) });
   return true;
 };
 

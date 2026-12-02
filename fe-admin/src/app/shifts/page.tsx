@@ -33,6 +33,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 
 interface CashierShiftData {
   id: number;
@@ -342,6 +343,10 @@ export default function ShiftsPage() {
     }
     loadData();
   }, []);
+
+  useRealtimeSync(['shifts', 'orders', 'returns', 'warranties'], () => {
+    loadData();
+  });
 
   // Handler 1: Admin Open First Shift
   const handleOpenFirstShift = async (e: React.FormEvent) => {

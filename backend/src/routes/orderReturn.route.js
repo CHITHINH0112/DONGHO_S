@@ -10,7 +10,7 @@ import {
   completeReturn,
   finalizePosExchange,
 } from '../controllers/orderReturn.controller.js';
-import { verifyToken, authorizeRoles } from '../middlewares/auth.middleware.js';
+import { verifyToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 
 const router = Router();
 
@@ -32,11 +32,11 @@ router.get('/:id', getReturnById);
 // 5. Bước 1: Khởi tạo phiếu đổi trả (Sale / Thu ngân)
 router.post('/', createReturn);
 
-// 6. Bước 2: Thẩm định kỹ thuật & tính hao mòn (Technician)
-router.put('/:id/inspect', inspectReturn);
+// 6. Bước 2: Thẩm định kỹ thuật & tính hao mòn (Technician / Manager)
+router.put('/:id/inspect', authorizePositions('manager', 'technician'), inspectReturn);
 
-// 7. Bước 3: Phê duyệt quản lý (Manager Approval)
-router.put('/:id/approve', approveReturn);
+// 7. Bước 3: Phê duyệt quản lý (Manager Approval only)
+router.put('/:id/approve', authorizePositions('manager'), approveReturn);
 
 // 8. Bước 3.5: Nhân viên Sale tạo Đơn Đổi Sản Phẩm Mới tại quầy POS (POS Counter Exchange)
 router.post('/:id/pos-exchange', finalizePosExchange);

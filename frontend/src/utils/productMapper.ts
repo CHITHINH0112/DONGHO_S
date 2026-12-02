@@ -106,7 +106,10 @@ export function mapDbProductToWatchItem(p: any): WatchItem {
       ? Array.from(new Set([mainImage, ...variantGallery]))
       : [mainImage];
 
-  const defaultVariant = p.variants?.[0];
+  const defaultVariant =
+    (Array.isArray(p.variants)
+      ? p.variants.find((v: any) => !v.parentVariantId && !v.conditionGrade)
+      : null) || p.variants?.[0];
   const priceVND = defaultVariant?.price
     ? Number(defaultVariant.price)
     : Number(p.basePrice || 0);
@@ -138,6 +141,9 @@ export function mapDbProductToWatchItem(p: any): WatchItem {
 
         return {
           id: v.id,
+          parentVariantId: v.parentVariantId ?? v.parent_variant_id ?? null,
+          conditionGrade: v.conditionGrade ?? v.condition_grade ?? null,
+          status: v.status || 'active',
           sku: v.sku || `BRU-${p.id}-${v.id}`,
           priceVND: variantPriceVND,
           priceUSD: variantPriceUSD,
@@ -175,8 +181,8 @@ export function mapDbProductToWatchItem(p: any): WatchItem {
     tag: primaryFeature || (p.brand?.country ? `Xuất xứ ${p.brand.country}` : 'BRU_WATCH Tuyệt Tác'),
     isNew: true,
     isLimited: p.gender === 'unisex',
-    rating: 5.0,
-    reviewsCount: 18,
+    rating: typeof p.rating === 'number' ? p.rating : Number(p.rating || 0),
+    reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : Number(p.reviewsCount || 0),
     variants: mappedVariants,
     warrantyMonths: p.warrantyMonths ? Number(p.warrantyMonths) : 24,
     gender: p.gender || 'unisex',

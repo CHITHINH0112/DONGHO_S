@@ -42,35 +42,40 @@ export default function AuthModal() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Load official Google Identity Services script if NEXT_PUBLIC_GOOGLE_CLIENT_ID exists
+  // Load official Google Identity Services script once if NEXT_PUBLIC_GOOGLE_CLIENT_ID exists
+  const loginWithGoogleRef = React.useRef(loginWithGoogle);
+  loginWithGoogleRef.current = loginWithGoogle;
+
   useEffect(() => {
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-    if (clientId && typeof window !== "undefined") {
-      const script = document.createElement("script");
-      script.src = "https://accounts.google.com/gsi/client";
-      script.async = true;
-      script.defer = true;
-      script.onload = () => {
-        if ((window as any).google?.accounts?.id) {
-          (window as any).google.accounts.id.initialize({
-            client_id: clientId,
-            callback: async (response: any) => {
-              if (response.credential) {
-                setIsLoading(true);
-                setErrorMessage(null);
-                const res = await loginWithGoogle({ credential: response.credential });
-                if (!res.success) {
-                  setErrorMessage(res.message || "Đăng nhập Google thất bại.");
-                }
-                setIsLoading(false);
+    if (!clientId || typeof window === "undefined") return;
+    if (document.getElementById("google-gsi-client")) return;
+
+    const script = document.createElement("script");
+    script.id = "google-gsi-client";
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = () => {
+      if ((window as any).google?.accounts?.id) {
+        (window as any).google.accounts.id.initialize({
+          client_id: clientId,
+          callback: async (response: any) => {
+            if (response.credential) {
+              setIsLoading(true);
+              setErrorMessage(null);
+              const res = await loginWithGoogleRef.current({ credential: response.credential });
+              if (!res.success) {
+                setErrorMessage(res.message || "Đăng nhập Google thất bại.");
               }
-            },
-          });
-        }
-      };
-      document.head.appendChild(script);
-    }
-  }, [loginWithGoogle]);
+              setIsLoading(false);
+            }
+          },
+        });
+      }
+    };
+    document.head.appendChild(script);
+  }, []);
 
   if (!isAuthModalOpen) return null;
 

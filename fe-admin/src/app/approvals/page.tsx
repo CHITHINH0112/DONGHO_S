@@ -21,6 +21,7 @@ import {
   faDatabase,
 } from '@fortawesome/free-solid-svg-icons';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 import { hasPermission } from '@/utils/permissions';
 import { apiClient } from '@/lib/axios';
 
@@ -163,6 +164,11 @@ export default function ApprovalsPage() {
     fetchApprovals();
     fetchAuditLogs();
   }, [fetchApprovals, fetchAuditLogs]);
+
+  useRealtimeSync(['approvals', 'orders', 'returns', 'shifts', 'inventory'], () => {
+    fetchApprovals();
+    fetchAuditLogs();
+  });
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
     setActionMessage({ type, text });

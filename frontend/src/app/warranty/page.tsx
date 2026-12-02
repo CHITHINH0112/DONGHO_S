@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { apiClient } from "@/lib/axios";
 import { useAuth } from "@/context/AuthContext";
 import { watchAudio } from "@/utils/audio";
+import { normalizeImageUrl } from "@/utils/productMapper";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faShieldHalved,
@@ -51,6 +52,11 @@ interface WarrantyData {
 function mapWarrantyToData(data: any, fallbackTarget?: string): WarrantyData {
   const productInfo = data.serialNumber?.variant?.product || {};
   const variantInfo = data.serialNumber?.variant || {};
+  const isDateExpired =
+    data.status === "active" &&
+    data.ngayHetBaoHanh &&
+    new Date(data.ngayHetBaoHanh) < new Date();
+  const resolvedStatus = isDateExpired ? "expired" : data.status || "active";
 
   return {
     cardCode: data.cardCode || fallbackTarget || "BRU-CERT",
@@ -65,13 +71,14 @@ function mapWarrantyToData(data: any, fallbackTarget?: string): WarrantyData {
         ? productInfo.brand?.name
         : productInfo.brand) || "Swiss Manufacture",
     image:
+      variantInfo.images?.[0]?.imageUrl ||
       variantInfo.imageUrl ||
       productInfo.imageUrl ||
-      "/images/watches/submariner.png",
+      "/images/submariner-emerald.jpg",
     customerName: data.user?.name || "Khách Hàng Danh Dự",
     purchaseDate: data.activatedAt
       ? new Date(data.activatedAt).toLocaleDateString("vi-VN")
-      : data.status === "pending_activation"
+      : resolvedStatus === "pending_activation"
       ? "Chờ kích hoạt"
       : data.startDate
       ? new Date(data.startDate).toLocaleDateString("vi-VN")
@@ -79,7 +86,7 @@ function mapWarrantyToData(data: any, fallbackTarget?: string): WarrantyData {
     expiryDate: data.ngayHetBaoHanh
       ? new Date(data.ngayHetBaoHanh).toLocaleDateString("vi-VN")
       : "5 Năm Toàn Cầu",
-    status: data.status || "active",
+    status: resolvedStatus,
     boutique: "BRU_WATCH Haute Horlogerie Flagship",
     calibre: "Cỗ Máy In-House Chuẩn Chính Hãng",
     waterResistance: productInfo.khaNangChongNuoc || "Chuẩn Áp Suất Kháng Nước Toàn Diện",
@@ -159,9 +166,10 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
           <div className="md:col-span-4 flex flex-col items-center">
             <div className="relative w-40 h-40 rounded-2xl bg-black/40 border border-white/[0.08] overflow-hidden p-2 shadow-inner">
               <Image
-                src={card.image}
+                src={normalizeImageUrl(card.image)}
                 alt={card.watchName}
                 fill
+                unoptimized
                 className={`object-contain p-2 ${isVoid ? "grayscale opacity-75" : ""}`}
               />
             </div>
@@ -215,8 +223,12 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
               <span className="text-[10px] text-white/50 uppercase block">
                 {isVoid ? "Trạng Thái Hiệu Lực" : "Thời Hạn Bảo Hành"}
               </span>
-              <strong className={`mt-0.5 block ${isVoid ? "text-amber-400/90" : "text-emerald-400"}`}>
-                {isVoid ? "Đã thu hồi (Đổi cỗ máy mới)" : `Đến ${card.expiryDate}`}
+              <strong className={`mt-0.5 block ${isVoid ? "text-amber-400/90" : isPending ? "text-amber-300" : "text-emerald-400"}`}>
+                {isVoid
+                  ? "Đã thu hồi (Đổi cỗ máy mới)"
+                  : isPending
+                  ? "Chờ kích hoạt khi hoàn tất đơn"
+                  : `Đến ${card.expiryDate}`}
               </strong>
             </div>
           </div>

@@ -29,6 +29,7 @@ import {
   faCalendarDays,
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
+import { useAdminAuth } from '@/context/AdminAuthContext';
 import { normalizeVietnamPhone } from '@/utils/phoneValidator';
 
 interface MemberTier {
@@ -70,6 +71,8 @@ interface POSSuggestionResult {
 }
 
 export default function VouchersManagementPage() {
+  const { admin } = useAdminAuth();
+  const canManageAdminCatalog = admin?.role === 'admin' || admin?.position === 'manager';
   const [activeTab, setActiveTab] = useState<'vouchers' | 'tiers' | 'pos'>('vouchers');
 
   // Vouchers state
@@ -500,32 +503,16 @@ export default function VouchersManagementPage() {
 
     setPosCheckoutSubmitting(true);
     try {
-      await apiClient.post('/orders', {
-        banOnlineHoacOffline: 'offline',
-        userId: posResult?.customer?.id || null,
-        totalAmount: Number(posSubtotal),
-        voucherId: posAppliedVoucher?.id || null,
-        paymentMethod: posPayMethod === 'mixed' ? 'mixed' : posPayMethod,
-        payments,
-        orderStatus: 'completed',
-        paymentStatus: 'paid',
-      });
-
+      const voucherSummary = posAppliedVoucher?.code
+        ? `Mã Voucher khuyến nghị: ${posAppliedVoucher.code} (Giảm ${formatVND(posAppliedVoucher.discountAmount)})`
+        : 'Chưa chọn Voucher áp dụng';
       alert(
-        `Đã hoàn tất thanh toán đơn hàng tại quầy!\n- Khách hàng: ${
-          posResult?.customer?.name
-        }\n- Thực thu: ${formatVND(
-          finalAmount
-        )}\n- Phân tách dòng tiền: Tiền mặt +${formatVND(cash)}, Ngân hàng +${formatVND(
-          bank
-        )}`
+        `Chức năng tạo đơn & trừ Serial chỉ thực hiện tại Quầy POS (Trang Đơn Hàng /orders).\n` +
+          `- Khách hàng đã tra cứu: ${posResult?.customer?.name || 'Khách lẻ'} (${posPhone || 'N/A'})\n` +
+          `- ${voucherSummary}\n` +
+          `Vui lòng sang mục "Quản Lý Đơn Hàng & POS" để quét số Serial đồng hồ và hoàn tất thanh toán (${formatVND(finalAmount)}).`
       );
       setIsPosCheckoutOpen(false);
-      setPosAppliedVoucher(null);
-      setPosResult(null);
-      await fetchData();
-    } catch (err: any) {
-      alert(err.response?.data?.message || 'Không thể tạo đơn thanh toán POS');
     } finally {
       setPosCheckoutSubmitting(false);
     }
@@ -673,13 +660,15 @@ export default function VouchersManagementPage() {
               </div>
 
               {/* Action Button */}
-              <button
-                onClick={openCreateModal}
-                className="w-full sm:w-auto px-4 py-2 bg-[#d4af37] hover:bg-[#c29f2f] text-black text-xs font-semibold rounded-lg flex items-center justify-center gap-2 transition-all shadow-lg shadow-[#d4af37]/10"
-              >
-                <FontAwesomeIcon icon={faPlus} />
-                Tạo Chiến Dịch Voucher
-              </button>
+              {canManageAdminCatalog && (
+                <button
+                  onClick={openCreateModal}
+                  className="w-full sm:w-auto px-4 py-2 bg-[#d4af37] hover:bg-[#c29f2f] text-black text-xs font-semibold rounded-lg flex items-center justify-center gap-2 transition-all shadow-lg shadow-[#d4af37]/10"
+                >
+                  <FontAwesomeIcon icon={faPlus} />
+                  Tạo Chiến Dịch Voucher
+                </button>
+              )}
             </div>
 
             {/* Vouchers Table */}
@@ -815,22 +804,26 @@ export default function VouchersManagementPage() {
                             )}
                           </td>
                           <td className="py-3 px-4 text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                onClick={() => openEditModal(v)}
-                                className="p-1.5 rounded hover:bg-white/[0.05] text-stone-400 hover:text-white transition-colors"
-                                title="Chỉnh sửa"
-                              >
-                                <FontAwesomeIcon icon={faPen} className="text-xs" />
-                              </button>
-                              <button
-                                onClick={() => handleDeleteVoucher(v.id, v.code)}
-                                className="p-1.5 rounded hover:bg-red-500/10 text-stone-400 hover:text-red-400 transition-colors"
-                                title="Xóa"
-                              >
-                                <FontAwesomeIcon icon={faTrash} className="text-xs" />
-                              </button>
-                            </div>
+                            {canManageAdminCatalog ? (
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  onClick={() => openEditModal(v)}
+                                  className="p-1.5 rounded hover:bg-white/[0.05] text-stone-400 hover:text-white transition-colors"
+                                  title="Chỉnh sửa"
+                                >
+                                  <FontAwesomeIcon icon={faPen} className="text-xs" />
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteVoucher(v.id, v.code)}
+                                  className="p-1.5 rounded hover:bg-red-500/10 text-stone-400 hover:text-red-400 transition-colors"
+                                  title="Xóa"
+                                >
+                                  <FontAwesomeIcon icon={faTrash} className="text-xs" />
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[10px] text-stone-500">Chỉ xem</span>
+                            )}
                           </td>
                         </tr>
                       ))
@@ -892,13 +885,15 @@ export default function VouchersManagementPage() {
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => openEditTierModal(tier)}
-                    className="mt-6 w-full py-2 bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.1] rounded-lg text-xs text-stone-200 flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <FontAwesomeIcon icon={faPen} className="text-[10px]" />
-                    Điều Chỉnh Mốc & Chiết Khấu
-                  </button>
+                  {canManageAdminCatalog && (
+                    <button
+                      onClick={() => openEditTierModal(tier)}
+                      className="mt-6 w-full py-2 bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.1] rounded-lg text-xs text-stone-200 flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <FontAwesomeIcon icon={faPen} className="text-[10px]" />
+                      Điều Chỉnh Mốc & Chiết Khấu
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useAdminRealtime, useRealtimeSync } from '@/context/AdminRealtimeContext';
 import {
   faBars,
   faPlus,
@@ -91,6 +92,8 @@ export default function AdminHeader({
   const isAdmin = admin?.role === 'admin' || admin?.position === 'manager';
   const isWarehouse = admin?.position === 'warehouse';
   const isSales = admin?.position === 'sales';
+  const isTechnician = admin?.position === 'technician';
+  const { status: realtimeStatus } = useAdminRealtime();
   const [currentTime, setCurrentTime] = useState<string>('');
 
   // Thông báo theo vai trò
@@ -175,11 +178,16 @@ export default function AdminHeader({
   useEffect(() => {
     if (admin) {
       fetchNotifications();
-      // Polling định kỳ mỗi 30 giây
-      const interval = setInterval(fetchNotifications, 30000);
+      // Fallback polling mỗi 120 giây (cơ chế chính đã dùng SSE Realtime)
+      const interval = setInterval(fetchNotifications, 120000);
       return () => clearInterval(interval);
     }
   }, [admin, isWarehouse, isAdmin, isSales]);
+
+  // Đồng bộ ngay thông báo khi có sự kiện liên quan tới Kho / Quầy POS / Ca / Bảo hành
+  useRealtimeSync(['inventory', 'orders', 'returns', 'shifts', 'warranties', 'services'], () => {
+    if (admin) fetchNotifications();
+  }, { debounceMs: 350, enabled: Boolean(admin) });
 
   // Đóng popover thông báo khi click ra ngoài
   useEffect(() => {
@@ -207,7 +215,9 @@ export default function AdminHeader({
     ? pendingChecks.length + posPendingHandovers.length
     : isAdmin
     ? alerts.length + (shiftDiscrepancy ? 1 : 0) + unpaidServiceTickets.length
-    : posShowroomChecks.length + unpaidServiceTickets.length;
+    : isSales
+    ? posShowroomChecks.length + unpaidServiceTickets.length
+    : 0;
 
   return (
     <header className="sticky top-0 z-30 min-h-[5rem] h-auto py-3 bg-[#070e0a]/85 backdrop-blur-md border-b border-[#d4af37]/15 px-4 lg:px-8 flex items-center justify-between gap-4">
@@ -233,6 +243,39 @@ export default function AdminHeader({
 
       {/* Right Controls: Quick Action + Time + Notifications */}
       <div className="flex items-center gap-3 shrink-0">
+        {/* Realtime Stream Status Indicator */}
+        <div
+          title={
+            realtimeStatus === 'connected'
+              ? 'Đã kết nối đồng bộ Realtime giữa các bộ phận'
+              : realtimeStatus === 'reconnecting' || realtimeStatus === 'connecting'
+              ? 'Đang kết nối lại kênh Realtime...'
+              : 'Mất kết nối Realtime'
+          }
+          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0c1611]/70 border border-white/[0.06] text-[10px] font-mono"
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              realtimeStatus === 'connected'
+                ? 'bg-emerald-400 animate-pulse'
+                : realtimeStatus === 'reconnecting' || realtimeStatus === 'connecting'
+                ? 'bg-amber-400 animate-pulse'
+                : 'bg-rose-400'
+            }`}
+          />
+          <span
+            className={
+              realtimeStatus === 'connected'
+                ? 'text-emerald-300'
+                : realtimeStatus === 'reconnecting' || realtimeStatus === 'connecting'
+                ? 'text-amber-300'
+                : 'text-rose-300'
+            }
+          >
+            {realtimeStatus === 'connected' ? 'LIVE' : realtimeStatus === 'disconnected' ? 'OFFLINE' : 'SYNC...'}
+          </span>
+        </div>
+
         {/* Live Clock & Boutique Location */}
         <div className="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0c1611]/70 border border-white/[0.06] text-xs text-stone-300">
           <FontAwesomeIcon icon={faBuildingColumns} className="text-[#d4af37] text-[11px]" />
@@ -529,8 +572,21 @@ export default function AdminHeader({
                   </div>
                 )}
 
-                {/* 3. GIAO DIỆN CHUÔNG ADMIN / QUẢN LÝ */}
-                {!isWarehouse && !isSales && (
+                {/* 3. GIAO DIỆN CHUÔNG KỸ THUẬT VIÊN */}
+                {isTechnician && (
+                  <div className="p-6 text-center">
+                    <div className="w-10 h-10 mx-auto rounded-full bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400 text-base mb-2">
+                      <FontAwesomeIcon icon={faCircleCheck} />
+                    </div>
+                    <p className="text-xs font-medium text-stone-200">Phòng Lab Kỹ Thuật & Bảo Hành</p>
+                    <p className="text-[11px] text-stone-400 mt-1">
+                      Theo dõi phiếu tiếp nhận sửa chữa và kiểm định tại mục Bảo Hành & Kỹ Thuật.
+                    </p>
+                  </div>
+                )}
+
+                {/* 4. GIAO DIỆN CHUÔNG ADMIN / QUẢN LÝ */}
+                {!isWarehouse && !isSales && !isTechnician && (
                   <div>
                     {/* Phiếu dịch vụ kỹ thuật thợ vừa chuyển sang chờ thu tiền */}
                     {unpaidServiceTickets.length > 0 && (
@@ -587,7 +643,7 @@ export default function AdminHeader({
                     )}
 
                     {/* Cảnh báo sự cố kho (hàng lỗi / thiếu) */}
-                    {alerts.length === 0 && !shiftDiscrepancy ? (
+                    {alerts.length === 0 && !shiftDiscrepancy && unpaidServiceTickets.length === 0 ? (
                       <div className="p-6 text-center">
                         <div className="w-10 h-10 mx-auto rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-base mb-2">
                           <FontAwesomeIcon icon={faCircleCheck} />
@@ -633,13 +689,15 @@ export default function AdminHeader({
               {/* Footer link */}
               <div className="p-2.5 bg-[#070e0a] border-t border-white/[0.08] text-center">
                 <Link
-                  href={isWarehouse ? '/inventory' : isSales ? '/orders' : shiftDiscrepancy ? '/shifts' : '/inventory'}
+                  href={isWarehouse ? '/inventory' : isSales ? '/orders' : isTechnician ? '/warranties?tab=tickets' : shiftDiscrepancy ? '/shifts' : '/inventory'}
                   onClick={() => setIsNotifOpen(false)}
                   className={`inline-flex items-center justify-center gap-1.5 w-full py-1.5 px-3 rounded-lg text-xs font-medium transition-all border ${
                     isWarehouse
                       ? 'text-amber-300 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/30'
                       : isSales
                       ? 'text-emerald-300 hover:text-emerald-200 bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30'
+                      : isTechnician
+                      ? 'text-sky-300 hover:text-sky-200 bg-sky-500/10 hover:bg-sky-500/20 border-sky-500/30'
                       : 'text-amber-300 hover:text-amber-200 bg-[#d4af37]/10 hover:bg-[#d4af37]/20 border-[#d4af37]/30'
                   }`}
                 >
@@ -648,6 +706,8 @@ export default function AdminHeader({
                       ? 'Mở Bảng Kiểm Kho & Xác Nhận'
                       : isSales
                       ? 'Mở Quầy Bán Hàng & Đơn Hàng (POS)'
+                      : isTechnician
+                      ? 'Mở Bảng Phiếu Kỹ Thuật & Bảo Hành'
                       : shiftDiscrepancy
                       ? 'Mở Quản Lý Ca Thu Ngân & Xử Lý Quỹ'
                       : 'Mở Bảng Quản Trị'}
@@ -678,7 +738,7 @@ export default function AdminHeader({
           </Link>
         ) : (
           <Link
-            href="/products"
+            href="/warranties?tab=tickets"
             className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-500 hover:to-sky-600 text-white text-xs font-medium tracking-wide shadow-[0_4px_15px_rgba(2,132,199,0.25)] border border-sky-400/30 transition-all"
           >
             <FontAwesomeIcon icon={faPlus} className="text-xs" />

@@ -53,10 +53,21 @@ export const getMe = asyncHandler(async (req, res) => {
   });
 });
 
+export const updateMe = asyncHandler(async (req, res) => {
+  const { name, phone } = req.body;
+  const account = await authService.updateProfile(req.user.id, req.userType, { name, phone });
+
+  return successResponse(res, {
+    message: 'Cập nhật hồ sơ tài khoản thành công',
+    data: account,
+  });
+});
+
 export default {
   register,
   login,
   googleLogin,
   refreshToken,
   getMe,
+  updateMe,
 };

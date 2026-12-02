@@ -45,14 +45,26 @@ export const getClaims = asyncHandler(async (req, res) => {
 });
 
 export const createClaim = asyncHandler(async (req, res) => {
-  const staffId = req.user?.role === 'staff' || req.user?.role === 'admin' ? req.user.id : null;
-  const customerId = req.body.customerId || (req.user?.role === 'customer' ? req.user.id : null);
+  const isStaffOrAdmin =
+    req.user?.role === 'staff' ||
+    req.user?.role === 'admin' ||
+    Boolean(req.user?.position);
+  const staffId = isStaffOrAdmin ? req.user.id : null;
+  const customerId = isStaffOrAdmin ? (req.body.customerId || null) : req.user.id;
 
-  const claim = await warrantyService.createWarrantyClaim({
-    ...req.body,
-    staffId,
-    customerId,
-  });
+  const payload = isStaffOrAdmin
+    ? { ...req.body, staffId, customerId }
+    : {
+        serialNumberId: req.body.serialNumberId,
+        warrantyId: req.body.warrantyId,
+        issueDescription: req.body.issueDescription,
+        appointmentDate: req.body.appointmentDate,
+        note: req.body.note,
+        staffId: null,
+        customerId,
+      };
+
+  const claim = await warrantyService.createWarrantyClaim(payload);
 
   return successResponse(res, {
     statusCode: 201,

@@ -15,6 +15,8 @@ import {
 } from '../models/index.js';
 import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
 import { recordAuditLog } from '../middlewares/audit.middleware.js';
+import { emitAdminEvent } from './realtime.service.js';
+import { requireConfirmedOpenShift } from './shift.service.js';
 
 /**
  * Sinh mã phiếu dịch vụ tự động theo định dạng DV-YYMM-XXXX (VD: DV-2611-0001)
@@ -137,7 +139,8 @@ export const createServiceTicket = async (data, creatorAdminId = null) => {
   let finalAmount = 0;
 
   const processedItems = items.map((item) => {
-    const price = Number(item.price) || 0;
+    const rawPrice = Number(item.price);
+    const price = Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0;
     let isWarranty = item.itemType === 'warranty';
 
     // Ràng buộc 1: Nếu đồng hồ mua ngoài hoặc không có bảo hành hợp lệ => không thể chọn bảo hành
@@ -213,6 +216,15 @@ export const createServiceTicket = async (data, creatorAdminId = null) => {
 
     await transaction.commit();
 
+    emitAdminEvent({
+      topic: 'warranties',
+      action: 'ticket_created',
+      entityId: createdTicket.id,
+      summary: `Phiếu dịch vụ mới #${createdTicket.ticketCode} (${createdTicket.customerName})`,
+      positions: ['technician', 'sales'],
+      actorAdminId: creatorAdminId || null,
+    });
+
     // Ghi Audit Log kiểm toán hệ thống
     try {
       const creatorName = creatorAdminId ? `Kỹ thuật viên #${creatorAdminId}` : 'Kỹ thuật viên';
@@ -240,8 +252,8 @@ export const createServiceTicket = async (data, creatorAdminId = null) => {
 /**
  * Lấy chi tiết phiếu dịch vụ kỹ thuật theo ID
  */
-export const getServiceTicketById = async (id) => {
-  return await ServiceTicket.findByPk(id, {
+export const getServiceTicketById = async (id, reqUser = null) => {
+  const ticket = await ServiceTicket.findByPk(id, {
     include: [
       {
         model: ServiceTicketItem,
@@ -291,7 +303,7 @@ export const getServiceTicketById = async (id) => {
       {
         model: Warranty,
         as: 'warranty',
-        attributes: ['id', 'cardCode', 'startDate', 'ngayHetBaoHanh', 'status'],
+        attributes: ['id', 'cardCode', 'userId', 'startDate', 'ngayHetBaoHanh', 'status'],
       },
       {
         model: CashierShift,
@@ -300,6 +312,31 @@ export const getServiceTicketById = async (id) => {
       },
     ],
   });
+
+  if (!ticket) return null;
+
+  // Kiểm soát quyền xem chi tiết đối với tài khoản khách hàng
+  if (reqUser && (reqUser.role === 'customer' || reqUser.userType === 'user')) {
+    const isOwnerById = ticket.customerId && Number(ticket.customerId) === Number(reqUser.id);
+    const isOwnerByPhone = reqUser.phone && ticket.customerPhone === reqUser.phone;
+    const isOwnerByWarranty = ticket.warranty?.userId && Number(ticket.warranty.userId) === Number(reqUser.id);
+
+    let isOwnerBySerial = false;
+    if (!isOwnerById && !isOwnerByPhone && !isOwnerByWarranty && ticket.serialNumberId) {
+      const ownedWarranty = await Warranty.findOne({
+        where: { userId: reqUser.id, serialNumberId: ticket.serialNumberId },
+      });
+      isOwnerBySerial = Boolean(ownedWarranty);
+    }
+
+    if (!isOwnerById && !isOwnerByPhone && !isOwnerByWarranty && !isOwnerBySerial) {
+      const err = new Error('Bạn không có quyền xem chi tiết phiếu dịch vụ này');
+      err.statusCode = 403;
+      throw err;
+    }
+  }
+
+  return ticket;
 };
 
 /**
@@ -438,7 +475,12 @@ export const updateTicketStatus = async (id, { status, assignedTechnicianId, app
     targetStatus = 'ready_for_pickup';
   }
 
-  if (targetStatus) ticket.status = targetStatus;
+  if (targetStatus) {
+    ticket.status = targetStatus;
+    if (targetStatus === 'completed' && !ticket.deliveredDate) {
+      ticket.deliveredDate = new Date();
+    }
+  }
   if (assignedTechnicianId !== undefined) ticket.assignedTechnicianId = assignedTechnicianId;
   if (appointmentDate !== undefined) ticket.appointmentDate = appointmentDate;
   if (note !== undefined) ticket.note = note;
@@ -463,6 +505,15 @@ export const updateTicketStatus = async (id, { status, assignedTechnicianId, app
   } catch (auditErr) {
     console.warn('[Audit Log Warning] Lỗi ghi audit log dịch vụ:', auditErr.message);
   }
+
+  emitAdminEvent({
+    topic: 'warranties',
+    action: 'ticket_status_updated',
+    entityId: ticket.id,
+    summary: `Phiếu #${ticket.ticketCode} chuyển sang [${ticket.status}]`,
+    positions: ['technician', 'sales'],
+    actorAdminId: reqUser?.id || null,
+  });
 
   return await getServiceTicketById(id);
 };
@@ -503,11 +554,18 @@ export const payServiceTicket = async (id, { paymentMethod, cashierAdminId, note
     throw err;
   }
 
-  // Kiểm tra ca trực thu ngân đang hoạt động (nếu có ca trực mở thì ghi nhận vào ca trực)
-  const activeShift = await CashierShift.findOne({
-    where: { status: 'open' },
-    order: [['id', 'DESC']],
-  });
+  // Kiểm tra ca trực thu ngân: bắt buộc phải có ca đang mở & đã xác nhận khớp quỹ nếu phát sinh thu tiền (> 0)
+  let activeShift = null;
+  if (Number(ticket.finalAmount) > 0) {
+    activeShift = await requireConfirmedOpenShift({
+      actionLabel: 'thu tiền phiếu dịch vụ/bảo hành',
+    });
+  } else {
+    activeShift = await CashierShift.findOne({
+      where: { status: 'open' },
+      order: [['id', 'DESC']],
+    });
+  }
 
   if (Number(ticket.finalAmount) > 0 && !paymentMethod) {
     const err = new Error('Vui lòng chọn hình thức thanh toán (Tiền mặt, Chuyển khoản, hoặc Thẻ)');
@@ -515,8 +573,17 @@ export const payServiceTicket = async (id, { paymentMethod, cashierAdminId, note
     throw err;
   }
 
+  const normalizedTicketMethod =
+    paymentMethod === 'bank_transfer' ? 'bank' : paymentMethod;
+  const normalizedTxMethod =
+    paymentMethod === 'bank' || paymentMethod === 'bank_transfer'
+      ? 'bank_transfer'
+      : paymentMethod === 'card'
+      ? 'card'
+      : 'cash';
+
   ticket.paymentStatus = 'paid';
-  ticket.paymentMethod = Number(ticket.finalAmount) > 0 ? paymentMethod : null;
+  ticket.paymentMethod = Number(ticket.finalAmount) > 0 ? normalizedTicketMethod : null;
   ticket.paidAt = new Date();
   ticket.cashierShiftId = activeShift ? activeShift.id : null;
   ticket.cashierAdminId = cashierAdminId || (activeShift ? activeShift.cashierId : null);
@@ -548,20 +615,32 @@ export const payServiceTicket = async (id, { paymentMethod, cashierAdminId, note
 
   // Nếu có phát sinh tiền thực thu (> 0), ghi nhận bản ghi PaymentTransaction
   if (Number(ticket.finalAmount) > 0) {
-    let txPaymentMethod = 'cash';
-    if (paymentMethod === 'bank') txPaymentMethod = 'bank_transfer';
-    else if (paymentMethod === 'card') txPaymentMethod = 'card';
-
     await PaymentTransaction.create({
       repairTicketId: ticket.id,
       shiftId: activeShift ? activeShift.id : null,
       processedByAdminId: cashierAdminId || (activeShift ? activeShift.cashierId : null),
       transactionType: 'in',
-      paymentMethod: txPaymentMethod,
+      paymentMethod: normalizedTxMethod,
       amount: ticket.finalAmount,
       note: `Thu tiền dịch vụ kỹ thuật #${ticket.ticketCode} (${ticket.customerName})`,
     });
   }
+
+  emitAdminEvent({
+    topic: 'warranties',
+    action: 'ticket_paid',
+    entityId: ticket.id,
+    summary: `Đã thu tiền & hoàn tất phiếu #${ticket.ticketCode}`,
+    positions: ['sales', 'technician'],
+    actorAdminId: cashierAdminId || reqUser?.id || null,
+  });
+  emitAdminEvent({
+    topic: 'shifts',
+    action: 'updated',
+    entityId: activeShift?.id || ticket.id,
+    positions: ['sales'],
+    actorAdminId: cashierAdminId || reqUser?.id || null,
+  });
 
   return await getServiceTicketById(id);
 };
@@ -569,13 +648,47 @@ export const payServiceTicket = async (id, { paymentMethod, cashierAdminId, note
 export const trackTicketPublic = async (rawCode) => {
   if (!rawCode || !rawCode.trim()) return [];
   const q = rawCode.trim();
-  return await ServiceTicket.findAll({
+
+  // Tìm các SerialNumber trong hệ thống khớp với từ khóa (để tra cứu cả đồng hồ mua tại shop)
+  const matchedSerials = await SerialNumber.findAll({
     where: {
       [Op.or]: [
-        { ticketCode: q },
-        { customerPhone: q },
-        { externalSerial: q },
+        { serialNumber: q },
+        { serialNumber: { [Op.like]: `%${q}%` } },
       ],
+    },
+    attributes: ['id'],
+  });
+  const matchedSerialIds = matchedSerials.map((s) => s.id);
+
+  // Tìm các Warranty theo cardCode để hỗ trợ tra cứu tiến trình sửa chữa bằng Mã thẻ bảo hành
+  const matchedWarranties = await Warranty.findAll({
+    where: {
+      [Op.or]: [
+        { cardCode: q },
+        { cardCode: { [Op.like]: `%${q}%` } },
+      ],
+    },
+    attributes: ['id'],
+  });
+  const matchedWarrantyIds = matchedWarranties.map((w) => w.id);
+
+  const orConditions = [
+    { ticketCode: q },
+    { customerPhone: q },
+    { externalSerial: q },
+  ];
+
+  if (matchedSerialIds.length > 0) {
+    orConditions.push({ serialNumberId: { [Op.in]: matchedSerialIds } });
+  }
+  if (matchedWarrantyIds.length > 0) {
+    orConditions.push({ warrantyId: { [Op.in]: matchedWarrantyIds } });
+  }
+
+  return await ServiceTicket.findAll({
+    where: {
+      [Op.or]: orConditions,
     },
     order: [['id', 'DESC']],
     include: [

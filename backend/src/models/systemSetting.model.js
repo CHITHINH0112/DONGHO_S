@@ -37,6 +37,24 @@ export const SystemSetting = sequelize.define('SystemSetting', {
     defaultValue: 20000000.00,
     field: 'max_discount_amount',
   },
+  autoApproveReturn: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+    field: 'auto_approve_return',
+  },
+  min: {
+    type: DataTypes.DECIMAL(5, 2),
+    allowNull: false,
+    defaultValue: 10.00,
+    field: 'min',
+  },
+  max: {
+    type: DataTypes.DECIMAL(5, 2),
+    allowNull: false,
+    defaultValue: 30.00,
+    field: 'max',
+  },
   storeAddress: {
     type: DataTypes.STRING(255),
     allowNull: true,

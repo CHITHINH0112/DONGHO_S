@@ -46,6 +46,7 @@ import OrderVoucher from './orderVoucher.model.js';
 // 6. CMS
 import Banner from './banner.model.js';
 import SystemSetting from './systemSetting.model.js';
+import ProductReview from './productReview.model.js';
 
 // ==========================================
 // THIẾT LẬP CÁC QUAN HỆ (ASSOCIATIONS)
@@ -92,6 +93,8 @@ Feature.belongsToMany(Product, { through: ProductFeature, foreignKey: 'feature_i
 // --- Product & Variants ---
 Product.hasMany(ProductVariant, { foreignKey: 'product_id', as: 'variants', onDelete: 'CASCADE' });
 ProductVariant.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
+ProductVariant.hasMany(ProductVariant, { foreignKey: 'parent_variant_id', as: 'resaleVariants', onDelete: 'SET NULL' });
+ProductVariant.belongsTo(ProductVariant, { foreignKey: 'parent_variant_id', as: 'parentVariant' });
 
 // --- Product Variants & Images ---
 ProductVariant.hasMany(ProductVariantImage, { foreignKey: 'variant_id', as: 'images', onDelete: 'CASCADE' });
@@ -243,6 +246,24 @@ PaymentTransaction.belongsTo(ServiceTicket, { foreignKey: 'repair_ticket_id', as
 // --- Banner Creator ---
 Banner.belongsTo(Admin, { foreignKey: 'created_by_admin_id', as: 'creator', onDelete: 'SET NULL' });
 
+// --- Product Reviews (Đánh giá sau khi mua) ---
+ProductReview.belongsTo(Product, { foreignKey: 'product_id', as: 'product', onDelete: 'CASCADE' });
+Product.hasMany(ProductReview, { foreignKey: 'product_id', as: 'reviews' });
+
+ProductReview.belongsTo(ProductVariant, { foreignKey: 'variant_id', as: 'variant', onDelete: 'CASCADE' });
+ProductVariant.hasMany(ProductReview, { foreignKey: 'variant_id', as: 'reviews' });
+
+ProductReview.belongsTo(Order, { foreignKey: 'order_id', as: 'order', onDelete: 'CASCADE' });
+Order.hasMany(ProductReview, { foreignKey: 'order_id', as: 'reviews' });
+
+ProductReview.belongsTo(OrderItem, { foreignKey: 'order_item_id', as: 'orderItem', onDelete: 'CASCADE' });
+OrderItem.hasOne(ProductReview, { foreignKey: 'order_item_id', as: 'review' });
+
+ProductReview.belongsTo(User, { foreignKey: 'user_id', as: 'user', onDelete: 'CASCADE' });
+User.hasMany(ProductReview, { foreignKey: 'user_id', as: 'reviews' });
+
+ProductReview.belongsTo(Admin, { foreignKey: 'admin_replied_by', as: 'replyAdmin', onDelete: 'SET NULL' });
+
 // Khả năng tương thích ngược
 export const Watch = Product;
 
@@ -283,6 +304,7 @@ export {
   OrderVoucher,
   Banner,
   SystemSetting,
+  ProductReview,
 };
 
 export default {
@@ -322,4 +344,5 @@ export default {
   OrderVoucher,
   Banner,
   SystemSetting,
+  ProductReview,
 };

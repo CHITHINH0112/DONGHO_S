@@ -11,7 +11,7 @@ import {
   adminUpdateVoucher,
   adminDeleteVoucher,
 } from '../controllers/voucher.controller.js';
-import { verifyToken, optionalToken, authorizeRoles } from '../middlewares/auth.middleware.js';
+import { verifyToken, optionalToken, authorizeRoles, authorizePositions } from '../middlewares/auth.middleware.js';
 
 const router = Router();
 
@@ -42,9 +42,9 @@ router.post('/suggest-pos', verifyToken, authorizeRoles('admin', 'staff'), sugge
 // ==========================================
 router.get('/admin', verifyToken, authorizeRoles('admin', 'staff'), adminGetAllVouchers);
 router.get('/admin/:id', verifyToken, authorizeRoles('admin', 'staff'), adminGetVoucherById);
-router.post('/admin', verifyToken, authorizeRoles('admin'), adminCreateVoucher);
-router.put('/admin/:id', verifyToken, authorizeRoles('admin'), adminUpdateVoucher);
-router.delete('/admin/:id', verifyToken, authorizeRoles('admin'), adminDeleteVoucher);
+router.post('/admin', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager'), adminCreateVoucher);
+router.put('/admin/:id', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager'), adminUpdateVoucher);
+router.delete('/admin/:id', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager'), adminDeleteVoucher);
 
 export default router;
 

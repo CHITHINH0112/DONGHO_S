@@ -54,6 +54,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 import { hasPermission } from '@/utils/permissions';
 import { isValidVietnamPhone, normalizeVietnamPhone } from '@/utils/phoneValidator';
 
@@ -427,6 +428,23 @@ export default function OrdersPage() {
     fetchActiveShift();
     fetchProducts();
   }, []);
+
+  // Đồng bộ Realtime danh sách đơn hàng, ca trực & sản phẩm (không làm gián đoạn giỏ hàng POS / modal đang mở)
+  useRealtimeSync(
+    ['orders', 'inventory', 'shipments', 'shifts', 'returns'],
+    (evt) => {
+      if (['orders', 'shipments', 'returns'].includes(evt.topic)) {
+        fetchOrders();
+      }
+      if (evt.topic === 'shifts') {
+        fetchActiveShift();
+      }
+      if (evt.topic === 'inventory' || evt.topic === 'products') {
+        fetchProducts();
+      }
+    },
+    { debounceMs: 400 }
+  );
 
   // Helper: Status Configs & Badges
   const getOrderStatusConfig = (status: string) => {

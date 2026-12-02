@@ -1,6 +1,7 @@
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import adminService from '../services/admin.service.js';
+import realtimeService from '../services/realtime.service.js';
 
 // Nhân viên
 export const getStaffList = asyncHandler(async (req, res) => {
@@ -12,7 +13,7 @@ export const getStaffList = asyncHandler(async (req, res) => {
 });
 
 export const createStaff = asyncHandler(async (req, res) => {
-  const newStaff = await adminService.createStaff(req.body);
+  const newStaff = await adminService.createStaff(req.body, req.user);
   return successResponse(res, {
     statusCode: 201,
     message: 'Tạo tài khoản nhân viên thành công',
@@ -22,7 +23,7 @@ export const createStaff = asyncHandler(async (req, res) => {
 
 export const updateStaff = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const staff = await adminService.updateStaff(id, req.body);
+  const staff = await adminService.updateStaff(id, req.body, req.user);
   if (!staff) {
     return errorResponse(res, {
       statusCode: 404,
@@ -146,6 +147,10 @@ export const getBadgeCounts = asyncHandler(async (req, res) => {
   });
 });
 
+export const streamAdminEvents = (req, res) => {
+  realtimeService.registerSseClient(req, res);
+};
+
 export default {
   getStaffList,
   createStaff,
@@ -158,4 +163,5 @@ export default {
   getApprovals,
   getAuditLogs,
   getBadgeCounts,
+  streamAdminEvents,
 };

@@ -40,7 +40,7 @@ export const SerialNumber = sequelize.define('SerialNumber', {
     field: 'item_condition',
   },
   location: {
-    type: DataTypes.ENUM('warehouse', 'showroom'),
+    type: DataTypes.ENUM('warehouse', 'showroom', 'customer'),
     allowNull: false,
     defaultValue: 'warehouse',
   },

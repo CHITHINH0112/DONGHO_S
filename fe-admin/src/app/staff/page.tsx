@@ -601,7 +601,9 @@ export default function AccountManagementPage() {
             >
               <option value="all">Tất cả trạng thái</option>
               <option value="active">Đang hoạt động</option>
-              <option value="banned">{activeTab === 'customers' ? 'Bị khóa' : 'Tạm ngưng'}</option>
+              <option value={activeTab === 'customers' ? 'banned' : 'inactive'}>
+                {activeTab === 'customers' ? 'Bị khóa' : 'Tạm ngưng'}
+              </option>
             </select>
 
             <button

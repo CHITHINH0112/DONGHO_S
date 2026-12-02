@@ -1,4 +1,5 @@
 import { Feature, Product, ProductFeature } from '../models/index.js';
+import { emitAdminEvent } from './realtime.service.js';
 
 const slugify = (text) =>
   text
@@ -50,7 +51,9 @@ export const createFeature = async (data) => {
   } else {
     slug = slugify(slug);
   }
-  return await Feature.create({ name, slug });
+  const feat = await Feature.create({ name, slug });
+  emitAdminEvent({ topic: 'features', action: 'created', entityId: feat.id, positions: ['warehouse'] });
+  return feat;
 };
 
 export const updateFeature = async (id, data) => {
@@ -67,6 +70,7 @@ export const updateFeature = async (id, data) => {
   }
 
   await feature.update(updateData);
+  emitAdminEvent({ topic: 'features', action: 'updated', entityId: feature.id, positions: ['warehouse'] });
   return feature;
 };
 
@@ -76,6 +80,7 @@ export const deleteFeature = async (id) => {
 
   await ProductFeature.destroy({ where: { featureId: id } });
   await feature.destroy();
+  emitAdminEvent({ topic: 'features', action: 'deleted', entityId: Number(id), positions: ['warehouse'] });
   return true;
 };
 

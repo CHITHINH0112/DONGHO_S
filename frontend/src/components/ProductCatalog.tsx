@@ -41,6 +41,7 @@ export default function ProductCatalog() {
     isLimitedOnly: false,
     isNewOnly: false,
     search: "",
+
     sortBy: "featured",
   });
 
@@ -131,6 +132,7 @@ export default function ProductCatalog() {
   // Lọc sản phẩm theo tiêu chí
   const filteredWatches = useMemo(() => {
     return dbWatches.filter((w) => {
+
       // 1. Thương hiệu
       if (filters.brand !== "all" && w.brand.toLowerCase() !== filters.brand.toLowerCase()) {
         return false;
@@ -228,7 +230,7 @@ export default function ProductCatalog() {
     <section id="luxury-catalog" className="py-12 bg-[#fbf9f5] dark:bg-[#070e0a] relative transition-colors duration-400">
       <div className="max-w-7xl mx-auto px-6 sm:px-12 relative z-10">
         {/* Thanh Điều Khiển: Tìm Kiếm, Chế Độ Xem (3 Cột / Thẻ Ngang), Sắp Xếp */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-card/90 backdrop-blur-xl border border-[#d4af37]/25 shadow-lg flex flex-col md:flex-row items-center justify-between gap-4 mb-8">
+        <div className="relative z-30 p-4 sm:p-5 rounded-2xl bg-card/90 backdrop-blur-xl border border-[#d4af37]/25 shadow-lg flex flex-col md:flex-row items-center justify-between gap-4 mb-8">
           {/* Ô Tìm Kiếm */}
           <div className="relative w-full md:w-80">
             <FontAwesomeIcon
@@ -261,11 +263,10 @@ export default function ProductCatalog() {
                   watchAudio.tick();
                   setViewMode("grid");
                 }}
-                className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-mono transition-all cursor-pointer ${
-                  viewMode === "grid"
-                    ? "bg-[#006039] text-white shadow-xs font-bold"
-                    : "text-muted-foreground dark:text-white/60 hover:text-foreground dark:hover:text-white"
-                }`}
+                className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-mono transition-all cursor-pointer ${viewMode === "grid"
+                  ? "bg-[#006039] text-white shadow-xs font-bold"
+                  : "text-muted-foreground dark:text-white/60 hover:text-foreground dark:hover:text-white"
+                  }`}
                 title="Chế độ lưới: 3 sản phẩm / hàng"
                 aria-label="Chế độ lưới 3 sản phẩm"
               >
@@ -278,11 +279,10 @@ export default function ProductCatalog() {
                   watchAudio.tick();
                   setViewMode("horizontal");
                 }}
-                className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-mono transition-all cursor-pointer ${
-                  viewMode === "horizontal"
-                    ? "bg-[#006039] text-white shadow-xs font-bold"
-                    : "text-muted-foreground dark:text-white/60 hover:text-foreground dark:hover:text-white"
-                }`}
+                className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-mono transition-all cursor-pointer ${viewMode === "horizontal"
+                  ? "bg-[#006039] text-white shadow-xs font-bold"
+                  : "text-muted-foreground dark:text-white/60 hover:text-foreground dark:hover:text-white"
+                  }`}
                 title="Chế độ thẻ ngang chi tiết"
                 aria-label="Chế độ thẻ ngang chi tiết"
               >
@@ -327,7 +327,7 @@ export default function ProductCatalog() {
               </div>
 
               {isSortOpen && (
-                <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-card border border-border shadow-2xl p-1.5 z-50 animate-fadeIn backdrop-blur-xl">
+                <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-card dark:bg-[#0c1611] border border-[#d4af37]/30 shadow-2xl p-1.5 z-50 animate-fadeIn">
                   {SORT_OPTIONS.map((opt) => {
                     const isSelected = filters.sortBy === opt.value;
                     return (
@@ -338,11 +338,10 @@ export default function ProductCatalog() {
                           setFilters({ ...filters, sortBy: opt.value });
                           setIsSortOpen(false);
                         }}
-                        className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-mono flex items-center justify-between transition-colors cursor-pointer ${
-                          isSelected
-                            ? "bg-[#d4af37]/15 text-[#d4af37] font-bold"
-                            : "text-foreground hover:bg-muted/70 hover:text-[#d4af37]"
-                        }`}
+                        className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-mono flex items-center justify-between transition-colors cursor-pointer ${isSelected
+                          ? "bg-[#d4af37]/15 text-[#d4af37] font-bold"
+                          : "text-foreground hover:bg-muted/70 hover:text-[#d4af37]"
+                          }`}
                       >
                         <span>{opt.label}</span>
                         {isSelected && <FontAwesomeIcon icon={faCheck} className="w-3 h-3 text-[#d4af37]" />}
@@ -503,7 +502,7 @@ export default function ProductCatalog() {
             )}
           </div>
         </div>
-        </div>
-      </section>
+      </div>
+    </section>
   );
 }
