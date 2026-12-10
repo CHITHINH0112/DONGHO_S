@@ -88,7 +88,7 @@ Chỉ cần một câu lệnh duy nhất để khởi động toàn bộ 4 dịc
 
 ```bash
 # 1. Clone dự án và di chuyển vào thư mục gốc
-git clone https://github.com/namhang0159/DONGHO.git
+git clone https://github.com/CHITHINH0112/DONGHO_S.git
 cd DONGHO
 
 # 2. Khởi chạy toàn bộ hệ thống bằng Docker Compose
@@ -180,4 +180,4 @@ npm run dev
 ---
 
 ## 📜 Giấy Phép & Bản Quyền
-Dự án được xây dựng và phát triển bởi **[namhang0159](https://github.com/namhang0159)**. Mọi quyền được bảo lưu.
+Dự án được xây dựng và phát triển bởi **[CHITHINH0112](https://github.com/CHITHINH0112)**. Mọi quyền được bảo lưu.
