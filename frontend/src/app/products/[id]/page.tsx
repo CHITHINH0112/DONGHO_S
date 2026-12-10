@@ -11,7 +11,10 @@ interface PageProps {
 
 async function fetchWatchByIdOrSlug(idOrSlug: string): Promise<WatchItem | null> {
   try {
-    const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://127.0.0.1:5000';
+    const backendUrl =
+      (process.env.NEXT_PUBLIC_API_URL
+        ? process.env.NEXT_PUBLIC_API_URL.replace(/\/api\/v1\/?$/, '')
+        : process.env.NEXT_PUBLIC_BACKEND_URL) || 'http://127.0.0.1:5000';
     const res = await fetch(`${backendUrl}/api/v1/products/${idOrSlug}`, {
       cache: "no-store",
     });

@@ -227,7 +227,7 @@ export default function ProductCatalog() {
   }, [filters]);
 
   return (
-    <section id="luxury-catalog" className="py-12 bg-[#fbf9f5] dark:bg-[#070e0a] relative transition-colors duration-400">
+    <section id="luxury-catalog" className="py-12 bg-[#F3F0E9] dark:bg-[#070e0a] relative transition-colors duration-400">
       <div className="max-w-7xl mx-auto px-6 sm:px-12 relative z-10">
         {/* Thanh Điều Khiển: Tìm Kiếm, Chế Độ Xem (3 Cột / Thẻ Ngang), Sắp Xếp */}
         <div className="relative z-30 p-4 sm:p-5 rounded-2xl bg-card/90 backdrop-blur-xl border border-[#d4af37]/25 shadow-lg flex flex-col md:flex-row items-center justify-between gap-4 mb-8">

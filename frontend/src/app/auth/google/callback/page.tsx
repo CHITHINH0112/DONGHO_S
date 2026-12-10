@@ -67,30 +67,30 @@ export default function GoogleCallbackPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#070e0a] text-white flex flex-col items-center justify-center p-6 text-center select-none font-sans">
-      <div className="w-full max-w-sm p-8 rounded-3xl bg-[#0e1d14]/90 border border-[#d4af37]/30 shadow-2xl backdrop-blur-xl flex flex-col items-center">
-        <div className="w-14 h-14 rounded-2xl bg-white/[0.05] border border-white/[0.1] flex items-center justify-center mb-5 shadow-inner">
-          <FontAwesomeIcon icon={faGoogle} className="w-7 h-7 text-rose-400" />
+    <div className="min-h-screen bg-[#F3F0E9] dark:bg-[#070e0a] text-[#16201a] dark:text-white flex flex-col items-center justify-center p-6 text-center select-none font-sans">
+      <div className="w-full max-w-sm p-8 rounded-3xl bg-white dark:bg-[#0e1d14]/90 border border-[#d4af37]/30 shadow-2xl backdrop-blur-xl flex flex-col items-center">
+        <div className="w-14 h-14 rounded-2xl bg-[#f3efe6] dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.1] flex items-center justify-center mb-5 shadow-inner">
+          <FontAwesomeIcon icon={faGoogle} className="w-7 h-7 text-rose-500 dark:text-rose-400" />
         </div>
 
-        <h2 className="text-base font-semibold tracking-wider text-white uppercase font-mono">
+        <h2 className="text-base font-semibold tracking-wider text-[#16201a] dark:text-white uppercase font-mono">
           Google Identity Gateway
         </h2>
-        <p className="text-xs text-white/60 mt-2 mb-6 font-light font-mono leading-relaxed">
+        <p className="text-xs text-[#5a665e] dark:text-white/60 mt-2 mb-6 font-light font-mono leading-relaxed">
           {message}
         </p>
 
         {status === "loading" && (
-          <FontAwesomeIcon icon={faSpinner} className="w-6 h-6 text-[#d4af37] animate-spin" />
+          <FontAwesomeIcon icon={faSpinner} className="w-6 h-6 text-[#9a761c] dark:text-[#d4af37] animate-spin" />
         )}
         {status === "success" && (
-          <FontAwesomeIcon icon={faCircleCheck} className="w-6 h-6 text-emerald-400 animate-bounce" />
+          <FontAwesomeIcon icon={faCircleCheck} className="w-6 h-6 text-emerald-600 dark:text-emerald-400 animate-bounce" />
         )}
         {status === "error" && (
-          <FontAwesomeIcon icon={faCircleExclamation} className="w-6 h-6 text-rose-400" />
+          <FontAwesomeIcon icon={faCircleExclamation} className="w-6 h-6 text-rose-500 dark:text-rose-400" />
         )}
 
-        <div className="text-[10px] font-mono text-white/40 mt-8 tracking-widest uppercase">
+        <div className="text-[10px] font-mono text-[#5a665e]/70 dark:text-white/40 mt-8 tracking-widest uppercase">
           BRU_WATCH • SWISS BOUTIQUE
         </div>
       </div>

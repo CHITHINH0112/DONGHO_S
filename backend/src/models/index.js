@@ -30,9 +30,7 @@ import PaymentTransaction from './paymentTransaction.model.js';
 
 // 4. Nhóm Bảo hành & Dịch vụ
 import WatchService from './watchService.model.js';
-import RepairTicket from './repairTicket.model.js';
 import Warranty from './warranty.model.js';
-import WarrantyClaim from './warrantyClaim.model.js';
 import ServiceBooking from './serviceBooking.model.js';
 import ServiceTicket from './serviceTicket.model.js';
 import ServiceTicketItem from './serviceTicketItem.model.js';
@@ -192,25 +190,11 @@ Shipment.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
 Shipment.belongsTo(Admin, { foreignKey: 'warehouse_staff_id', as: 'warehouseStaff' });
 Shipment.belongsTo(Admin, { foreignKey: 'approved_by_admin_id', as: 'approvedByAdmin' });
 
-// --- Repair Tickets ---
-RepairTicket.belongsTo(SerialNumber, { foreignKey: 'serial_number_id', as: 'serialNumber' });
-RepairTicket.belongsTo(User, { foreignKey: 'customer_id', as: 'customer', onDelete: 'SET NULL' });
-RepairTicket.belongsTo(Admin, { foreignKey: 'staff_id', as: 'staff', onDelete: 'SET NULL' });
-RepairTicket.belongsTo(WatchService, { foreignKey: 'service_id', as: 'service' });
-
 // --- Warranties ---
 Warranty.belongsTo(SerialNumber, { foreignKey: 'serial_number_id', as: 'serialNumber' });
 Warranty.belongsTo(User, { foreignKey: 'user_id', as: 'user', onDelete: 'SET NULL' });
 Warranty.belongsTo(Order, { foreignKey: 'order_id', as: 'order', onDelete: 'SET NULL' });
 Order.hasMany(Warranty, { foreignKey: 'order_id', as: 'warranties' });
-
-// --- Warranty Claims ---
-WarrantyClaim.belongsTo(SerialNumber, { foreignKey: 'serial_number_id', as: 'serialNumber' });
-WarrantyClaim.belongsTo(Warranty, { foreignKey: 'warranty_id', as: 'warranty', onDelete: 'SET NULL' });
-WarrantyClaim.belongsTo(User, { foreignKey: 'customer_id', as: 'customer', onDelete: 'SET NULL' });
-WarrantyClaim.belongsTo(Admin, { foreignKey: 'staff_id', as: 'staff', onDelete: 'SET NULL' });
-WarrantyClaim.belongsTo(WatchService, { foreignKey: 'service_id', as: 'service', onDelete: 'SET NULL' });
-WatchService.hasMany(WarrantyClaim, { foreignKey: 'service_id', as: 'claims' });
 
 // --- Service Bookings (Đặt lịch bảo dưỡng & VIP Salon) ---
 ServiceBooking.belongsTo(User, { foreignKey: 'user_id', as: 'user', onDelete: 'SET NULL' });
@@ -292,9 +276,7 @@ export {
   Shipment,
   PaymentTransaction,
   WatchService,
-  RepairTicket,
   Warranty,
-  WarrantyClaim,
   ServiceBooking,
   ServiceTicket,
   ServiceTicketItem,
@@ -332,9 +314,7 @@ export default {
   Shipment,
   PaymentTransaction,
   WatchService,
-  RepairTicket,
   Warranty,
-  WarrantyClaim,
   ServiceBooking,
   ServiceTicket,
   ServiceTicketItem,

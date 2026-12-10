@@ -105,21 +105,28 @@ export default function ProductFilterSidebar({
 }: ProductFilterSidebarProps) {
   const displayBrands = brandsList && brandsList.length > 1 ? brandsList : BRANDS;
 
+  const getOptionBtnClass = (isSelected: boolean) =>
+    `w-full text-left px-3 py-2 rounded-xl flex items-center justify-between transition-all cursor-pointer ${
+      isSelected
+        ? "bg-[#006039] text-white shadow-sm font-semibold dark:bg-[#d4af37]/15 dark:text-[#d4af37] dark:border dark:border-[#d4af37]/40"
+        : "text-slate-700 dark:text-stone-300 hover:bg-[#efeadd] dark:hover:bg-white/[0.04] border border-transparent"
+    }`;
+
   const content = (
     <div className="space-y-6 text-xs font-mono">
       {/* Header and Reset */}
-      <div className="flex items-center justify-between pb-4 border-b border-border/80 dark:border-[#d4af37]/20">
-        <div className="flex items-center gap-2 text-sm font-serif font-bold text-foreground tracking-wide">
-          <FontAwesomeIcon icon={faFilter} className="w-3.5 h-3.5 text-[#d4af37]" />
+      <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#e7e1d4] dark:border-[#d4af37]/20">
+        <div className="flex items-center gap-2 text-sm font-serif font-semibold text-slate-900 dark:text-white tracking-wide whitespace-nowrap">
+          <FontAwesomeIcon icon={faFilter} className="w-3.5 h-3.5 text-[#006039] dark:text-[#d4af37]" />
           <span>Bộ Lọc Kiệt Tác</span>
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/25 ml-1">
+          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[#006039]/10 dark:bg-[#d4af37]/15 text-[#006039] dark:text-[#d4af37] border border-[#006039]/20 dark:border-[#d4af37]/25 font-semibold">
             {totalResults}
           </span>
         </div>
         <button
           type="button"
           onClick={onReset}
-          className="text-[11px] text-muted-foreground hover:text-[#d4af37] transition-colors flex items-center gap-1.5 cursor-pointer"
+          className="text-[11px] text-slate-500 dark:text-stone-400 hover:text-[#006039] dark:hover:text-[#d4af37] transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
         >
           <FontAwesomeIcon icon={faRotateLeft} className="w-3 h-3" />
           <span>Đặt lại</span>
@@ -128,7 +135,7 @@ export default function ProductFilterSidebar({
 
       {/* Brand Filter */}
       <div>
-        <label className="block text-[11px] uppercase tracking-wider text-[#d4af37] font-semibold mb-2.5 flex items-center gap-1.5">
+        <label className="text-[11px] uppercase tracking-wider text-[#8c6918] dark:text-[#d4af37] font-semibold mb-2.5 flex items-center gap-1.5">
           <FontAwesomeIcon icon={faCrown} className="w-3 h-3" />
           <span>Thương Hiệu</span>
         </label>
@@ -140,14 +147,15 @@ export default function ProductFilterSidebar({
                 key={b.id}
                 type="button"
                 onClick={() => onChange({ ...filters, brand: b.id })}
-                className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between transition-all cursor-pointer ${
-                  isSelected
-                    ? "bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/40 font-bold"
-                    : "text-foreground/80 hover:bg-muted/60 dark:hover:bg-white/[0.04] border border-transparent"
-                }`}
+                className={getOptionBtnClass(isSelected)}
               >
                 <span className="flex items-center gap-2 truncate">
-                  <FontAwesomeIcon icon={b.icon || faCrown} className="w-3 h-3 text-[#d4af37]/80 shrink-0" />
+                  <FontAwesomeIcon
+                    icon={b.icon || faCrown}
+                    className={`w-3 h-3 shrink-0 ${
+                      isSelected ? "text-[#d4af37]" : "text-[#9a741e]/80 dark:text-[#d4af37]/80"
+                    }`}
+                  />
                   <span className="truncate">{b.label}</span>
                 </span>
                 {isSelected && <FontAwesomeIcon icon={faCheck} className="w-3 h-3 text-[#d4af37]" />}
@@ -159,7 +167,7 @@ export default function ProductFilterSidebar({
 
       {/* Price Range Filter */}
       <div>
-        <label className="block text-[11px] uppercase tracking-wider text-[#d4af37] font-semibold mb-2.5 flex items-center gap-1.5">
+        <label className="text-[11px] uppercase tracking-wider text-[#8c6918] dark:text-[#d4af37] font-semibold mb-2.5 flex items-center gap-1.5">
           <FontAwesomeIcon icon={faGem} className="w-3 h-3" />
           <span>Khoảng Giá</span>
         </label>
@@ -171,11 +179,7 @@ export default function ProductFilterSidebar({
                 key={pr.id}
                 type="button"
                 onClick={() => onChange({ ...filters, priceRange: pr.id })}
-                className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between transition-all cursor-pointer ${
-                  isSelected
-                    ? "bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/40 font-bold"
-                    : "text-foreground/80 hover:bg-muted/60 dark:hover:bg-white/[0.04] border border-transparent"
-                }`}
+                className={getOptionBtnClass(isSelected)}
               >
                 <span className="truncate">{pr.label}</span>
                 {isSelected && <FontAwesomeIcon icon={faCheck} className="w-3 h-3 text-[#d4af37]" />}
@@ -186,14 +190,14 @@ export default function ProductFilterSidebar({
       </div>
 
       {/* THÔNG TIN CỖ MÁY */}
-      <div className="pt-3 border-t border-border/80 dark:border-[#d4af37]/15 space-y-6">
-        <div className="text-[10px] font-mono tracking-[0.2em] uppercase text-muted-foreground font-semibold">
+      <div className="pt-3 border-t border-[#e7e1d4] dark:border-[#d4af37]/15 space-y-6">
+        <div className="text-[10px] font-mono tracking-[0.2em] uppercase text-slate-500 dark:text-stone-400 font-semibold">
           Thông Tin Cỗ Máy & Chi Tiết
         </div>
 
         {/* 1. Loại cỗ máy (Movement) */}
         <div>
-          <label className="block text-[11px] uppercase tracking-wider text-[#d4af37] font-semibold mb-2.5 flex items-center gap-1.5">
+          <label className="text-[11px] uppercase tracking-wider text-[#8c6918] dark:text-[#d4af37] font-semibold mb-2.5 flex items-center gap-1.5">
             <FontAwesomeIcon icon={faGears} className="w-3 h-3" />
             <span>Loại Bộ Máy</span>
           </label>
@@ -205,11 +209,7 @@ export default function ProductFilterSidebar({
                   key={m.id}
                   type="button"
                   onClick={() => onChange({ ...filters, movement: m.id })}
-                  className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/40 font-bold"
-                      : "text-foreground/80 hover:bg-muted/60 dark:hover:bg-white/[0.04] border border-transparent"
-                  }`}
+                  className={getOptionBtnClass(isSelected)}
                 >
                   <span className="truncate">{m.label}</span>
                   {isSelected && <FontAwesomeIcon icon={faCheck} className="w-3 h-3 text-[#d4af37]" />}
@@ -221,7 +221,7 @@ export default function ProductFilterSidebar({
 
         {/* 2. Kích thước mặt số (Diameter) */}
         <div>
-          <label className="block text-[11px] uppercase tracking-wider text-[#d4af37] font-semibold mb-2.5 flex items-center gap-1.5">
+          <label className="text-[11px] uppercase tracking-wider text-[#8c6918] dark:text-[#d4af37] font-semibold mb-2.5 flex items-center gap-1.5">
             <FontAwesomeIcon icon={faRulerCombined} className="w-3 h-3" />
             <span>Kích Thước Mặt Số</span>
           </label>
@@ -233,11 +233,7 @@ export default function ProductFilterSidebar({
                   key={dia.id}
                   type="button"
                   onClick={() => onChange({ ...filters, diameter: dia.id })}
-                  className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/40 font-bold"
-                      : "text-foreground/80 hover:bg-muted/60 dark:hover:bg-white/[0.04] border border-transparent"
-                  }`}
+                  className={getOptionBtnClass(isSelected)}
                 >
                   <span className="truncate">{dia.label}</span>
                   {isSelected && <FontAwesomeIcon icon={faCheck} className="w-3 h-3 text-[#d4af37]" />}
@@ -249,7 +245,7 @@ export default function ProductFilterSidebar({
 
         {/* 3. Chất liệu thân vỏ & niềng (Material) */}
         <div>
-          <label className="block text-[11px] uppercase tracking-wider text-[#d4af37] font-semibold mb-2.5 flex items-center gap-1.5">
+          <label className="text-[11px] uppercase tracking-wider text-[#8c6918] dark:text-[#d4af37] font-semibold mb-2.5 flex items-center gap-1.5">
             <FontAwesomeIcon icon={faShieldHalved} className="w-3 h-3" />
             <span>Chất Liệu Thân Vỏ</span>
           </label>
@@ -261,11 +257,7 @@ export default function ProductFilterSidebar({
                   key={mat.id}
                   type="button"
                   onClick={() => onChange({ ...filters, material: mat.id })}
-                  className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/40 font-bold"
-                      : "text-foreground/80 hover:bg-muted/60 dark:hover:bg-white/[0.04] border border-transparent"
-                  }`}
+                  className={getOptionBtnClass(isSelected)}
                 >
                   <span className="truncate">{mat.label}</span>
                   {isSelected && <FontAwesomeIcon icon={faCheck} className="w-3 h-3 text-[#d4af37]" />}
@@ -277,7 +269,7 @@ export default function ProductFilterSidebar({
 
         {/* 4. Khả năng kháng nước (Water Resistance) */}
         <div>
-          <label className="block text-[11px] uppercase tracking-wider text-[#d4af37] font-semibold mb-2.5 flex items-center gap-1.5">
+          <label className="text-[11px] uppercase tracking-wider text-[#8c6918] dark:text-[#d4af37] font-semibold mb-2.5 flex items-center gap-1.5">
             <FontAwesomeIcon icon={faWater} className="w-3 h-3" />
             <span>Khả Năng Kháng Nước</span>
           </label>
@@ -289,11 +281,7 @@ export default function ProductFilterSidebar({
                   key={wr.id}
                   type="button"
                   onClick={() => onChange({ ...filters, waterResistance: wr.id })}
-                  className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/40 font-bold"
-                      : "text-foreground/80 hover:bg-muted/60 dark:hover:bg-white/[0.04] border border-transparent"
-                  }`}
+                  className={getOptionBtnClass(isSelected)}
                 >
                   <span className="truncate">{wr.label}</span>
                   {isSelected && <FontAwesomeIcon icon={faCheck} className="w-3 h-3 text-[#d4af37]" />}
@@ -305,9 +293,9 @@ export default function ProductFilterSidebar({
       </div>
 
       {/* Toggles */}
-      <div className="pt-3 border-t border-border/80 dark:border-[#d4af37]/15 space-y-3">
+      <div className="pt-3 border-t border-[#e7e1d4] dark:border-[#d4af37]/15 space-y-3">
         <label className="flex items-center justify-between cursor-pointer group">
-          <span className="text-foreground/80 group-hover:text-foreground transition-colors">
+          <span className="text-slate-700 dark:text-stone-300 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
             Chỉ xem Phiên Bản Giới Hạn
           </span>
           <input
@@ -316,12 +304,12 @@ export default function ProductFilterSidebar({
             onChange={(e) =>
               onChange({ ...filters, isLimitedOnly: e.target.checked })
             }
-            className="w-4 h-4 rounded bg-background border-border text-[#d4af37] focus:ring-0 cursor-pointer accent-[#d4af37]"
+            className="w-4 h-4 rounded bg-white border-[#d6cfc2] text-[#006039] focus:ring-0 cursor-pointer accent-[#006039] dark:accent-[#d4af37]"
           />
         </label>
 
         <label className="flex items-center justify-between cursor-pointer group">
-          <span className="text-foreground/80 group-hover:text-foreground transition-colors">
+          <span className="text-slate-700 dark:text-stone-300 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
             Chỉ xem Mẫu Mới Về (New Arrival)
           </span>
           <input
@@ -330,7 +318,7 @@ export default function ProductFilterSidebar({
             onChange={(e) =>
               onChange({ ...filters, isNewOnly: e.target.checked })
             }
-            className="w-4 h-4 rounded bg-background border-border text-[#d4af37] focus:ring-0 cursor-pointer accent-[#d4af37]"
+            className="w-4 h-4 rounded bg-white border-[#d6cfc2] text-[#006039] focus:ring-0 cursor-pointer accent-[#006039] dark:accent-[#d4af37]"
           />
         </label>
       </div>
@@ -341,7 +329,7 @@ export default function ProductFilterSidebar({
     <>
       {/* Desktop Sticky Sidebar */}
       <aside className="hidden lg:block w-72 shrink-0">
-        <div className="sticky top-28 p-6 rounded-3xl bg-card/95 backdrop-blur-xl border border-border shadow-xl dark:bg-[#0c1611]/90 dark:border-[#d4af37]/20">
+        <div className="sticky top-28 p-6 rounded-3xl bg-[#FAF8F4] backdrop-blur-xl border border-[#e3dccf] shadow-[0_14px_38px_-12px_rgba(22,32,26,0.10)] dark:bg-[#0c1611]/90 dark:border-[#d4af37]/20">
           {content}
         </div>
       </aside>
@@ -353,24 +341,24 @@ export default function ProductFilterSidebar({
             className="fixed inset-0 bg-black/80 backdrop-blur-sm"
             onClick={onCloseMobile}
           />
-          <div className="relative ml-auto w-full max-w-sm h-full bg-card border-l border-border dark:bg-[#0c1611] dark:border-[#d4af37]/25 p-6 overflow-y-auto shadow-2xl z-10">
-            <div className="flex items-center justify-between pb-4 mb-4 border-b border-border dark:border-[#d4af37]/20">
-              <span className="font-serif text-lg font-bold text-foreground">
+          <div className="relative ml-auto w-full max-w-sm h-full bg-[#FAF8F4] border-l border-[#e3dccf] dark:bg-[#0c1611] dark:border-[#d4af37]/25 p-6 overflow-y-auto shadow-2xl z-10">
+            <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#e7e1d4] dark:border-[#d4af37]/20">
+              <span className="font-serif text-lg font-bold text-slate-900 dark:text-white">
                 Bộ Lọc Kiệt Tác
               </span>
               <button
                 onClick={onCloseMobile}
-                className="w-8 h-8 rounded-full bg-muted/60 border border-border flex items-center justify-center text-foreground/80 hover:text-[#d4af37] cursor-pointer"
+                className="w-8 h-8 rounded-full bg-[#efeadd] dark:bg-white/[0.06] border border-[#e3dccf] dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-white/80 hover:text-[#006039] dark:hover:text-[#d4af37] cursor-pointer"
                 aria-label="Đóng bộ lọc"
               >
                 <FontAwesomeIcon icon={faXmark} className="w-4 h-4" />
               </button>
             </div>
             {content}
-            <div className="mt-8 pt-4 border-t border-border dark:border-[#d4af37]/20">
+            <div className="mt-8 pt-4 border-t border-[#e7e1d4] dark:border-[#d4af37]/20">
               <button
                 onClick={onCloseMobile}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-[#d4af37] to-[#b38f28] text-black font-semibold text-xs uppercase tracking-wider cursor-pointer"
+                className="w-full py-3 rounded-xl bg-[#006039] hover:bg-[#007a48] text-white dark:bg-gradient-to-r dark:from-[#d4af37] dark:to-[#b38f28] dark:text-black font-semibold text-xs uppercase tracking-wider cursor-pointer shadow-md"
               >
                 Áp Dụng ({totalResults} Kiệt Tác)
               </button>

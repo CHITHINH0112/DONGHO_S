@@ -36,16 +36,16 @@ router.get('/:id', getShiftDetail);
 router.post('/first-shift', authorizePositions('manager'), openFirstShift);
 
 // 4. Thu ngân mở ca tiếp theo (Kế thừa tiền chốt từ ca trước)
-router.post('/subsequent-shift', openSubsequentShift);
+router.post('/subsequent-shift', authorizePositions('manager', 'sales'), openSubsequentShift);
 
 // 5. Thu ngân kiểm đếm két và xác nhận (Khớp hoặc Báo sai lệch)
-router.post('/:id/confirm-cash', confirmOpeningCash);
+router.post('/:id/confirm-cash', authorizePositions('manager', 'sales'), confirmOpeningCash);
 
 // 6. Admin giải quyết & phê duyệt sai lệch quỹ đầu ca
 router.put('/:id/resolve-discrepancy', authorizePositions('manager'), adminResolveDiscrepancy);
 
 // 7. Thu ngân chốt ca & đóng két
-router.post('/:id/close', closeShift);
+router.post('/:id/close', authorizePositions('manager', 'sales'), closeShift);
 
 export default router;
 

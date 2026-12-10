@@ -163,30 +163,30 @@ export default function ReviewModal({ target, onClose, onSuccess }: ReviewModalP
   const activeRating = hoverRating || rating;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-      <div className="w-full max-w-lg rounded-3xl bg-[#07110c] border border-[#d4af37]/30 shadow-2xl p-6 text-stone-100 max-h-[90vh] overflow-y-auto space-y-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 dark:bg-black/80 backdrop-blur-sm animate-fadeIn">
+      <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#07110c] border border-[#d4af37]/30 shadow-2xl p-6 text-[#16201a] dark:text-stone-100 max-h-[90vh] overflow-y-auto space-y-5">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.08]">
+        <div className="flex items-start justify-between gap-3 pb-4 border-b border-black/[0.08] dark:border-white/[0.08]">
           <div>
-            <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#d4af37]">
+            <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#9a761c] dark:text-[#d4af37]">
               CHỨNG NHẬN CHỦ NHÂN SỞ HỮU
             </span>
-            <h3 className="font-serif text-xl font-normal text-white mt-0.5">
+            <h3 className="font-serif text-xl font-medium dark:font-normal text-[#16201a] dark:text-white mt-0.5">
               {isEditMode ? "Chỉnh Sửa Đánh Giá" : "Đánh Giá Tuyệt Tác Đã Mua"}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/[0.04] hover:bg-white/[0.1] text-stone-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full bg-black/[0.04] dark:bg-white/[0.04] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] text-[#5a665e] dark:text-stone-400 hover:text-[#16201a] dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
           >
             <FontAwesomeIcon icon={faXmark} className="text-sm" />
           </button>
         </div>
 
         {/* Product info */}
-        <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-black/40 border border-white/[0.06]">
-          <div className="relative w-14 h-14 rounded-xl bg-black/60 border border-[#d4af37]/20 overflow-hidden shrink-0">
+        <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-[#f7f4ec] dark:bg-black/40 border border-black/[0.06] dark:border-white/[0.06]">
+          <div className="relative w-14 h-14 rounded-xl bg-white dark:bg-black/60 border border-[#d4af37]/25 overflow-hidden shrink-0">
             <Image
               src={normalizeImageUrl(target.imageUrl)}
               alt={target.productName}
@@ -196,8 +196,8 @@ export default function ReviewModal({ target, onClose, onSuccess }: ReviewModalP
             />
           </div>
           <div className="min-w-0">
-            <p className="font-serif text-sm text-white truncate">{target.productName}</p>
-            <p className="text-[11px] font-mono text-stone-400 mt-0.5">
+            <p className="font-serif text-sm font-medium text-[#16201a] dark:text-white truncate">{target.productName}</p>
+            <p className="text-[11px] font-mono text-[#5a665e] dark:text-stone-400 mt-0.5">
               Đơn #{target.orderCode}
               {target.variantLabel ? ` • ${target.variantLabel}` : ""}
               {target.variantSku ? ` • ${target.variantSku}` : ""}
@@ -206,15 +206,15 @@ export default function ReviewModal({ target, onClose, onSuccess }: ReviewModalP
         </div>
 
         {errorMsg && (
-          <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-300">
+          <div className="p-3 rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/30 text-xs text-red-700 dark:text-red-300">
             {errorMsg}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Star selector */}
-          <div className="text-center p-4 rounded-2xl bg-white/[0.02] border border-white/[0.06] space-y-2">
-            <span className="text-xs font-mono text-stone-400 block">
+          <div className="text-center p-4 rounded-2xl bg-[#f7f4ec] dark:bg-white/[0.02] border border-black/[0.06] dark:border-white/[0.06] space-y-2">
+            <span className="text-xs font-mono text-[#5a665e] dark:text-stone-400 block">
               Mức độ hài lòng của Quý khách
             </span>
             <div className="flex items-center justify-center gap-2.5 py-1">
@@ -230,20 +230,20 @@ export default function ReviewModal({ target, onClose, onSuccess }: ReviewModalP
                   <FontAwesomeIcon
                     icon={faStar}
                     className={`text-2xl transition-colors ${
-                      star <= activeRating ? "text-[#d4af37]" : "text-stone-700"
+                      star <= activeRating ? "text-[#d4af37]" : "text-stone-300 dark:text-stone-700"
                     }`}
                   />
                 </button>
               ))}
             </div>
-            <span className="text-xs font-medium text-[#d4af37] block">
+            <span className="text-xs font-medium text-[#9a761c] dark:text-[#d4af37] block">
               {RATING_LABELS[activeRating] || ""}
             </span>
           </div>
 
           {/* Short title */}
           <div>
-            <label className="block text-xs font-mono text-stone-300 mb-1.5">
+            <label className="block text-xs font-mono text-[#5a665e] dark:text-stone-300 mb-1.5">
               Tiêu đề ngắn (Tùy chọn)
             </label>
             <input
@@ -252,13 +252,13 @@ export default function ReviewModal({ target, onClose, onSuccess }: ReviewModalP
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="VD: Hoàn thiện tinh xảo, lên tay cực kỳ sang trọng..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/[0.1] text-xs text-white placeholder-stone-500 focus:outline-none focus:border-[#d4af37]"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#f7f4ec] dark:bg-black/50 border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white placeholder:text-[#5a665e]/60 dark:placeholder-stone-500 focus:outline-none focus:border-[#d4af37]"
             />
           </div>
 
           {/* Detailed comment */}
           <div>
-            <label className="block text-xs font-mono text-stone-300 mb-1.5">
+            <label className="block text-xs font-mono text-[#5a665e] dark:text-stone-300 mb-1.5">
               Nhận xét chi tiết về đồng hồ & dịch vụ
             </label>
             <textarea
@@ -266,21 +266,21 @@ export default function ReviewModal({ target, onClose, onSuccess }: ReviewModalP
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder="Chia sẻ trải nghiệm thực tế về độ hoàn thiện, độ chính xác bộ máy, đóng gói giao hàng..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/[0.1] text-xs text-white placeholder-stone-500 focus:outline-none focus:border-[#d4af37] resize-none"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#f7f4ec] dark:bg-black/50 border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white placeholder:text-[#5a665e]/60 dark:placeholder-stone-500 focus:outline-none focus:border-[#d4af37] resize-none"
             />
           </div>
 
           {/* Photo upload */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-mono text-stone-300">
+              <label className="text-xs font-mono text-[#5a665e] dark:text-stone-300">
                 Hình ảnh thực tế trên tay ({images.length}/4)
               </label>
               <button
                 type="button"
                 disabled={uploading || images.length >= 4}
                 onClick={() => fileInputRef.current?.click()}
-                className="px-3 py-1.5 rounded-xl bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#d4af37] border border-[#d4af37]/30 text-[11px] font-mono flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#9a761c] dark:text-[#d4af37] border border-[#d4af37]/30 text-[11px] font-mono flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
               >
                 <FontAwesomeIcon
                   icon={uploading ? faSpinner : faCamera}
@@ -303,7 +303,7 @@ export default function ReviewModal({ target, onClose, onSuccess }: ReviewModalP
                 {images.map((imgUrl, idx) => (
                   <div
                     key={idx}
-                    className="relative w-16 h-16 rounded-xl bg-black/60 border border-white/[0.1] overflow-hidden group"
+                    className="relative w-16 h-16 rounded-xl bg-[#f7f4ec] dark:bg-black/60 border border-black/[0.1] dark:border-white/[0.1] overflow-hidden group"
                   >
                     <Image
                       src={normalizeImageUrl(imgUrl)}
@@ -328,8 +328,8 @@ export default function ReviewModal({ target, onClose, onSuccess }: ReviewModalP
             )}
           </div>
 
-          <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-start gap-2 text-[11px] text-stone-400">
-            <FontAwesomeIcon icon={faCircleInfo} className="text-[#d4af37] mt-0.5 shrink-0" />
+          <div className="p-3 rounded-xl bg-[#f3efe6] dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.06] flex items-start gap-2 text-[11px] text-[#5a665e] dark:text-stone-400">
+            <FontAwesomeIcon icon={faCircleInfo} className="text-[#9a761c] dark:text-[#d4af37] mt-0.5 shrink-0" />
             <span>
               Đánh giá sẽ được Quản trị viên kiểm duyệt trước khi hiển thị công khai trên trang sản phẩm.
             </span>
@@ -339,7 +339,7 @@ export default function ReviewModal({ target, onClose, onSuccess }: ReviewModalP
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs font-mono cursor-pointer"
+              className="px-4 py-2.5 rounded-xl bg-[#f3efe6] dark:bg-white/[0.05] hover:bg-[#e8e1d2] dark:hover:bg-white/[0.1] text-[#16201a] dark:text-stone-300 text-xs font-mono cursor-pointer"
             >
               Đóng
             </button>

@@ -27,6 +27,7 @@ export const metadata: Metadata = {
 
 import { AdminAuthProvider } from "@/context/AdminAuthContext";
 import { AdminRealtimeProvider } from "@/context/AdminRealtimeContext";
+import { AdminThemeProvider } from "@/context/AdminThemeContext";
 
 export default function RootLayout({
   children,
@@ -34,11 +35,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi" className={`${playfair.variable} ${jakarta.variable} dark`}>
-      <body className="min-h-screen bg-[#070e0a] text-[#f4f6f5] font-sans antialiased selection:bg-[#d4af37]/20 selection:text-[#d4af37]">
-        <AdminAuthProvider>
-          <AdminRealtimeProvider>{children}</AdminRealtimeProvider>
-        </AdminAuthProvider>
+    <html lang="vi" className={`${playfair.variable} ${jakarta.variable} dark`} suppressHydrationWarning>
+      <body className="min-h-screen bg-[#F3F0E9] dark:bg-[#070e0a] text-[#111827] dark:text-[#f4f6f5] font-sans antialiased selection:bg-[#d4af37]/20 selection:text-[#9a741e] dark:selection:text-[#d4af37] transition-colors duration-300">
+        <AdminThemeProvider>
+          <AdminAuthProvider>
+            <AdminRealtimeProvider>{children}</AdminRealtimeProvider>
+          </AdminAuthProvider>
+        </AdminThemeProvider>
       </body>
     </html>
   );

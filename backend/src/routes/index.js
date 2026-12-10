@@ -29,6 +29,7 @@ import orderReturnRouter from './orderReturn.route.js';
 import systemSettingRouter from './systemSetting.route.js';
 import reviewRouter from './review.route.js';
 import notificationRouter from './notification.route.js';
+import aiRouter from './ai.route.js';
 
 const router = express.Router();
 
@@ -106,5 +107,6 @@ router.use('/order-returns', orderReturnRouter);
 router.use('/settings', systemSettingRouter);
 router.use('/reviews', reviewRouter);
 router.use('/notifications', notificationRouter);
+router.use('/ai', aiRouter);
 
 export default router;

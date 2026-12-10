@@ -197,14 +197,14 @@ export default function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2.5 w-[340px] sm:w-[410px] rounded-2xl bg-[#09130e]/95 border border-[#d4af37]/30 shadow-2xl text-white backdrop-blur-2xl z-50 animate-fadeIn overflow-hidden">
+        <div className="absolute right-0 mt-2.5 w-[340px] sm:w-[410px] rounded-2xl bg-white/95 dark:bg-[#09130e]/95 border border-[#d4af37]/30 shadow-2xl text-[#16201a] dark:text-white backdrop-blur-2xl z-50 animate-fadeIn overflow-hidden">
           {/* Popover Header */}
-          <div className="px-4 py-3.5 border-b border-white/[0.08] flex items-center justify-between gap-2 bg-black/25">
+          <div className="px-4 py-3.5 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 bg-[#f3efe6]/70 dark:bg-black/25">
             <div>
-              <h4 className="font-serif text-sm font-normal text-white">
+              <h4 className="font-serif text-sm font-medium dark:font-normal text-[#16201a] dark:text-white">
                 Trung Tâm Thông Báo
               </h4>
-              <p className="text-[10px] font-mono text-stone-400">
+              <p className="text-[10px] font-mono text-[#5a665e] dark:text-stone-400">
                 Đơn hàng • Bảo hành • Sửa chữa • Đánh giá ({unreadCount} chưa đọc)
               </p>
             </div>
@@ -213,7 +213,7 @@ export default function NotificationBell() {
                 <button
                   type="button"
                   onClick={markAllRead}
-                  className="px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-[#d4af37]/20 text-[10px] font-mono text-[#d4af37] flex items-center gap-1 cursor-pointer transition-colors"
+                  className="px-2.5 py-1 rounded-lg bg-black/[0.04] dark:bg-white/[0.05] hover:bg-[#d4af37]/20 text-[10px] font-mono text-[#9a761c] dark:text-[#d4af37] flex items-center gap-1 cursor-pointer transition-colors"
                   title="Đánh dấu tất cả đã đọc"
                 >
                   <FontAwesomeIcon icon={faCheckDouble} className="text-[9px]" />
@@ -223,7 +223,7 @@ export default function NotificationBell() {
               <button
                 type="button"
                 onClick={fetchNotifications}
-                className="w-7 h-7 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-lg bg-black/[0.04] dark:bg-white/[0.05] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] text-[#5a665e] dark:text-stone-300 flex items-center justify-center cursor-pointer"
                 title="Làm mới"
               >
                 <FontAwesomeIcon
@@ -235,7 +235,7 @@ export default function NotificationBell() {
           </div>
 
           {/* Tabs Filter */}
-          <div className="px-3 py-2 border-b border-white/[0.06] flex items-center gap-1.5 overflow-x-auto bg-black/15">
+          <div className="px-3 py-2 border-b border-black/[0.05] dark:border-white/[0.06] flex items-center gap-1.5 overflow-x-auto bg-[#F3F0E9] dark:bg-black/15">
             {[
               { id: "all", label: "Tất cả" },
               { id: "order", label: "Đơn hàng" },
@@ -248,8 +248,8 @@ export default function NotificationBell() {
                 onClick={() => setActiveTab(tab.id as any)}
                 className={`px-2.5 py-1 rounded-lg text-[10px] font-mono whitespace-nowrap transition-colors cursor-pointer ${
                   activeTab === tab.id
-                    ? "bg-[#d4af37]/20 text-[#d4af37] border border-[#d4af37]/40"
-                    : "text-stone-400 hover:text-white bg-white/[0.03] border border-white/[0.05]"
+                    ? "bg-[#d4af37]/20 text-[#9a761c] dark:text-[#d4af37] border border-[#d4af37]/40 font-semibold"
+                    : "text-[#5a665e] dark:text-stone-400 hover:text-[#16201a] dark:hover:text-white bg-black/[0.03] dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.05]"
                 }`}
               >
                 {tab.label}
@@ -258,17 +258,17 @@ export default function NotificationBell() {
           </div>
 
           {/* Notifications List */}
-          <div className="max-h-[380px] overflow-y-auto divide-y divide-white/[0.05]">
+          <div className="max-h-[380px] overflow-y-auto divide-y divide-black/[0.05] dark:divide-white/[0.05]">
             {filteredNotifications.length === 0 ? (
               <div className="p-8 text-center space-y-2">
                 <FontAwesomeIcon
                   icon={faCircleCheck}
-                  className="text-2xl text-emerald-400/70"
+                  className="text-2xl text-emerald-600/70 dark:text-emerald-400/70"
                 />
-                <p className="text-xs font-serif text-stone-200">
+                <p className="text-xs font-serif text-[#16201a] dark:text-stone-200">
                   Hiện chưa có thông báo mới trong mục này
                 </p>
-                <p className="text-[11px] text-stone-500">
+                <p className="text-[11px] text-[#5a665e] dark:text-stone-500">
                   Mọi cập nhật về đơn hàng, thẻ bảo hành, sửa chữa và lời mời đánh giá sẽ hiển thị tại đây.
                 </p>
               </div>
@@ -280,8 +280,8 @@ export default function NotificationBell() {
                     key={item.id}
                     href={item.href}
                     onClick={() => markOneRead(item.id)}
-                    className={`flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-white/[0.05] ${
-                      isUnread ? "bg-[#d4af37]/[0.04]" : ""
+                    className={`flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-[#f3efe6]/70 dark:hover:bg-white/[0.05] ${
+                      isUnread ? "bg-[#d4af37]/[0.06] dark:bg-[#d4af37]/[0.04]" : ""
                     }`}
                   >
                     <div
@@ -297,23 +297,23 @@ export default function NotificationBell() {
 
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-xs font-medium text-white leading-snug">
+                        <p className="text-xs font-medium text-[#16201a] dark:text-white leading-snug">
                           {item.title}
                         </p>
                         {isUnread && (
                           <span className="w-2 h-2 rounded-full bg-[#d4af37] shrink-0 mt-1" />
                         )}
                       </div>
-                      <p className="text-[11px] text-stone-400 font-light leading-relaxed">
+                      <p className="text-[11px] text-[#5a665e] dark:text-stone-400 font-light leading-relaxed">
                         {item.message}
                       </p>
-                      <div className="flex items-center justify-between text-[10px] font-mono text-stone-500 pt-0.5">
+                      <div className="flex items-center justify-between text-[10px] font-mono text-[#5a665e]/80 dark:text-stone-500 pt-0.5">
                         <span>
                           {item.createdAt
                             ? new Date(item.createdAt).toLocaleDateString("vi-VN")
                             : "Mới nhất"}
                         </span>
-                        <span className="text-[#d4af37]">Xem chi tiết →</span>
+                        <span className="text-[#9a761c] dark:text-[#d4af37] font-medium">Xem chi tiết →</span>
                       </div>
                     </div>
                   </Link>

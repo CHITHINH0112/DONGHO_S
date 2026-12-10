@@ -2,6 +2,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import vnpayService from '../services/vnpay.service.js';
 import sepayService from '../services/sepay.service.js';
+import { Order } from '../models/index.js';
 
 export const createVNPayUrl = asyncHandler(async (req, res) => {
   const { orderId, bankCode, orderInfo } = req.body;
@@ -142,6 +143,19 @@ export const handleSepayWebhook = asyncHandler(async (req, res) => {
  */
 export const checkOrderPaymentStatus = asyncHandler(async (req, res) => {
   const { orderCode } = req.params;
+  const order = await Order.findOne({ where: { orderCode }, attributes: ['id', 'userId'] });
+  if (!order) {
+    return errorResponse(res, {
+      statusCode: 404,
+      message: 'Không tìm thấy đơn hàng',
+    });
+  }
+  if (req.user?.role === 'customer' && order.userId !== req.user.id) {
+    return errorResponse(res, {
+      statusCode: 403,
+      message: 'Bạn không có quyền xem trạng thái thanh toán đơn hàng này',
+    });
+  }
   const result = await sepayService.checkPaymentStatus(orderCode);
 
   return successResponse(res, {

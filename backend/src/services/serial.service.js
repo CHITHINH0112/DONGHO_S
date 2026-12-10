@@ -7,6 +7,7 @@ import {
   ProductVariantImage,
   Product,
   Admin,
+  OrderItemSerial,
 } from '../models/index.js';
 import { emitAdminEvent, emitAfterCommit } from './realtime.service.js';
 
@@ -386,7 +387,7 @@ export const confirmWarehouseSerials = async (serialIds, warehouseStaffId) => {
     {
       where: {
         id: serialIds,
-        status: { [Op.in]: ['pending_warehouse_check', 'returned_to_warehouse'] },
+        status: 'pending_warehouse_check',
       },
     }
   );
@@ -417,6 +418,9 @@ export const reportSerialDiscrepancy = async (serialId, status, note, warehouseS
   const serial = await SerialNumber.findByPk(serialId);
   if (!serial) {
     throw new Error(`Không tìm thấy số Serial ID '${serialId}'.`);
+  }
+  if (['sold', 'reserved'].includes(serial.status)) {
+    throw new Error(`Không thể báo sai lệch cho Serial '${serial.serialNumber}' đang ở trạng thái '${serial.status}'.`);
   }
 
   await serial.update({
@@ -486,6 +490,9 @@ export const requestPosHandover = async ({ serialId, cashierId, cashierName }) =
 export const warehouseConfirmPosHandover = async ({ serialId, warehouseStaffId, warehouseStaffName }) => {
   const serial = await SerialNumber.findByPk(serialId);
   if (!serial) throw new Error('Không tìm thấy số Serial.');
+  if (!['available', 'reserved'].includes(serial.status)) {
+    throw new Error(`Serial '${serial.serialNumber}' không ở trạng thái hợp lệ để bàn giao quầy (${serial.status}).`);
+  }
 
   serial.location = 'showroom';
   serial.warehouseConfirmedById = warehouseStaffId;
@@ -513,9 +520,10 @@ export const saleConfirmPosSerial = async ({ serialId, cashierId, isMatched, rej
   if (!serial) throw new Error('Không tìm thấy số Serial.');
 
   if (!isMatched) {
-    // Thu ngân báo sai -> Trả đồng hồ về kho để kho kiểm tra lại
+    // Thu ngân báo sai -> Trả đồng hồ về kho để kho kiểm tra lại (không thả về available nếu đang giữ chỗ đơn hàng)
+    const linkedOrderItem = await OrderItemSerial.findOne({ where: { serialNumberId: serial.id } });
     serial.location = 'warehouse';
-    serial.status = 'available';
+    serial.status = linkedOrderItem ? 'reserved' : 'available';
     serial.warehouseConfirmedById = null;
     serial.warehouseConfirmedAt = null;
     serial.note = `[THU NGÂN BÁO SAI SERI lúc ${new Date().toLocaleTimeString('vi-VN')}]: Thu ngân ${cashierName || '#' + cashierId} báo sai mã máy. Lý do: "${rejectReason || 'Không đúng mã'}"`;
@@ -546,6 +554,126 @@ export const saleConfirmPosSerial = async ({ serialId, cashierId, isMatched, rej
 
     return { serial, verified: true, message: 'Thu ngân đã xác nhận đúng số Serial thành công!' };
   }
+};
+
+/**
+ * Thu ngân xóa/trả đồng hồ đã đưa ra quầy POS về lại Kho (khách đổi ý / đổi sang seri khác)
+ */
+export const requestPosReturnToWarehouse = async ({ serialId, cashierId, cashierName, reason }) => {
+  const serial = await SerialNumber.findByPk(serialId);
+  if (!serial) throw new Error('Không tìm thấy số Serial.');
+
+  if (serial.status === 'sold') {
+    throw new Error(`Serial '${serial.serialNumber}' đã bán hoàn tất, không thể trả về quầy.`);
+  }
+
+  const timeStr = new Date().toLocaleTimeString('vi-VN');
+  const actorLabel = cashierName || `#${cashierId || 'POS'}`;
+
+  // Trường hợp Kho chưa mang ra quầy (vẫn ở warehouse): chỉ hủy giữ chỗ
+  if (serial.location === 'warehouse' && serial.status === 'reserved') {
+    serial.status = 'available';
+    serial.warehouseConfirmedById = null;
+    serial.warehouseConfirmedAt = null;
+    serial.note = `[THU NGÂN HỦY YÊU CẦU LẤY HÀNG lúc ${timeStr}]: ${actorLabel} đã bỏ chọn khỏi giỏ POS.`;
+    await serial.save();
+
+    emitAdminEvent({
+      topic: 'inventory',
+      action: 'pos_handover_cancelled',
+      entityId: serial.id,
+      summary: `Thu ngân hủy yêu cầu lấy Serial ${serial.serialNumber} (hàng chưa ra quầy)`,
+      positions: ['warehouse', 'sales'],
+      actorAdminId: cashierId || null,
+    });
+
+    return {
+      serial,
+      requiresWarehouseConfirm: false,
+      message: `Đã hủy yêu cầu xuất kho cho Serial ${serial.serialNumber}.`,
+    };
+  }
+
+  // Trường hợp đồng hồ đã ở showroom (Kho đã mang ra quầy): chuyển sang chờ Kho thu hồi
+  if (serial.location === 'showroom') {
+    serial.status = 'returned_to_warehouse';
+    serial.note = `[CHỜ KHO THU HỒI TỪ QUẦY POS lúc ${timeStr}]: ${actorLabel} trả lại máy (${reason || 'Khách đổi mẫu khác tại quầy'})`;
+    await serial.save();
+
+    emitAdminEvent({
+      topic: 'inventory',
+      action: 'pos_return_requested',
+      entityId: serial.id,
+      summary: `Thu ngân trả Serial ${serial.serialNumber} từ quầy POS — chờ Kho nhận & cất kho`,
+      positions: ['warehouse', 'sales'],
+      actorAdminId: cashierId || null,
+    });
+
+    return {
+      serial,
+      requiresWarehouseConfirm: true,
+      message: `Đã ghi nhận trả Serial ${serial.serialNumber}. Chờ Thủ kho xác nhận nhận lại máy vào kho!`,
+    };
+  }
+
+  return {
+    serial,
+    requiresWarehouseConfirm: false,
+    message: `Serial ${serial.serialNumber} đang ở trạng thái ${serial.status}.`,
+  };
+};
+
+/**
+ * Thủ kho xác nhận đã nhận lại đồng hồ từ Thu ngân và cất an toàn vào kho
+ */
+export const warehouseConfirmPosReturn = async ({ serialId, warehouseStaffId, warehouseStaffName }) => {
+  const serial = await SerialNumber.findByPk(serialId);
+  if (!serial) throw new Error('Không tìm thấy số Serial.');
+
+  if (serial.status !== 'returned_to_warehouse') {
+    throw new Error(`Serial '${serial.serialNumber}' không ở trạng thái chờ thu hồi từ quầy (${serial.status}).`);
+  }
+
+  const timeStr = new Date().toLocaleTimeString('vi-VN');
+  const actorLabel = warehouseStaffName || `#${warehouseStaffId || 'KHO'}`;
+
+  serial.status = 'available';
+  serial.location = 'warehouse';
+  serial.warehouseConfirmedById = warehouseStaffId || null;
+  serial.warehouseConfirmedAt = new Date();
+  serial.note = `[KHO ĐÃ THU HỒI VỀ KHO lúc ${timeStr}]: Thủ kho ${actorLabel} đã nhận lại máy từ quầy POS & cất kho an toàn`;
+  await serial.save();
+
+  emitAdminEvent({
+    topic: 'inventory',
+    action: 'pos_return_confirmed',
+    entityId: serial.id,
+    summary: `Kho đã nhận lại & cất Serial ${serial.serialNumber} vào kho an toàn`,
+    positions: ['warehouse', 'sales'],
+    actorAdminId: warehouseStaffId || null,
+  });
+
+  return serial;
+};
+
+/**
+ * Lấy danh sách đồng hồ Thu ngân trả từ quầy POS đang chờ Thủ kho nhận & cất lại vào kho
+ */
+export const getPosPendingReturns = async () => {
+  return await SerialNumber.findAll({
+    where: {
+      status: 'returned_to_warehouse',
+      location: 'showroom',
+    },
+    include: [
+      {
+        model: ProductVariant,
+        as: 'variant',
+        include: [{ model: Product, as: 'product', attributes: ['id', 'name', 'slug', 'imageUrl'] }],
+      },
+    ],
+    order: [['id', 'DESC']],
+  });
 };
 
 /**

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useRef, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { WATCHES, WatchItem } from "@/data/watches";
 import ProductCard from "@/components/ProductCard";
@@ -15,6 +15,7 @@ import {
   faSliders,
   faXmark,
   faGem,
+  faChevronLeft,
   faChevronRight,
   faChevronDown,
   faCheck,
@@ -37,6 +38,7 @@ const SORT_OPTIONS = [
 
 function ProductsContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
 
   // Initial state derived from query params
   const initialBrand = searchParams.get("brand") || "all";
@@ -61,6 +63,8 @@ function ProductsContent() {
   const sortRef = useRef<HTMLDivElement>(null);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"grid" | "horizontal">("grid");
+  const [currentPage, setCurrentPage] = useState(1);
+  const catalogTopRef = useRef<HTMLDivElement>(null);
 
   // Đóng Sort Dropdown khi click ra ngoài
   useEffect(() => {
@@ -75,21 +79,20 @@ function ProductsContent() {
 
   // Sync with URL params if changed externally
   useEffect(() => {
-    const b = searchParams.get("brand");
-    const c = searchParams.get("category");
-    const q = searchParams.get("q");
-    if (b || c || q !== null) {
-      setFilters((prev) => ({
-        ...prev,
-        ...(b ? { brand: b } : {}),
-        ...(c ? { category: c } : {}),
-        ...(q !== null ? { search: q } : {}),
-      }));
-    }
+    const b = searchParams.get("brand") || "all";
+    const c = searchParams.get("category") || "all";
+    const q = searchParams.get("q") || "";
+    setFilters((prev) => ({
+      ...prev,
+      brand: b,
+      category: c,
+      search: q,
+    }));
   }, [searchParams]);
 
   const handleResetFilters = () => {
     watchAudio.tick();
+    router.replace("/products");
     setFilters({
       brand: "all",
       category: "all",
@@ -190,11 +193,13 @@ function ProductsContent() {
         if (filters.movement === "solar" && !mov.includes("solar") && !mov.includes("ánh sáng")) return false;
       }
 
-      // Water resistance filter (Kháng nước)
+      // Water resistance filter (Kháng nước: quy đổi 10m = 1 ATM)
       if (filters.waterResistance && filters.waterResistance !== "all") {
         const wr = (watch.specs.waterResistance || "").toLowerCase();
-        const atmMatch = wr.match(/(\d+)\s*(atm|bar|m)/i);
-        const atmVal = atmMatch ? parseInt(atmMatch[1], 10) : 0;
+        const atmMatch = wr.match(/(\d+)\s*(atm|bar|m)\b/i);
+        const rawNum = atmMatch ? parseInt(atmMatch[1], 10) : 0;
+        const unit = atmMatch ? atmMatch[2].toLowerCase() : "atm";
+        const atmVal = unit === "m" ? Math.floor(rawNum / 10) : rawNum;
         if (filters.waterResistance === "3-atm" && atmVal < 3) return false;
         if (filters.waterResistance === "5-atm" && atmVal < 5) return false;
         if (filters.waterResistance === "10-atm" && atmVal < 10) return false;
@@ -266,6 +271,43 @@ function ProductsContent() {
     return count;
   }, [filters]);
 
+  // Reset về trang 1 khi thay đổi bộ lọc hoặc chế độ hiển thị
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filters, viewMode]);
+
+  const itemsPerPage = viewMode === "grid" ? 9 : 6;
+  const totalPages = Math.max(1, Math.ceil(filteredWatches.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedWatches = useMemo(() => {
+    const startIdx = (safePage - 1) * itemsPerPage;
+    return filteredWatches.slice(startIdx, startIdx + itemsPerPage);
+  }, [filteredWatches, safePage, itemsPerPage]);
+
+  const paginationItems = useMemo(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages: (number | "ellipsis-left" | "ellipsis-right")[] = [1];
+    if (safePage > 3) pages.push("ellipsis-left");
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    for (let p = start; p <= end; p++) {
+      pages.push(p);
+    }
+    if (safePage < totalPages - 2) pages.push("ellipsis-right");
+    pages.push(totalPages);
+    return pages;
+  }, [totalPages, safePage]);
+
+  const handlePageChange = (page: number) => {
+    if (page < 1 || page > totalPages || page === safePage) return;
+    watchAudio.tick();
+    setCurrentPage(page);
+    catalogTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground transition-colors duration-400 flex flex-col selection:bg-[#d4af37] selection:text-black">
       <div className="flex-1 pt-24 pb-28">
@@ -295,7 +337,7 @@ function ProductsContent() {
 
 
             <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-normal text-foreground tracking-tight leading-tight">
-              Danh Mục Tuyệt Tác <span className="italic text-[#d4af37] dark:text-[#f3e3be]">Thời Gian</span>
+              Danh Mục Tuyệt Tác <span className="italic text-[#d4af37] dark:text-[#f3e3be]"></span>
             </h1>
 
             <p className="mt-4 text-xs sm:text-sm text-muted-foreground font-light leading-relaxed max-w-2xl font-sans">
@@ -305,7 +347,7 @@ function ProductsContent() {
         </section>
 
         {/* Catalog Control Bar & Content Layout */}
-        <div className="max-w-7xl mx-auto px-6 sm:px-12 mt-6">
+        <div ref={catalogTopRef} className="max-w-7xl mx-auto px-6 sm:px-12 mt-6 scroll-mt-24">
           {/* Search, Sort and Mobile Filter Button */}
           <div className="relative z-30 p-4 sm:p-5 rounded-2xl bg-card/90 backdrop-blur-xl border border-[#d4af37]/25 shadow-lg flex flex-col md:flex-row items-center justify-between gap-4 mb-8">
             {/* Search Input */}
@@ -441,6 +483,24 @@ function ProductsContent() {
             <div className="flex flex-wrap items-center gap-2 mb-8 text-xs font-mono">
               <span className="text-muted-foreground text-[11px] mr-1">Đang lọc:</span>
 
+              {filters.search.trim() !== "" && (
+                <span className="px-3 py-1 rounded-full bg-[#d4af37]/15 border border-[#d4af37]/35 text-[#9a741e] dark:text-[#d4af37] flex items-center gap-2">
+                  <span>Từ khóa: &ldquo;{filters.search}&rdquo;</span>
+                  <button onClick={() => setFilters({ ...filters, search: "" })} className="hover:text-foreground cursor-pointer">
+                    <FontAwesomeIcon icon={faXmark} className="w-2.5 h-2.5" />
+                  </button>
+                </span>
+              )}
+
+              {filters.category !== "all" && (
+                <span className="px-3 py-1 rounded-full bg-[#d4af37]/15 border border-[#d4af37]/35 text-[#9a741e] dark:text-[#d4af37] flex items-center gap-2">
+                  <span>Danh mục: {filters.category}</span>
+                  <button onClick={() => setFilters({ ...filters, category: "all" })} className="hover:text-foreground cursor-pointer">
+                    <FontAwesomeIcon icon={faXmark} className="w-2.5 h-2.5" />
+                  </button>
+                </span>
+              )}
+
               {filters.brand !== "all" && (
                 <span className="px-3 py-1 rounded-full bg-[#d4af37]/15 border border-[#d4af37]/35 text-[#d4af37] flex items-center gap-2">
                   <span>Hãng: {filters.brand}</span>
@@ -543,19 +603,85 @@ function ProductsContent() {
                   <span className="text-xs font-mono text-zinc-400">Đang đồng bộ cỗ máy kiệt tác từ kho BRU_WATCH...</span>
                 </div>
               ) : filteredWatches.length > 0 ? (
-                viewMode === "grid" ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 sm:gap-7">
-                    {filteredWatches.map((watch) => (
-                      <ProductCard key={watch.id} watch={watch} viewMode="grid" />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-6 w-full">
-                    {filteredWatches.map((watch) => (
-                      <ProductCard key={watch.id} watch={watch} viewMode="horizontal" />
-                    ))}
-                  </div>
-                )
+                <>
+                  {viewMode === "grid" ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 sm:gap-7">
+                      {paginatedWatches.map((watch) => (
+                        <ProductCard key={watch.id} watch={watch} viewMode="grid" />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-6 w-full">
+                      {paginatedWatches.map((watch) => (
+                        <ProductCard key={watch.id} watch={watch} viewMode="horizontal" />
+                      ))}
+                    </div>
+                  )}
+
+                  {totalPages > 1 && (
+                    <div className="mt-12 pt-8 border-t border-border/70 flex flex-col sm:flex-row items-center justify-between gap-4">
+                      <p className="text-xs font-mono text-muted-foreground">
+                        Trang <strong className="text-foreground">{safePage}</strong> / {totalPages}
+                        <span className="mx-2 text-border">·</span>
+                        Hiển thị{" "}
+                        <strong className="text-foreground">
+                          {(safePage - 1) * itemsPerPage + 1}–
+                          {Math.min(safePage * itemsPerPage, filteredWatches.length)}
+                        </strong>{" "}
+                        trong <strong className="text-[#d4af37]">{filteredWatches.length}</strong> kiệt tác
+                      </p>
+
+                      <nav aria-label="Phân trang kiệt tác" className="flex items-center gap-1.5 flex-wrap justify-center">
+                        <button
+                          type="button"
+                          onClick={() => handlePageChange(safePage - 1)}
+                          disabled={safePage === 1}
+                          aria-label="Trang trước"
+                          className="h-9 px-3 rounded-xl border border-border bg-card/90 text-xs font-mono text-foreground hover:border-[#d4af37]/60 hover:text-[#d4af37] disabled:opacity-40 disabled:pointer-events-none transition-all flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <FontAwesomeIcon icon={faChevronLeft} className="w-2.5 h-2.5" />
+                          <span className="hidden sm:inline">Trước</span>
+                        </button>
+
+                        {paginationItems.map((item) =>
+                          typeof item === "number" ? (
+                            <button
+                              key={item}
+                              type="button"
+                              onClick={() => handlePageChange(item)}
+                              aria-current={item === safePage ? "page" : undefined}
+                              className={`min-w-9 h-9 px-3 rounded-xl text-xs font-mono transition-all cursor-pointer ${
+                                item === safePage
+                                  ? "bg-gradient-to-r from-[#d4af37] to-[#b38f28] text-black font-bold shadow-md border border-[#d4af37]"
+                                  : "bg-card/90 border border-border text-muted-foreground hover:text-foreground hover:border-[#d4af37]/50"
+                              }`}
+                            >
+                              {item}
+                            </button>
+                          ) : (
+                            <span
+                              key={item}
+                              className="w-8 h-9 flex items-center justify-center text-xs font-mono text-muted-foreground select-none"
+                            >
+                              ...
+                            </span>
+                          )
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => handlePageChange(safePage + 1)}
+                          disabled={safePage === totalPages}
+                          aria-label="Trang sau"
+                          className="h-9 px-3 rounded-xl border border-border bg-card/90 text-xs font-mono text-foreground hover:border-[#d4af37]/60 hover:text-[#d4af37] disabled:opacity-40 disabled:pointer-events-none transition-all flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span className="hidden sm:inline">Sau</span>
+                          <FontAwesomeIcon icon={faChevronRight} className="w-2.5 h-2.5" />
+                        </button>
+                      </nav>
+                    </div>
+                  )}
+                </>
               ) : (
                 /* Empty State */
                 <div className="py-20 px-8 rounded-3xl bg-card/80 border border-[#d4af37]/25 text-center max-w-lg mx-auto">
@@ -589,7 +715,7 @@ export default function ProductsPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#070e0a] flex items-center justify-center text-[#d4af37] font-mono text-xs">
+        <div className="min-h-screen bg-[#F3F0E9] dark:bg-[#070e0a] flex items-center justify-center text-[#9a761c] dark:text-[#d4af37] font-mono text-xs">
           <FontAwesomeIcon icon={faClock} className="w-5 h-5 animate-spin mr-2" />
           <span>Đang tải bộ sưu tập kiệt tác...</span>
         </div>

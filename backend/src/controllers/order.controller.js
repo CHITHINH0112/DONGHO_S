@@ -14,6 +14,23 @@ export const createOrder = asyncHandler(async (req, res) => {
     req.socket?.remoteAddress ||
     '127.0.0.1';
 
+  const rawPaymentMethod = String(req.body.paymentMethod || 'cod').toLowerCase();
+  const parsedShippingFee = Number(req.body.shippingFee ?? 0);
+  if (!isStaffOrAdmin) {
+    if (!Number.isFinite(parsedShippingFee) || parsedShippingFee < 0) {
+      return errorResponse(res, {
+        statusCode: 400,
+        message: 'Phí vận chuyển không hợp lệ.',
+      });
+    }
+    if (!['cod', 'vnpay'].includes(rawPaymentMethod)) {
+      return errorResponse(res, {
+        statusCode: 400,
+        message: 'Phương thức thanh toán trực tuyến chỉ hỗ trợ COD hoặc VNPay.',
+      });
+    }
+  }
+
   const payload = isStaffOrAdmin
     ? {
         ...req.body,
@@ -29,14 +46,14 @@ export const createOrder = asyncHandler(async (req, res) => {
         receiverPhone: req.body.receiverPhone,
         shippingAddress: req.body.shippingAddress,
         items: req.body.items,
-        paymentMethod: req.body.paymentMethod || 'cod',
+        paymentMethod: rawPaymentMethod,
         banOnlineHoacOffline: 'online',
         saleStaffId: null,
         shiftId: null,
         voucherId: req.body.voucherId || null,
         orderStatus: 'pending',
         paymentStatus: null,
-        shippingFee: req.body.shippingFee || 0,
+        shippingFee: parsedShippingFee,
         note: req.body.note || req.body.securityNotes || null,
         ipAddr: typeof ipAddr === 'string' ? ipAddr.split(',')[0].trim() : '127.0.0.1',
       };

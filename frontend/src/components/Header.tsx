@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTheme } from "@/context/ThemeContext";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
@@ -37,6 +38,7 @@ import {
   faChevronDown,
   faTicket,
   faShieldHalved,
+  faMagnifyingGlass,
 } from "@fortawesome/free-solid-svg-icons";
 
 export default function Header() {
@@ -54,11 +56,21 @@ export default function Header() {
   } = useCart();
   const { user, isAuthenticated, logout, openAuthModal } = useAuth();
 
+  const router = useRouter();
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [pendingUnpaidCount, setPendingUnpaidCount] = useState<number>(0);
+  const [searchQuery, setSearchQuery] = useState("");
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const handleHeaderSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    watchAudio.click();
+    const trimmed = searchQuery.trim();
+    setMobileMenuOpen(false);
+    router.push(trimmed ? `/products?q=${encodeURIComponent(trimmed)}` : "/products");
+  };
 
   // Kiểm tra đơn hàng trả trước đang chờ thanh toán của khách để hiển thị nhắc nhở
   useEffect(() => {
@@ -137,12 +149,12 @@ export default function Header() {
       return "text-[#d4af37] bg-[#d4af37]/15 border-[#d4af37]/40 shadow-sm";
     }
     if (tier.includes("Vàng") || tier.includes("Gold")) {
-      return "text-amber-300 bg-amber-500/15 border-amber-500/35";
+      return "text-amber-700 dark:text-amber-300 bg-amber-500/15 border-amber-500/35";
     }
     if (tier.includes("Bạc") || tier.includes("Silver") || tier.includes("Platinum")) {
-      return "text-slate-200 bg-slate-400/15 border-slate-400/35";
+      return "text-slate-700 dark:text-slate-200 bg-slate-400/15 border-slate-400/35";
     }
-    return "text-emerald-400 bg-emerald-500/15 border-emerald-500/35";
+    return "text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 border-emerald-500/35";
   };
 
   const getTierIcon = (tier?: string) => {
@@ -193,7 +205,7 @@ export default function Header() {
           <nav className="hidden lg:flex items-center gap-6 font-mono text-[11px] tracking-wider uppercase font-medium text-foreground/80">
             <Link
               href="/products"
-              className="text-[#d4af37] hover:text-[#f3e3be] transition-colors font-semibold flex items-center gap-1.5"
+              className="text-[#9a761c] dark:text-[#d4af37] hover:text-[#b38f28] dark:hover:text-[#f3e3be] transition-colors font-semibold flex items-center gap-1.5"
             >
               <span>Kiệt Tác</span>
               <span className="w-1.5 h-1.5 rounded-full bg-[#d4af37] animate-pulse" />
@@ -216,6 +228,37 @@ export default function Header() {
 
           {/* Actions & Utilities */}
           <div className="flex items-center gap-2 sm:gap-2.5">
+            {/* Search Bar kế nút Sáng/Tối */}
+            <form
+              onSubmit={handleHeaderSearch}
+              className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/85 dark:bg-white/[0.06] border border-[#b38f28]/35 dark:border-[#d4af37]/25 focus-within:border-[#006039] dark:focus-within:border-[#d4af37] shadow-xs transition-all w-44 lg:w-56 xl:w-64"
+            >
+              <button
+                type="submit"
+                aria-label="Tìm kiếm đồng hồ"
+                className="text-[#9a741e] dark:text-[#d4af37] hover:text-[#006039] dark:hover:text-white transition-colors shrink-0 cursor-pointer"
+              >
+                <FontAwesomeIcon icon={faMagnifyingGlass} className="w-3.5 h-3.5" />
+              </button>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm đồng hồ, thương hiệu..."
+                className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Xóa từ khóa"
+                  className="text-muted-foreground hover:text-foreground transition-colors shrink-0 cursor-pointer"
+                >
+                  <FontAwesomeIcon icon={faXmark} className="w-3 h-3" />
+                </button>
+              )}
+            </form>
+
             {/* Dark / Light Toggle */}
             <button
               onClick={toggleTheme}
@@ -295,7 +338,7 @@ export default function Header() {
                       watchAudio.click();
                       setUserDropdownOpen(!userDropdownOpen);
                     }}
-                    className="flex items-center gap-1.5 pl-2 pr-2.5 py-1.5 rounded-full bg-white/[0.05] hover:bg-[#d4af37]/15 border border-[#d4af37]/35 text-foreground transition-all cursor-pointer"
+                    className="flex items-center gap-1.5 pl-2 pr-2.5 py-1.5 rounded-full bg-black/[0.04] dark:bg-white/[0.05] hover:bg-[#d4af37]/15 border border-[#d4af37]/35 text-foreground transition-all cursor-pointer"
                     title="Tài khoản"
                   >
                     <div className="relative w-6 h-6 rounded-full bg-gradient-to-br from-[#d4af37] to-[#8c6a21] text-black flex items-center justify-center font-bold text-[10px] font-serif shadow">
@@ -319,11 +362,11 @@ export default function Header() {
 
                   {/* Dropdown Menu */}
                   {userDropdownOpen && (
-                    <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#09130e]/95 border border-[#d4af37]/30 shadow-2xl p-2.5 text-white backdrop-blur-2xl z-50 animate-fadeIn space-y-1">
+                    <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white/95 dark:bg-[#09130e]/95 border border-[#d4af37]/30 shadow-2xl p-2.5 text-foreground dark:text-white backdrop-blur-2xl z-50 animate-fadeIn space-y-1">
                       {/* User Info Bar */}
-                      <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.06] mb-1">
+                      <div className="p-2.5 rounded-xl bg-[#f3efe6] dark:bg-white/[0.04] border border-[#d4af37]/15 dark:border-white/[0.06] mb-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-serif font-normal text-white truncate max-w-[130px]">
+                          <span className="text-xs font-serif font-medium dark:font-normal text-[#16201a] dark:text-white truncate max-w-[130px]">
                             {user.name}
                           </span>
                           <span
@@ -335,10 +378,10 @@ export default function Header() {
                             <span>{getFormattedTierName(user.tierName || user.vipTier)}</span>
                           </span>
                         </div>
-                        <div className="text-[10px] font-mono text-white/50 truncate mt-0.5 flex items-center justify-between">
+                        <div className="text-[10px] font-mono text-[#5a665e] dark:text-white/50 truncate mt-0.5 flex items-center justify-between">
                           <span className="truncate">{user.email}</span>
                           {user.discountPercent && user.discountPercent > 0 ? (
-                            <span className="text-[#d4af37] font-semibold text-[9px] shrink-0 ml-1">Giảm {user.discountPercent}%</span>
+                            <span className="text-[#9a761c] dark:text-[#d4af37] font-semibold text-[9px] shrink-0 ml-1">Giảm {user.discountPercent}%</span>
                           ) : null}
                         </div>
                       </div>
@@ -347,23 +390,23 @@ export default function Header() {
                       <Link
                         href="/account"
                         onClick={() => setUserDropdownOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-white/80 hover:text-white hover:bg-white/[0.06] transition-colors"
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-[#16201a]/85 dark:text-white/80 hover:text-[#16201a] dark:hover:text-white hover:bg-[#f3efe6] dark:hover:bg-white/[0.06] transition-colors"
                       >
-                        <FontAwesomeIcon icon={faUser} className="w-3.5 h-3.5 text-[#d4af37]" />
+                        <FontAwesomeIcon icon={faUser} className="w-3.5 h-3.5 text-[#9a761c] dark:text-[#d4af37]" />
                         <span>Hồ Sơ</span>
                       </Link>
 
                       <Link
                         href={pendingUnpaidCount > 0 ? "/account/orders?status=unpaid" : "/account/orders"}
                         onClick={() => setUserDropdownOpen(false)}
-                        className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-white/80 hover:text-white hover:bg-white/[0.06] transition-colors"
+                        className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-[#16201a]/85 dark:text-white/80 hover:text-[#16201a] dark:hover:text-white hover:bg-[#f3efe6] dark:hover:bg-white/[0.06] transition-colors"
                       >
                         <span className="flex items-center gap-2.5">
-                          <FontAwesomeIcon icon={faBoxArchive} className="w-3.5 h-3.5 text-[#d4af37]" />
+                          <FontAwesomeIcon icon={faBoxArchive} className="w-3.5 h-3.5 text-[#9a761c] dark:text-[#d4af37]" />
                           <span>Lịch Sử Đơn Mua</span>
                         </span>
                         {pendingUnpaidCount > 0 && (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-semibold shrink-0">
+                          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/40 text-amber-700 dark:text-amber-300 text-[10px] font-semibold shrink-0">
                             {pendingUnpaidCount} chờ TT
                           </span>
                         )}
@@ -372,39 +415,39 @@ export default function Header() {
                       <Link
                         href="/account/addresses"
                         onClick={() => setUserDropdownOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-white/80 hover:text-white hover:bg-white/[0.06] transition-colors"
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-[#16201a]/85 dark:text-white/80 hover:text-[#16201a] dark:hover:text-white hover:bg-[#f3efe6] dark:hover:bg-white/[0.06] transition-colors"
                       >
-                        <FontAwesomeIcon icon={faLocationDot} className="w-3.5 h-3.5 text-[#d4af37]" />
+                        <FontAwesomeIcon icon={faLocationDot} className="w-3.5 h-3.5 text-[#9a761c] dark:text-[#d4af37]" />
                         <span>Sổ Địa Chỉ Bảo Mật</span>
                       </Link>
 
                       <Link
                         href="/account/vouchers"
                         onClick={() => setUserDropdownOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-white/80 hover:text-white hover:bg-white/[0.06] transition-colors"
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-[#16201a]/85 dark:text-white/80 hover:text-[#16201a] dark:hover:text-white hover:bg-[#f3efe6] dark:hover:bg-white/[0.06] transition-colors"
                       >
-                        <FontAwesomeIcon icon={faTicket} className="w-3.5 h-3.5 text-[#d4af37]" />
+                        <FontAwesomeIcon icon={faTicket} className="w-3.5 h-3.5 text-[#9a761c] dark:text-[#d4af37]" />
                         <span>Ví Voucher & Săn Mã</span>
                       </Link>
 
                       <Link
                         href="/account/warranties"
                         onClick={() => setUserDropdownOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-white/80 hover:text-white hover:bg-white/[0.06] transition-colors"
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-[#16201a]/85 dark:text-white/80 hover:text-[#16201a] dark:hover:text-white hover:bg-[#f3efe6] dark:hover:bg-white/[0.06] transition-colors"
                       >
-                        <FontAwesomeIcon icon={faShieldHalved} className="w-3.5 h-3.5 text-[#d4af37]" />
+                        <FontAwesomeIcon icon={faShieldHalved} className="w-3.5 h-3.5 text-[#9a761c] dark:text-[#d4af37]" />
                         <span>Thẻ Bảo Hành Điện Tử</span>
                       </Link>
 
 
 
-                      <div className="pt-1 border-t border-white/[0.06]">
+                      <div className="pt-1 border-t border-black/[0.06] dark:border-white/[0.06]">
                         <button
                           onClick={() => {
                             logout();
                             setUserDropdownOpen(false);
                           }}
-                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-rose-400/90 hover:text-rose-400 hover:bg-rose-500/10 transition-colors text-left cursor-pointer"
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-rose-600 dark:text-rose-400/90 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors text-left cursor-pointer"
                         >
                           <FontAwesomeIcon icon={faArrowRightFromBracket} className="w-3.5 h-3.5" />
                           <span>Đăng Xuất An Toàn</span>
@@ -446,6 +489,29 @@ export default function Header() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-40 lg:hidden bg-background/95 backdrop-blur-2xl flex flex-col justify-center px-8 py-16 animate-fadeIn">
           <div className="flex flex-col gap-5 text-foreground">
+            <form
+              onSubmit={handleHeaderSearch}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white/85 dark:bg-white/[0.06] border border-[#b38f28]/35 dark:border-[#d4af37]/30"
+            >
+              <FontAwesomeIcon icon={faMagnifyingGlass} className="w-3.5 h-3.5 text-[#9a741e] dark:text-[#d4af37]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm đồng hồ, thương hiệu..."
+                className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <FontAwesomeIcon icon={faXmark} className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </form>
+
             {isAuthenticated && user ? (
               <div className="p-4 rounded-2xl bg-black/[0.04] dark:bg-white/[0.04] border border-[#d4af37]/30 flex items-center justify-between">
                 <div>
@@ -466,7 +532,7 @@ export default function Header() {
                   setMobileMenuOpen(false);
                   openAuthModal("login");
                 }}
-                className="p-3.5 rounded-2xl bg-white/[0.04] border border-[#d4af37]/30 flex items-center justify-center gap-2 text-[#d4af37] font-mono text-xs uppercase font-semibold"
+                className="p-3.5 rounded-2xl bg-black/[0.04] dark:bg-white/[0.04] border border-[#d4af37]/30 flex items-center justify-center gap-2 text-[#9a761c] dark:text-[#d4af37] font-mono text-xs uppercase font-semibold"
               >
                 <FontAwesomeIcon icon={faUser} className="w-3.5 h-3.5" />
                 <span>Đăng Nhập</span>

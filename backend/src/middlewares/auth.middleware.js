@@ -72,10 +72,24 @@ export const optionalToken = async (req, res, next) => {
 
     if (token) {
       const decoded = jwt.verify(token, JWT_SECRET);
-      req.user = decoded;
-      req.user.role = decoded.role || (decoded.userType === 'admin' ? 'admin' : 'customer');
-      req.user.userType = decoded.userType || 'user';
-      req.userType = decoded.userType;
+      let account = null;
+      if (decoded.userType === 'admin') {
+        account = await Admin.findByPk(decoded.id);
+        if (account && account.isActive) {
+          account.role = account.role || 'staff';
+          account.userType = 'admin';
+          req.user = account;
+          req.userType = decoded.userType;
+        }
+      } else {
+        account = await User.findByPk(decoded.id);
+        if (account && account.status === 'active') {
+          account.role = 'customer';
+          account.userType = 'user';
+          req.user = account;
+          req.userType = decoded.userType;
+        }
+      }
     }
   } catch (error) {
     // Không ném lỗi nếu token không hợp lệ ở middleware tùy chọn

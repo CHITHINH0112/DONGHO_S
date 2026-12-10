@@ -20,6 +20,7 @@ import {
   faMicrochip,
 } from '@fortawesome/free-solid-svg-icons';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 import { hasPermission } from '@/utils/permissions';
 import apiClient from '@/lib/axios';
 
@@ -32,7 +33,7 @@ interface Feature {
 
 export default function FeaturesPage() {
   const { admin } = useAdminAuth();
-  const canManage = hasPermission(admin, 'PRODUCTS_MANAGE');
+  const canManage = hasPermission(admin, 'FEATURES_MANAGE');
 
   const [features, setFeatures] = useState<Feature[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -76,6 +77,10 @@ export default function FeaturesPage() {
   useEffect(() => {
     fetchFeatures();
   }, []);
+
+  useRealtimeSync(['features'], () => {
+    fetchFeatures();
+  }, { debounceMs: 350 });
 
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -191,33 +196,33 @@ export default function FeaturesPage() {
               className="text-lg"
             />
             <span className="text-xs font-medium">{toast.message}</span>
-            <button onClick={() => setToast(null)} className="ml-2 text-stone-300 hover:text-white">
+            <button onClick={() => setToast(null)} className="ml-2 text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white">
               <FontAwesomeIcon icon={faXmark} className="text-xs" />
             </button>
           </div>
         )}
 
         {/* Top Control Bar */}
-        <div className="luxury-card rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 border border-[#d4af37]/15 bg-[#0a120e]">
+        <div className="luxury-card rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 border border-[#b38f28]/25 dark:border-[#d4af37]/15 bg-[#0a120e]">
           <div className="flex items-center gap-3 w-full sm:w-auto flex-1">
             <div className="relative flex-1 min-w-[220px] max-w-md">
               <FontAwesomeIcon
                 icon={faMagnifyingGlass}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 text-xs"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 dark:text-stone-400 text-xs"
               />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm theo tên tính năng hoặc mã slug..."
-                className="w-full pl-9 pr-3 py-2 bg-[#070e0a] rounded-lg border border-white/[0.08] text-xs text-stone-200 placeholder-stone-500 focus:outline-none focus:border-[#d4af37] transition-colors"
+                className="w-full pl-9 pr-3 py-2 bg-[#F3F0E9] dark:bg-[#070e0a] rounded-lg border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-stone-200 placeholder-stone-500 focus:outline-none focus:border-[#d4af37] transition-colors"
               />
             </div>
 
             <button
               onClick={fetchFeatures}
               title="Làm mới dữ liệu"
-              className="px-3 py-2 rounded-lg bg-white/[0.05] text-stone-300 hover:text-white border border-white/[0.08] text-xs flex items-center gap-1.5 transition-colors"
+              className="px-3 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-white/[0.08] text-xs flex items-center gap-1.5 transition-colors"
             >
               <FontAwesomeIcon icon={faFilter} className="text-[10px]" />
               Làm Mới
@@ -237,24 +242,24 @@ export default function FeaturesPage() {
 
         {/* Thống kê nhanh */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-          <div className="luxury-card rounded-xl p-3.5 border border-white/[0.06] bg-[#09100c]">
-            <span className="text-[11px] text-stone-400 flex items-center gap-1.5">
-              <FontAwesomeIcon icon={faSliders} className="text-[#d4af37] text-xs" />
+          <div className="luxury-card rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.06] bg-[#09100c]">
+            <span className="text-[11px] text-slate-600 dark:text-stone-400 flex items-center gap-1.5">
+              <FontAwesomeIcon icon={faSliders} className="text-[#9a741e] dark:text-[#d4af37] text-xs" />
               Tổng Số Tính Năng
             </span>
-            <p className="text-xl font-bold text-white mt-1 font-mono">{features.length}</p>
+            <p className="text-xl font-bold text-slate-900 dark:text-white mt-1 font-mono">{features.length}</p>
           </div>
-          <div className="luxury-card rounded-xl p-3.5 border border-white/[0.06] bg-[#09100c]">
-            <span className="text-[11px] text-stone-400 flex items-center gap-1.5">
-              <FontAwesomeIcon icon={faClock} className="text-emerald-400 text-xs" />
+          <div className="luxury-card rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.06] bg-[#09100c]">
+            <span className="text-[11px] text-slate-600 dark:text-stone-400 flex items-center gap-1.5">
+              <FontAwesomeIcon icon={faClock} className="text-emerald-700 dark:text-emerald-400 text-xs" />
               Mẫu Đồng Hồ Đang Áp Dụng
             </span>
-            <p className="text-xl font-bold text-white mt-1 font-mono">
+            <p className="text-xl font-bold text-slate-900 dark:text-white mt-1 font-mono">
               {features.reduce((acc, f) => acc + (f.products?.length || 0), 0)}
             </p>
           </div>
-          <div className="luxury-card rounded-xl p-3.5 border border-white/[0.06] bg-[#09100c] col-span-2 sm:col-span-1">
-            <span className="text-[11px] text-stone-400 flex items-center gap-1.5">
+          <div className="luxury-card rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.06] bg-[#09100c] col-span-2 sm:col-span-1">
+            <span className="text-[11px] text-slate-600 dark:text-stone-400 flex items-center gap-1.5">
               <FontAwesomeIcon icon={faMicrochip} className="text-sky-400 text-xs" />
               Độ Bao Phủ Công Nghệ
             </span>
@@ -264,18 +269,18 @@ export default function FeaturesPage() {
 
         {/* Loading state */}
         {loading && (
-          <div className="luxury-card rounded-xl p-12 text-center text-stone-400 flex flex-col items-center justify-center gap-3">
-            <FontAwesomeIcon icon={faSpinner} className="fa-spin text-2xl text-[#d4af37]" />
+          <div className="luxury-card rounded-xl p-12 text-center text-slate-600 dark:text-stone-400 flex flex-col items-center justify-center gap-3">
+            <FontAwesomeIcon icon={faSpinner} className="fa-spin text-2xl text-[#9a741e] dark:text-[#d4af37]" />
             <p className="text-xs tracking-wider">Đang đồng bộ danh mục tính năng kỹ thuật...</p>
           </div>
         )}
 
         {/* Empty state */}
         {!loading && filteredFeatures.length === 0 && (
-          <div className="luxury-card rounded-xl p-12 text-center text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-white/[0.1]">
-            <FontAwesomeIcon icon={faSliders} className="text-3xl text-stone-500" />
-            <p className="text-sm text-stone-300 font-medium">Không tìm thấy tính năng nào</p>
-            <p className="text-xs text-stone-500">
+          <div className="luxury-card rounded-xl p-12 text-center text-slate-600 dark:text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-slate-200 dark:border-white/[0.1]">
+            <FontAwesomeIcon icon={faSliders} className="text-3xl text-slate-500 dark:text-stone-500" />
+            <p className="text-sm text-slate-600 dark:text-stone-300 font-medium">Không tìm thấy tính năng nào</p>
+            <p className="text-xs text-slate-500 dark:text-stone-500">
               Bạn có thể nhấn &quot;Thêm Tính Năng Mới&quot; để tạo tính năng đầu tiên.
             </p>
           </div>
@@ -289,19 +294,19 @@ export default function FeaturesPage() {
               return (
                 <div
                   key={feat.id}
-                  className="luxury-card rounded-xl p-4 border border-white/[0.08] hover:border-[#d4af37]/35 bg-[#08100c] transition-all group flex flex-col justify-between"
+                  className="luxury-card rounded-xl p-4 border border-slate-200 dark:border-white/[0.08] hover:border-[#d4af37]/35 bg-[#08100c] transition-all group flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg bg-[#d4af37]/10 border border-[#d4af37]/25 flex items-center justify-center text-[#d4af37] group-hover:scale-105 transition-transform">
+                        <div className="w-10 h-10 rounded-lg bg-[#d4af37]/10 border border-[#d4af37]/25 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37] group-hover:scale-105 transition-transform">
                           <FontAwesomeIcon icon={faWandMagicSparkles} className="text-sm" />
                         </div>
                         <div>
-                          <h4 className="text-sm font-semibold text-white group-hover:text-[#d4af37] transition-colors leading-snug">
+                          <h4 className="text-sm font-semibold text-slate-900 dark:text-white group-hover:text-[#d4af37] transition-colors leading-snug">
                             {feat.name}
                           </h4>
-                          <span className="font-mono text-[10px] text-stone-400 bg-white/[0.04] px-1.5 py-0.5 rounded border border-white/[0.06] mt-1 inline-block">
+                          <span className="font-mono text-[10px] text-slate-600 dark:text-stone-400 bg-[#F3F0E9] dark:bg-white/[0.04] px-1.5 py-0.5 rounded border border-slate-200 dark:border-white/[0.06] mt-1 inline-block">
                             slug: {feat.slug}
                           </span>
                         </div>
@@ -312,7 +317,7 @@ export default function FeaturesPage() {
                           <button
                             onClick={() => openEditModal(feat)}
                             title="Sửa tính năng"
-                            className="w-7 h-7 rounded bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 hover:text-white flex items-center justify-center text-xs transition-colors"
+                            className="w-7 h-7 rounded bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center text-xs transition-colors"
                           >
                             <FontAwesomeIcon icon={faPenToSquare} />
                           </button>
@@ -328,12 +333,12 @@ export default function FeaturesPage() {
                     </div>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-white/[0.05] flex items-center justify-between text-[11px] text-stone-400">
+                  <div className="mt-4 pt-3 border-t border-slate-200 dark:border-white/[0.05] flex items-center justify-between text-[11px] text-slate-600 dark:text-stone-400">
                     <span className="flex items-center gap-1.5">
-                      <FontAwesomeIcon icon={faClock} className="text-stone-500 text-[10px]" />
+                      <FontAwesomeIcon icon={faClock} className="text-slate-500 dark:text-stone-500 text-[10px]" />
                       Đang gắn vào:
                     </span>
-                    <span className="font-mono font-medium text-emerald-400">
+                    <span className="font-mono font-medium text-emerald-700 dark:text-emerald-400">
                       {productCount} mẫu đồng hồ
                     </span>
                   </div>
@@ -346,24 +351,24 @@ export default function FeaturesPage() {
         {/* Modal Thêm Mới / Chỉnh Sửa Feature */}
         {showModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-            <div className="luxury-card w-full max-w-md rounded-2xl border border-[#d4af37]/30 bg-[#0c1611] p-6 shadow-2xl space-y-5">
-              <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+            <div className="luxury-card w-full max-w-md rounded-2xl border border-[#d4af37]/30 bg-white dark:bg-[#0c1611] p-6 shadow-2xl space-y-5">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/[0.08]">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37] text-xs">
+                  <div className="w-8 h-8 rounded-lg bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37] text-xs">
                     <FontAwesomeIcon icon={editingFeature ? faPenToSquare : faPlus} />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-white tracking-wide">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-wide">
                       {editingFeature ? 'Cập Nhật Tính Năng' : 'Thêm Tính Năng Kỹ Thuật'}
                     </h3>
-                    <p className="text-[10px] text-stone-400">
+                    <p className="text-[10px] text-slate-600 dark:text-stone-400">
                       Định danh tính năng độc bản trên mẫu chế tác
                     </p>
                   </div>
                 </div>
                 <button
                   onClick={() => setShowModal(false)}
-                  className="text-stone-400 hover:text-white transition-colors"
+                  className="text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white transition-colors"
                 >
                   <FontAwesomeIcon icon={faXmark} className="text-sm" />
                 </button>
@@ -371,8 +376,8 @@ export default function FeaturesPage() {
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-stone-300 mb-1.5">
-                    Tên Tính Năng <span className="text-rose-400">*</span>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1.5">
+                    Tên Tính Năng <span className="text-rose-700 dark:text-rose-400">*</span>
                   </label>
                   <input
                     type="text"
@@ -380,20 +385,20 @@ export default function FeaturesPage() {
                     value={formData.name}
                     onChange={handleNameChange}
                     placeholder="VD: Bấm giờ Chronograph, Múi giờ kép GMT..."
-                    className="w-full px-3.5 py-2.5 bg-[#070e0a] rounded-lg border border-white/[0.1] text-xs text-white placeholder-stone-600 focus:outline-none focus:border-[#d4af37] transition-colors"
+                    className="w-full px-3.5 py-2.5 bg-[#F3F0E9] dark:bg-[#070e0a] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-900 dark:text-white placeholder-stone-600 focus:outline-none focus:border-[#d4af37] transition-colors"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-stone-300 mb-1.5">
-                    Đường dẫn rút gọn (Slug) <span className="text-stone-500 font-normal">(Tự động tạo)</span>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1.5">
+                    Đường dẫn rút gọn (Slug) <span className="text-slate-500 dark:text-stone-500 font-normal">(Tự động tạo)</span>
                   </label>
                   <input
                     type="text"
                     value={formData.slug}
                     onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
                     placeholder="VD: chronograph, gmt, moonphase..."
-                    className="w-full px-3.5 py-2.5 bg-[#070e0a] rounded-lg border border-white/[0.1] text-xs font-mono text-emerald-400 placeholder-stone-600 focus:outline-none focus:border-[#d4af37] transition-colors"
+                    className="w-full px-3.5 py-2.5 bg-[#F3F0E9] dark:bg-[#070e0a] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs font-mono text-emerald-700 dark:text-emerald-400 placeholder-stone-600 focus:outline-none focus:border-[#d4af37] transition-colors"
                   />
                 </div>
 
@@ -401,7 +406,7 @@ export default function FeaturesPage() {
                   <button
                     type="button"
                     onClick={() => setShowModal(false)}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors"
+                    className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs transition-colors"
                   >
                     Hủy Bỏ
                   </button>
@@ -437,14 +442,14 @@ export default function FeaturesPage() {
                   <FontAwesomeIcon icon={faTriangleExclamation} className="text-lg" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">Xóa Tính Năng Này?</h3>
-                  <p className="text-[11px] text-stone-400">Thao tác này không thể hoàn tác.</p>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">Xóa Tính Năng Này?</h3>
+                  <p className="text-[11px] text-slate-600 dark:text-stone-400">Thao tác này không thể hoàn tác.</p>
                 </div>
               </div>
 
-              <p className="text-xs text-stone-300 bg-black/40 p-3 rounded-lg border border-white/[0.06] leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-stone-300 bg-black/40 p-3 rounded-lg border border-slate-200 dark:border-white/[0.06] leading-relaxed">
                 Bạn có chắc chắn muốn xóa tính năng{' '}
-                <strong className="text-white font-semibold">
+                <strong className="text-slate-900 dark:text-white font-semibold">
                   &quot;{deletingFeature.name}&quot;
                 </strong>
                 ? Các mẫu đồng hồ đang liên kết sẽ bị gỡ bỏ tính năng này.
@@ -454,7 +459,7 @@ export default function FeaturesPage() {
                 <button
                   type="button"
                   onClick={() => setDeletingFeature(null)}
-                  className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors"
+                  className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs transition-colors"
                 >
                   Hủy Bỏ
                 </button>

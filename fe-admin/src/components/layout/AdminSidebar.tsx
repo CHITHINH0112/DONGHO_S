@@ -230,8 +230,6 @@ export default function AdminSidebar({
     }))
     .filter((group) => group.items.length > 0);
 
-  const totalVisibleItems = visibleGroups.reduce((acc, g) => acc + g.items.length, 0);
-
   // Tự động mở phân hệ chứa trang hiện tại và lưu trạng thái vào localStorage
   useEffect(() => {
     try {
@@ -292,24 +290,24 @@ export default function AdminSidebar({
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-72 flex flex-col bg-[#09110d] border-r border-[#d4af37]/15 transition-transform duration-300 ease-in-out shadow-2xl ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-72 flex flex-col bg-[#F7F4EC] dark:bg-[#09110d] border-r border-slate-200 dark:border-[#d4af37]/15 transition-transform duration-300 ease-in-out shadow-2xl ${
           isDesktopOpen ? 'lg:translate-x-0' : 'lg:-translate-x-full'
         } ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Brand Header */}
-        <div className="h-20 px-5 flex items-center justify-between border-b border-white/[0.06] bg-[#070e0a]/80 backdrop-blur-md">
+        <div className="h-20 px-5 flex items-center justify-between border-b border-slate-200 dark:border-white/[0.06] bg-[#F3F0E9]/80 dark:bg-[#070e0a]/80 backdrop-blur-md">
           <Link
             href={admin?.position === 'warehouse' ? '/inventory' : '/products'}
             className="flex items-center gap-3 group min-w-0"
           >
             <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-[#122319] to-[#070e0a] border border-[#d4af37]/40 flex items-center justify-center shadow-[0_0_15px_rgba(212,175,55,0.2)] group-hover:border-[#d4af37] transition-colors shrink-0">
-              <FontAwesomeIcon icon={faCrown} className="text-[#d4af37] text-base" />
+              <FontAwesomeIcon icon={faCrown} className="text-[#9a741e] dark:text-[#d4af37] text-base" />
             </div>
             <div className="min-w-0 truncate">
-              <div className="text-sm font-semibold tracking-[0.2em] text-white uppercase font-sans flex items-center gap-1.5 truncate">
-                BRU_WATCH<span className="text-[#d4af37]"></span>
+              <div className="text-sm font-semibold tracking-[0.2em] text-slate-900 dark:text-white uppercase font-sans flex items-center gap-1.5 truncate">
+                BRU_WATCH<span className="text-[#9a741e] dark:text-[#d4af37]"></span>
               </div>
               <div className="text-[10px] tracking-[0.25em] text-[#d4af37]/70 uppercase font-light truncate">
                 LUXURY HORLOGERIE
@@ -322,7 +320,7 @@ export default function AdminSidebar({
             {onToggleDesktop && (
               <button
                 onClick={onToggleDesktop}
-                className="p-2 rounded-lg text-stone-400 hover:text-[#d4af37] hover:bg-white/[0.05] hidden lg:block transition-colors cursor-pointer"
+                className="p-2 rounded-lg text-slate-600 dark:text-stone-400 hover:text-[#d4af37] hover:bg-slate-100 dark:hover:bg-white/[0.05] hidden lg:block transition-colors cursor-pointer"
                 title="Thu gọn thanh điều hướng (Ẩn)"
               >
                 <FontAwesomeIcon icon={faAnglesLeft} className="text-xs" />
@@ -332,47 +330,30 @@ export default function AdminSidebar({
             {/* Close button for mobile */}
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.05] lg:hidden cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.05] lg:hidden cursor-pointer"
             >
               <FontAwesomeIcon icon={faXmark} className="text-base" />
             </button>
           </div>
         </div>
 
-        {/* Position-Specific Status Banner */}
-        <div className="mx-4 my-2.5 px-3.5 py-2 rounded-lg bg-[#0c1a13]/80 border border-[#d4af37]/20 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
-            <div className="text-[11px] leading-tight">
-              <span className="text-emerald-400 font-medium block">Hệ Thống Trực Tuyến</span>
-              <span className="text-stone-400 text-[10px]">{totalVisibleItems} chức năng khả dụng</span>
-            </div>
-          </div>
-          <span className="text-[10px] text-[#d4af37] font-mono font-medium bg-[#d4af37]/10 px-2 py-0.5 rounded border border-[#d4af37]/20">
-            {admin?.name || 'Admin'}
-          </span>
-        </div>
-
         {/* Subsystems Control Bar: Title & Toggle All Button */}
-        <div className="px-4 pt-1.5 pb-1 flex items-center justify-between text-xs font-mono">
-          <span className="text-[10px] uppercase font-bold tracking-[0.18em] text-stone-400">
+        <div className="px-4 pt-3 pb-1.5 flex items-center justify-between font-sans">
+          <span className="text-[11px] uppercase font-bold tracking-wider text-slate-600 dark:text-stone-400">
             Phân Hệ Chức Năng
           </span>
           <button
             onClick={toggleAllGroups}
-            className="px-2 py-0.5 rounded text-[10px] bg-white/[0.04] hover:bg-[#d4af37]/15 border border-white/[0.08] hover:border-[#d4af37]/35 text-stone-300 hover:text-[#d4af37] transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+            className="px-2.5 py-1 rounded-md text-xs font-medium bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-[#d4af37]/15 border border-slate-200 dark:border-white/[0.08] hover:border-[#d4af37]/35 text-slate-700 dark:text-stone-200 hover:text-[#d4af37] transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
             title={isAllCollapsed ? 'Mở tất cả các phân hệ chức năng' : 'Thu gọn tất cả các phân hệ'}
           >
-            <FontAwesomeIcon icon={isAllCollapsed ? faFolderOpen : faFolder} className="text-[9px]" />
+            <FontAwesomeIcon icon={isAllCollapsed ? faFolderOpen : faFolder} className="text-[10px]" />
             <span>{isAllCollapsed ? 'Mở Tất Cả' : 'Thu Gọn'}</span>
           </button>
         </div>
 
         {/* Grouped Navigation Section with Accordion */}
-        <nav className="flex-1 px-3 space-y-2 overflow-y-auto py-1 custom-scrollbar">
+        <nav className="flex-1 px-3 space-y-2 overflow-y-auto py-1.5 custom-scrollbar font-sans">
           {visibleGroups.map((group, groupIndex) => {
             const isCollapsed = Boolean(collapsedGroups[group.id]);
             const hasActiveItem = group.items.some((i) => pathname === i.href);
@@ -384,18 +365,18 @@ export default function AdminSidebar({
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.id)}
-                  className={`w-full px-3 py-1.5 flex items-center justify-between text-[10px] uppercase font-bold tracking-[0.16em] rounded-lg transition-all text-left cursor-pointer group/hdr ${
+                  className={`w-full px-3 py-2 flex items-center justify-between text-xs uppercase font-bold tracking-wider rounded-lg transition-all text-left cursor-pointer group/hdr ${
                     hasActiveItem
-                      ? 'text-[#d4af37] bg-[#d4af37]/5'
+                      ? 'text-[#9a741e] dark:text-[#d4af37] bg-[#d4af37]/10 dark:bg-[#d4af37]/5'
                       : isCollapsed
-                      ? 'text-stone-400 hover:text-[#d4af37] hover:bg-white/[0.03]'
-                      : 'text-[#d4af37]/90 hover:bg-white/[0.03]'
-                  } ${groupIndex > 0 ? 'mt-1.5 border-t border-white/[0.05] pt-2' : 'pt-1'}`}
+                      ? 'text-slate-600 dark:text-stone-400 hover:text-[#9a741e] dark:hover:text-[#d4af37] hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.03]'
+                      : 'text-[#9a741e] dark:text-[#d4af37] hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.03]'
+                  } ${groupIndex > 0 ? 'mt-2 border-t border-slate-200 dark:border-white/[0.05] pt-2.5' : 'pt-1.5'}`}
                 >
                   <div className="flex items-center gap-2">
                     <FontAwesomeIcon
                       icon={isCollapsed ? faChevronRight : faChevronDown}
-                      className={`text-[8px] transition-transform duration-200 ${
+                      className={`text-[10px] transition-transform duration-200 ${
                         hasActiveItem
                           ? 'text-[#d4af37]'
                           : isCollapsed
@@ -403,22 +384,22 @@ export default function AdminSidebar({
                           : 'text-[#d4af37]'
                       }`}
                     />
-                    <span className="font-semibold">{group.title}</span>
+                    <span className="font-bold">{group.title}</span>
                   </div>
 
                   <div className="flex items-center gap-1.5">
                     {groupPendingCount > 0 && (
                       <span
-                        className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40"
+                        className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40 leading-none"
                         title={`${groupPendingCount} việc chờ xử lý trong phân hệ này`}
                       >
                         {groupPendingCount > 99 ? '99+' : groupPendingCount}
                       </span>
                     )}
-                    <span className={`font-mono text-[9px] px-1.5 py-0.2 rounded border transition-colors ${
+                    <span className={`font-mono text-[11px] px-1.5 py-0.5 rounded border leading-none transition-colors ${
                       hasActiveItem
-                        ? 'bg-[#d4af37]/15 border-[#d4af37]/30 text-[#d4af37]'
-                        : 'bg-black/40 border-white/[0.06] text-stone-500'
+                        ? 'bg-[#d4af37]/15 border-[#d4af37]/30 text-[#9a741e] dark:text-[#d4af37]'
+                        : 'bg-slate-200/70 dark:bg-black/40 border-slate-300/70 dark:border-white/[0.06] text-slate-600 dark:text-stone-400'
                     }`}>
                       {group.items.length}
                     </span>
@@ -427,7 +408,7 @@ export default function AdminSidebar({
 
                 {/* Group Items (Collapsible body) */}
                 {!isCollapsed && (
-                  <div className="space-y-0.5 animate-fadeIn">
+                  <div className="space-y-1 animate-fadeIn">
                     {group.items.map((item) => {
                       const isActive = pathname === item.href;
                       const count = badgeCounts[item.href] ?? (typeof item.badge === 'number' ? item.badge : 0);
@@ -436,28 +417,28 @@ export default function AdminSidebar({
                           key={item.href}
                           href={item.href}
                           onClick={onClose}
-                          className={`group flex items-center justify-between px-3 py-2 rounded-lg text-xs font-normal transition-all duration-200 ${
+                          className={`group flex items-center justify-between px-3 py-2.5 rounded-lg text-sm transition-all duration-200 ${
                             isActive
-                              ? 'bg-gradient-to-r from-[#00844e]/20 to-transparent text-[#f4f6f5] border-l-2 border-[#d4af37] font-medium shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]'
-                              : 'text-stone-300 hover:text-white hover:bg-white/[0.04]'
+                              ? 'bg-gradient-to-r from-[#00844e]/15 dark:from-[#00844e]/25 to-transparent text-[#006039] dark:text-white border-l-2 border-[#006039] dark:border-[#d4af37] font-semibold shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]'
+                              : 'text-slate-700 dark:text-stone-200 font-medium hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.05]'
                           }`}
                         >
-                          <div className="flex items-center gap-2.5">
+                          <div className="flex items-center gap-3 min-w-0">
                             <div
-                              className={`w-6 h-6 rounded flex items-center justify-center transition-colors ${
+                              className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 transition-colors ${
                                 isActive
-                                  ? 'text-[#d4af37] bg-[#d4af37]/10'
-                                  : 'text-stone-400 group-hover:text-[#d4af37]'
+                                  ? 'text-[#d4af37] bg-[#d4af37]/15'
+                                  : 'text-slate-500 dark:text-stone-400 group-hover:text-[#d4af37]'
                               }`}
                             >
-                              <FontAwesomeIcon icon={item.icon} className="text-xs" />
+                              <FontAwesomeIcon icon={item.icon} className="text-sm" />
                             </div>
-                            <span className="tracking-wide text-xs">{item.name}</span>
+                            <span className="text-[13.5px] leading-snug truncate">{item.name}</span>
                           </div>
 
                           {count > 0 && (
                             <span
-                              className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-[#d4af37]/20 text-[#d4af37] border border-[#d4af37]/45 shadow-sm shrink-0 min-w-[20px] text-center"
+                              className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#d4af37]/20 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/45 shadow-sm shrink-0 min-w-[22px] text-center leading-none"
                               title={`${count} công việc / thông báo chờ xử lý`}
                             >
                               {count > 99 ? '99+' : count}
@@ -474,16 +455,16 @@ export default function AdminSidebar({
         </nav>
 
         {/* Admin Profile & Exit Footer */}
-        <div className="p-3 border-t border-white/[0.06] bg-[#070e0a]/90">
-          <div className="p-2.5 rounded-lg bg-[#0c1611] border border-white/[0.05] flex items-center justify-between">
+        <div className="p-3 border-t border-slate-200 dark:border-white/[0.06] bg-[#F3F0E9]/90 dark:bg-[#070e0a]/90">
+          <div className="p-2.5 rounded-lg bg-white dark:bg-[#0c1611] border border-slate-200 dark:border-white/[0.05] flex items-center justify-between">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#d4af37] to-[#00844e] p-[1.5px] shadow-sm shrink-0">
-                <div className="w-full h-full rounded-full bg-[#070e0a] flex items-center justify-center text-[11px] font-semibold text-[#d4af37]">
+                <div className="w-full h-full rounded-full bg-[#F3F0E9] dark:bg-[#070e0a] flex items-center justify-center text-[11px] font-semibold text-[#9a741e] dark:text-[#d4af37]">
                   {admin?.name ? admin.name.substring(0, 2).toUpperCase() : 'AD'}
                 </div>
               </div>
               <div className="text-left min-w-0">
-                <div className="text-xs font-medium text-stone-200 truncate">
+                <div className="text-xs font-medium text-slate-900 dark:text-stone-200 truncate">
                   {admin?.name || 'Quản Trị Viên'}
                 </div>
                 <div className="flex items-center gap-1.5 mt-0.5">
@@ -499,7 +480,7 @@ export default function AdminSidebar({
             <button
               onClick={logout}
               title="Đăng xuất khỏi hệ thống"
-              className="p-1.5 text-stone-400 hover:text-red-400 hover:bg-white/[0.04] rounded transition-colors shrink-0"
+              className="p-1.5 text-slate-600 dark:text-stone-400 hover:text-red-400 hover:bg-slate-100 dark:hover:bg-white/[0.04] rounded transition-colors shrink-0"
             >
               <FontAwesomeIcon icon={faRightFromBracket} className="text-xs" />
             </button>

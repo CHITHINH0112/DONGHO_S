@@ -32,7 +32,16 @@ interface OrderSerialItem {
   id: number;
   serialNumber: string;
   status: string;
+  OrderItemSerial?: {
+    itemStatus?: string;
+  };
 }
+
+const isReturnedOrInactiveSerial = (s: OrderSerialItem) =>
+  s.OrderItemSerial?.itemStatus === "returned" ||
+  ["returned_to_warehouse", "pre_owned", "available", "defective", "missing_on_import"].includes(
+    String(s.status || "")
+  );
 
 interface OrderItemDetail {
   id: number;
@@ -122,6 +131,7 @@ function ServicesContent() {
   const [customerPhone, setCustomerPhone] = useState(user?.phone || "");
   const [watchInfo, setWatchInfo] = useState("");
   const [preferredDate, setPreferredDate] = useState("");
+  const [minDate, setMinDate] = useState("");
   const [timeSlot, setTimeSlot] = useState("");
   const [note, setNote] = useState("");
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -133,6 +143,10 @@ function ServicesContent() {
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string>("");
   const [selectedSerial, setSelectedSerial] = useState<string>("");
+
+  useEffect(() => {
+    setMinDate(new Date().toISOString().split("T")[0]);
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -151,7 +165,12 @@ function ServicesContent() {
         setLoadingOrders(true);
         const res = await apiClient.get("/orders?limit=50");
         if (res.data?.success && Array.isArray(res.data?.data)) {
-          const valid = res.data.data.filter((o: CustomerOrder) => o.orderStatus !== "cancelled");
+          const valid = res.data.data.filter((o: CustomerOrder) => {
+            if (o.orderStatus === "cancelled" || o.orderStatus === "returned") return false;
+            const hasSerials = o.items?.some((it) => Array.isArray(it.serials) && it.serials.length > 0);
+            if (!hasSerials) return true;
+            return o.items.some((it) => (it.serials || []).some((s) => !isReturnedOrInactiveSerial(s)));
+          });
           setCustomerOrders(valid);
         } else {
           setCustomerOrders([]);
@@ -183,14 +202,16 @@ function ServicesContent() {
       const prodName = it.variant?.product?.name || "Cỗ máy cao cấp";
       const sku = it.variant?.sku;
       if (Array.isArray(it.serials) && it.serials.length > 0) {
-        it.serials.forEach((s) => {
-          list.push({
-            id: s.id,
-            productName: prodName,
-            sku,
-            serialNumber: s.serialNumber,
+        it.serials
+          .filter((s) => !isReturnedOrInactiveSerial(s))
+          .forEach((s) => {
+            list.push({
+              id: s.id,
+              productName: prodName,
+              sku,
+              serialNumber: s.serialNumber,
+            });
           });
-        });
       } else {
         list.push({
           productName: prodName,
@@ -210,14 +231,21 @@ function ServicesContent() {
 
     const ord = customerOrders.find((o) => String(o.id) === String(orderId));
     if (ord) {
-      const firstItem = ord.items?.[0];
-      const prodName = firstItem?.variant?.product?.name || "Cỗ máy cao cấp";
-      const firstSerial = firstItem?.serials?.[0]?.serialNumber;
-      if (firstSerial) {
-        setSelectedSerial(firstSerial);
-        setWatchInfo(`Đơn #${ord.orderCode} - ${prodName} (SN: ${firstSerial})`);
+      let pickedProdName = ord.items?.[0]?.variant?.product?.name || "Cỗ máy cao cấp";
+      let pickedSerial = "";
+      for (const it of ord.items || []) {
+        const activeSerial = (it.serials || []).find((s) => !isReturnedOrInactiveSerial(s));
+        if (activeSerial?.serialNumber) {
+          pickedProdName = it.variant?.product?.name || pickedProdName;
+          pickedSerial = activeSerial.serialNumber;
+          break;
+        }
+      }
+      if (pickedSerial) {
+        setSelectedSerial(pickedSerial);
+        setWatchInfo(`Đơn #${ord.orderCode} - ${pickedProdName} (SN: ${pickedSerial})`);
       } else {
-        setWatchInfo(`Đơn #${ord.orderCode} - ${prodName}`);
+        setWatchInfo(`Đơn #${ord.orderCode} - ${pickedProdName}`);
       }
     }
   };
@@ -271,12 +299,12 @@ function ServicesContent() {
   const handleSubmitBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim() || !customerPhone.trim() || !preferredDate) {
-      alert("Vui lòng điền đầy đủ Họ tên, Số điện thoại và Ngày hẹn.");
+      showToast("Vui lòng điền đầy đủ Họ tên, Số điện thoại và Ngày hẹn.");
       return;
     }
     const cleanPhone = normalizeVietnamPhone(customerPhone);
     if (!isValidVietnamPhone(cleanPhone)) {
-      alert("Số điện thoại không hợp lệ. Quý khách vui lòng nhập 10 chữ số di động thật của Việt Nam (ví dụ: 0918888888).");
+      showToast("Số điện thoại không hợp lệ. Quý khách vui lòng nhập 10 chữ số di động thật của Việt Nam (ví dụ: 0918888888).");
       return;
     }
     try {
@@ -317,7 +345,7 @@ function ServicesContent() {
           : "Đã ghi nhận lịch hẹn gói dịch vụ kỹ thuật thành công!"
       );
     } catch (err: any) {
-      alert(err.response?.data?.message || "Không thể đặt lịch hẹn. Vui lòng thử lại sau.");
+      showToast(err.response?.data?.message || "Không thể đặt lịch hẹn. Vui lòng thử lại sau.");
     } finally {
       setSubmitting(false);
     }
@@ -364,7 +392,7 @@ function ServicesContent() {
               <span>Đang tải bảng giá dịch vụ từ hệ thống...</span>
             </div>
           ) : services.length === 0 ? (
-            <div className="p-8 rounded-3xl bg-card border border-border text-center">
+            <div className="p-8 rounded-3xl bg-white/95 dark:bg-[#0b1510]/90 border border-black/[0.06] dark:border-white/[0.08] shadow-md text-center">
               <FontAwesomeIcon icon={faCircleInfo} className="w-8 h-8 text-muted-foreground mb-3" />
               <p className="text-sm text-foreground">Hiện chưa có gói dịch vụ nào được công bố.</p>
               <p className="text-xs text-muted-foreground mt-1">Quý khách vui lòng liên hệ trực tiếp hotline để được hỗ trợ.</p>
@@ -385,7 +413,7 @@ function ServicesContent() {
                 return (
                   <div
                     key={srv.id}
-                    className="p-5 sm:p-6 rounded-3xl bg-card border border-border hover:border-[#d4af37]/50 transition-all shadow-md group"
+                    className="p-5 sm:p-6 rounded-3xl bg-white/95 dark:bg-[#0b1510]/90 border border-black/[0.06] dark:border-white/[0.08] hover:border-[#d4af37]/50 transition-all shadow-[0_8px_24px_-6px_rgba(15,23,42,0.08)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.65)] group"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       <div className="flex-1">
@@ -406,8 +434,8 @@ function ServicesContent() {
                           {meta.description}
                         </p>
 
-                        <div className="mt-3 flex items-center gap-1.5 text-[11px] font-mono text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/30 w-fit">
-                          <FontAwesomeIcon icon={faCrown} className="w-2.5 h-2.5 text-[#d4af37]" />
+                        <div className="mt-3 flex items-center gap-1.5 text-[11px] font-mono text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/25 w-fit">
+                          <FontAwesomeIcon icon={faCrown} className="w-2.5 h-2.5 text-[#9a741e] dark:text-[#d4af37]" />
                           <span>{meta.vipBenefit}</span>
                         </div>
                       </div>
@@ -416,7 +444,7 @@ function ServicesContent() {
                         <span className="text-[10px] font-mono uppercase text-muted-foreground block">
                           Chi Phí Niêm Yết
                         </span>
-                        <span className="font-serif text-base sm:text-lg font-bold text-[#d4af37]">
+                        <span className="font-serif text-base sm:text-lg font-bold text-[#9a741e] dark:text-[#d4af37]">
                           {formatPriceVND(srv.basePrice)}
                         </span>
                         <button
@@ -428,7 +456,7 @@ function ServicesContent() {
                             const formElem = document.getElementById("booking-form");
                             if (formElem) formElem.scrollIntoView({ behavior: "smooth" });
                           }}
-                          className="mt-2 block w-full sm:w-auto px-4 py-1.5 rounded-lg border border-border group-hover:border-[#d4af37] text-xs font-mono text-foreground hover:text-[#d4af37] transition-colors cursor-pointer text-center"
+                          className="mt-2 block w-full sm:w-auto px-4 py-1.5 rounded-lg bg-[#f5f1e8] dark:bg-white/[0.06] border border-[#d4af37]/30 hover:bg-[#d4af37] hover:text-black text-xs font-mono text-foreground transition-colors cursor-pointer text-center"
                         >
                           Chọn Đặt Lịch
                         </button>
@@ -443,8 +471,8 @@ function ServicesContent() {
 
         {/* Right Column: Service Booking Form (5 cols) */}
         <div className="lg:col-span-5" id="booking-form">
-          <div className="p-6 sm:p-7 rounded-3xl bg-card border border-[#d4af37]/40 shadow-xl space-y-5 sticky top-28">
-            <div className="flex items-center gap-3 pb-3 border-b border-border">
+          <div className="p-6 sm:p-7 rounded-3xl bg-white dark:bg-[#0b1510]/95 border border-[#d4af37]/30 shadow-[0_16px_40px_-10px_rgba(15,23,42,0.12)] dark:shadow-[0_16px_44px_-8px_rgba(0,0,0,0.75)] space-y-5 sticky top-28">
+            <div className="flex items-center gap-3 pb-3 border-b border-black/[0.06] dark:border-white/[0.08]">
               <div className="w-9 h-9 rounded-xl bg-[#006039]/20 text-emerald-400 border border-[#006039]/40 flex items-center justify-center">
                 <FontAwesomeIcon icon={faCalendarCheck} className="w-4 h-4 text-[#d4af37]" />
               </div>
@@ -480,7 +508,7 @@ function ServicesContent() {
             ) : (
               <form onSubmit={handleSubmitBooking} className="space-y-4">
                 {/* Switch Mode: Đặt Lịch Bảo Hành vs Gói Dịch Vụ vs Đặt Lịch Đổi Trả */}
-                <div className="grid grid-cols-3 p-1 rounded-2xl bg-white/[0.04] border border-white/[0.08] gap-1">
+                <div className="grid grid-cols-3 p-1 rounded-2xl bg-[#f3efe6] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08] gap-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -490,7 +518,7 @@ function ServicesContent() {
                     className={`py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-mono font-medium sm:font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       bookingType === "warranty"
                         ? "bg-gradient-to-r from-emerald-600 to-teal-700 text-white shadow-md border border-emerald-400/30"
-                        : "text-stone-400 hover:text-white"
+                        : "text-[#5a665e] dark:text-stone-400 hover:text-[#16201a] dark:hover:text-white"
                     }`}
                   >
                     <FontAwesomeIcon icon={faShieldHalved} className="text-xs shrink-0" />
@@ -506,7 +534,7 @@ function ServicesContent() {
                     className={`py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-mono font-medium sm:font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       bookingType === "service"
                         ? "bg-gradient-to-r from-[#d4af37] to-[#b38f28] text-black shadow-md border border-[#d4af37]/40"
-                        : "text-stone-400 hover:text-white"
+                        : "text-[#5a665e] dark:text-stone-400 hover:text-[#16201a] dark:hover:text-white"
                     }`}
                   >
                     <FontAwesomeIcon icon={faWrench} className="text-xs shrink-0" />
@@ -522,7 +550,7 @@ function ServicesContent() {
                     className={`py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-mono font-medium sm:font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       bookingType === "return"
                         ? "bg-gradient-to-r from-sky-600 to-indigo-700 text-white shadow-md border border-sky-400/30"
-                        : "text-stone-400 hover:text-white"
+                        : "text-[#5a665e] dark:text-stone-400 hover:text-[#16201a] dark:hover:text-white"
                     }`}
                   >
                     <FontAwesomeIcon icon={faRotateLeft} className="text-xs shrink-0" />
@@ -532,13 +560,13 @@ function ServicesContent() {
 
                 {/* Chế độ Bảo Hành: Banner thông báo quyền lợi (Không cần chọn gói dịch vụ) */}
                 {bookingType === "warranty" && (
-                  <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-start gap-2.5 text-xs text-emerald-300 animate-in fade-in">
-                    <FontAwesomeIcon icon={faShieldHalved} className="text-emerald-400 text-sm mt-0.5 shrink-0" />
+                  <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/25 flex items-start gap-2.5 text-xs text-emerald-800 dark:text-emerald-300 animate-in fade-in">
+                    <FontAwesomeIcon icon={faShieldHalved} className="text-emerald-600 dark:text-emerald-400 text-sm mt-0.5 shrink-0" />
                     <div>
-                      <span className="font-semibold block text-emerald-200">
+                      <span className="font-semibold block text-emerald-900 dark:text-emerald-200">
                         Bảo Hành Chính Hãng (Không Tính Phí)
                       </span>
-                      <span className="text-[11px] text-emerald-300/80 leading-relaxed block mt-0.5">
+                      <span className="text-[11px] text-emerald-700 dark:text-emerald-300/80 leading-relaxed block mt-0.5">
                         Áp dụng bảo dưỡng & căn chỉnh kỹ thuật miễn phí theo thẻ bảo hành điện tử hoặc sổ bảo hành cỗ máy.
                       </span>
                     </div>
@@ -548,27 +576,27 @@ function ServicesContent() {
                 {/* Chế độ Đổi Trả Sản Phẩm: Banner hướng dẫn thẩm định đổi trả */}
                 {bookingType === "return" && (
                   <div className="space-y-3 animate-in fade-in">
-                    <div className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/25 flex items-start gap-2.5 text-xs text-sky-300">
-                      <FontAwesomeIcon icon={faRotateLeft} className="text-sky-400 text-sm mt-0.5 shrink-0" />
+                    <div className="p-3.5 rounded-xl bg-sky-50 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/25 flex items-start gap-2.5 text-xs text-sky-800 dark:text-sky-300">
+                      <FontAwesomeIcon icon={faRotateLeft} className="text-sky-600 dark:text-sky-400 text-sm mt-0.5 shrink-0" />
                       <div>
-                        <span className="font-semibold block text-sky-200">
+                        <span className="font-semibold block text-sky-900 dark:text-sky-200">
                           Tiếp Nhận Đổi Trả Sản Phẩm Tại Salon
                         </span>
-                        <span className="text-[11px] text-sky-300/80 leading-relaxed block mt-0.5">
+                        <span className="text-[11px] text-sky-700 dark:text-sky-300/80 leading-relaxed block mt-0.5">
                           Áp dụng kiểm định ngoại quan, thẩm định điều kiện đổi mẫu mới hoặc hoàn tiền theo chính sách đổi trả của BRU_WATCH.
                         </span>
                       </div>
                     </div>
 
                     {/* Hộp chọn Đơn Hàng & Số Serial (Tùy chọn giúp nạp nhanh) */}
-                    <div className="p-3.5 rounded-2xl bg-[#08100c] border border-[#d4af37]/35 space-y-2.5">
-                      <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.06]">
-                        <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase text-[#d4af37] font-semibold">
+                    <div className="p-3.5 rounded-2xl bg-[#f7f4ec] dark:bg-[#08100c] border border-[#d4af37]/35 space-y-2.5">
+                      <div className="flex items-center justify-between pb-1.5 border-b border-black/[0.06] dark:border-white/[0.06]">
+                        <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase text-[#9a761c] dark:text-[#d4af37] font-semibold">
                           <FontAwesomeIcon icon={faReceipt} className="text-xs" />
                           <span>Chọn Nhanh Từ Đơn Hàng Đã Mua (Tùy Chọn)</span>
                         </div>
                         {loadingOrders && (
-                          <span className="text-[10px] text-stone-400 font-mono flex items-center gap-1">
+                          <span className="text-[10px] text-[#5a665e] dark:text-stone-400 font-mono flex items-center gap-1">
                             <FontAwesomeIcon icon={faSpinner} className="animate-spin text-[10px]" />
                             Đang tải đơn...
                           </span>
@@ -580,30 +608,38 @@ function ServicesContent() {
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             {/* Dropdown 1: Chọn đơn hàng */}
                             <div className="space-y-1">
-                              <label className="text-[10px] font-mono uppercase text-stone-300 flex items-center justify-between">
+                              <label className="text-[10px] font-mono uppercase text-[#5a665e] dark:text-stone-300 flex items-center justify-between">
                                 <span>1. Đơn Hàng Cần Đổi</span>
-                                <span className="text-stone-500 font-normal">Tùy chọn</span>
+                                <span className="text-[#5a665e]/70 dark:text-stone-500 font-normal">Tùy chọn</span>
                               </label>
                               <select
                                 value={selectedOrderId}
                                 onChange={(e) => handleSelectOrder(e.target.value)}
-                                className="w-full px-3 py-2 rounded-xl bg-[#030704] border border-[#d4af37]/40 text-[#f3e3be] text-xs font-mono focus:outline-none focus:border-[#d4af37] cursor-pointer"
+                                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#030704] border border-[#d4af37]/40 text-[#16201a] dark:text-[#f3e3be] text-xs font-mono focus:outline-none focus:border-[#d4af37] cursor-pointer"
                               >
                                 <option value="">-- Bấm chọn đơn hàng --</option>
-                                {customerOrders.map((ord) => (
-                                  <option key={ord.id} value={ord.id} className="bg-[#0c1610] text-[#f3e3be]">
-                                    #{ord.orderCode} ({new Date(ord.createdAt).toLocaleDateString("vi-VN")} - {ord.items?.length || 1} cỗ máy)
-                                  </option>
-                                ))}
+                                {customerOrders.map((ord) => {
+                                  const activeCount = (ord.items || []).reduce((sum, it) => {
+                                    if (Array.isArray(it.serials) && it.serials.length > 0) {
+                                      return sum + it.serials.filter((s) => !isReturnedOrInactiveSerial(s)).length;
+                                    }
+                                    return sum + (it.quantity || 1);
+                                  }, 0);
+                                  return (
+                                    <option key={ord.id} value={ord.id} className="bg-white dark:bg-[#0c1610] text-[#16201a] dark:text-[#f3e3be]">
+                                      #{ord.orderCode} ({new Date(ord.createdAt).toLocaleDateString("vi-VN")} - {activeCount} cỗ máy)
+                                    </option>
+                                  );
+                                })}
                               </select>
                             </div>
 
                             {/* Dropdown 2: Chọn cỗ máy / Serial trong đơn */}
                             <div className="space-y-1">
-                              <label className="text-[10px] font-mono uppercase text-stone-300 flex items-center justify-between">
+                              <label className="text-[10px] font-mono uppercase text-[#5a665e] dark:text-stone-300 flex items-center justify-between">
                                 <span>2. Cỗ Máy / Serial</span>
                                 {availableSerialsInOrder.length > 0 && (
-                                  <span className="text-[9px] text-emerald-400 font-mono">
+                                  <span className="text-[9px] text-emerald-700 dark:text-emerald-400 font-mono">
                                     {availableSerialsInOrder.length} cỗ máy
                                   </span>
                                 )}
@@ -612,13 +648,13 @@ function ServicesContent() {
                                 disabled={!selectedOrderId}
                                 value={selectedSerial}
                                 onChange={(e) => handleSelectSerial(e.target.value)}
-                                className="w-full px-3 py-2 rounded-xl bg-[#030704] border border-[#d4af37]/40 text-[#f3e3be] text-xs font-mono focus:outline-none focus:border-[#d4af37] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#030704] border border-[#d4af37]/40 text-[#16201a] dark:text-[#f3e3be] text-xs font-mono focus:outline-none focus:border-[#d4af37] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 <option value="">
                                   {selectedOrderId ? "-- Chọn cỗ máy trong đơn --" : "-- Hãy chọn đơn trước --"}
                                 </option>
                                 {availableSerialsInOrder.map((s, idx) => (
-                                  <option key={idx} value={s.serialNumber} className="bg-[#0c1610] text-[#f3e3be]">
+                                  <option key={idx} value={s.serialNumber} className="bg-white dark:bg-[#0c1610] text-[#16201a] dark:text-[#f3e3be]">
                                     {s.serialNumber ? `${s.serialNumber} • ${s.productName}` : s.productName}
                                   </option>
                                 ))}
@@ -626,17 +662,17 @@ function ServicesContent() {
                             </div>
                           </div>
                         ) : (
-                          <div className="text-[11px] text-stone-400 font-light">
+                          <div className="text-[11px] text-[#5a665e] dark:text-stone-400 font-light">
                             Tài khoản chưa có đơn hàng nào trên web. Quý khách vui lòng nhập mã đơn hoặc serial trực tiếp bên dưới.
                           </div>
                         )
                       ) : (
-                        <div className="text-[11px] text-stone-400 font-light flex items-center justify-between">
+                        <div className="text-[11px] text-[#5a665e] dark:text-stone-400 font-light flex items-center justify-between">
                           <span>Quý khách có thể tự do nhập thông tin cỗ máy bên dưới.</span>
                           <button
                             type="button"
                             onClick={() => openAuthModal("login")}
-                            className="text-[11px] text-[#d4af37] underline hover:text-white font-mono cursor-pointer"
+                            className="text-[11px] text-[#9a761c] dark:text-[#d4af37] underline hover:text-[#16201a] dark:hover:text-white font-mono cursor-pointer"
                           >
                             Đăng nhập để chọn nhanh
                           </button>
@@ -653,15 +689,15 @@ function ServicesContent() {
                       <label className="text-[11px] font-mono uppercase text-muted-foreground">
                         Gói Dịch Vụ Cần Thực Hiện
                       </label>
-                      <span className="text-[10px] text-[#d4af37] font-mono">Bảng giá niêm yết</span>
+                      <span className="text-[10px] text-[#9a761c] dark:text-[#d4af37] font-mono">Bảng giá niêm yết</span>
                     </div>
                     <select
                       value={bookingServiceId}
                       onChange={(e) => setBookingServiceId(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#070e0a] border border-[#d4af37]/40 text-[#f3e3be] text-xs font-mono focus:outline-none focus:border-[#d4af37] cursor-pointer"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-background dark:bg-[#070e0a] border border-[#d4af37]/40 text-[#16201a] dark:text-[#f3e3be] text-xs font-mono focus:outline-none focus:border-[#d4af37] cursor-pointer"
                     >
                       {services.map((s) => (
-                        <option key={s.id} value={s.id} className="bg-[#0c1610] text-[#f3e3be]">
+                        <option key={s.id} value={s.id} className="bg-white dark:bg-[#0c1610] text-[#16201a] dark:text-[#f3e3be]">
                           {s.name} - {formatPriceVND(s.basePrice)}
                         </option>
                       ))}
@@ -681,7 +717,7 @@ function ServicesContent() {
                       placeholder="ví dụ: Nguyễn Văn A"
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-xs text-foreground focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#faf8f4] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.1] text-xs text-foreground focus:outline-none focus:border-[#d4af37]"
                     />
                   </div>
 
@@ -695,7 +731,7 @@ function ServicesContent() {
                       placeholder="0908 123 456"
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-xs text-foreground focus:outline-none focus:border-[#d4af37] font-mono"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#faf8f4] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.1] text-xs text-foreground focus:outline-none focus:border-[#d4af37] font-mono"
                     />
                   </div>
                 </div>
@@ -711,7 +747,7 @@ function ServicesContent() {
                         : "Thương Hiệu & Mẫu Cỗ Máy (hoặc Serial nếu có)"}
                     </span>
                     {bookingType === "return" && watchInfo && (
-                      <span className="text-[10px] text-emerald-400 font-mono font-normal">
+                      <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-mono font-normal">
                         ✓ Đã xác nhận thông tin
                       </span>
                     )}
@@ -728,7 +764,7 @@ function ServicesContent() {
                     }
                     value={watchInfo}
                     onChange={(e) => setWatchInfo(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-xs text-foreground focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#faf8f4] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.1] text-xs text-foreground focus:outline-none focus:border-[#d4af37]"
                   />
                 </div>
 
@@ -745,7 +781,7 @@ function ServicesContent() {
                       ref={dateInputRef}
                       type="date"
                       required
-                      min={new Date().toISOString().split("T")[0]}
+                      min={minDate || undefined}
                       value={preferredDate}
                       onChange={(e) => setPreferredDate(e.target.value)}
                       onClick={(e) => {
@@ -753,8 +789,7 @@ function ServicesContent() {
                           e.currentTarget.showPicker?.();
                         } catch {}
                       }}
-                      style={{ colorScheme: "dark" }}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border focus:border-[#d4af37] text-xs text-foreground focus:outline-none font-mono cursor-pointer [color-scheme:dark] transition-colors"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#faf8f4] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.1] focus:border-[#d4af37] text-xs text-foreground focus:outline-none font-mono cursor-pointer dark:[color-scheme:dark] transition-colors"
                     />
                   </div>
 
@@ -769,7 +804,7 @@ function ServicesContent() {
                       placeholder="ví dụ: 10:30 Sáng, 14:00, 16h30..."
                       value={timeSlot}
                       onChange={(e) => setTimeSlot(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border focus:border-[#d4af37] text-xs text-foreground focus:outline-none font-mono transition-colors"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#faf8f4] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.1] focus:border-[#d4af37] text-xs text-foreground focus:outline-none font-mono transition-colors"
                     />
                   </div>
                 </div>
@@ -795,7 +830,7 @@ function ServicesContent() {
                     }
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-xs text-foreground focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#faf8f4] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.1] text-xs text-foreground focus:outline-none focus:border-[#d4af37]"
                   />
                 </div>
 

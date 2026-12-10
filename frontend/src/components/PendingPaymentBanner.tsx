@@ -48,7 +48,7 @@ export default function PendingPaymentBanner({
   const [repayingOrderId, setRepayingOrderId] = useState<number | null>(null);
   const [cancellingOrderId, setCancellingOrderId] = useState<number | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null);
-  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const [nowTick, setNowTick] = useState<number>(0);
 
   const loadPendingOrders = useCallback(async () => {
     const localHint = readPendingUnpaidOrderHint(user?.id);
@@ -98,6 +98,7 @@ export default function PendingPaymentBanner({
   // Live countdown ticker while there are pending unpaid orders
   useEffect(() => {
     if (pendingOrders.length === 0) return;
+    setNowTick(Date.now());
     const timer = setInterval(() => {
       setNowTick(Date.now());
     }, 1000);
@@ -170,35 +171,35 @@ export default function PendingPaymentBanner({
 
   if (variant === "cart") {
     return (
-      <div className="mb-8 rounded-3xl bg-gradient-to-r from-amber-950/35 via-[#0d1812] to-[#08100c] border border-[#d4af37]/35 p-5 sm:p-6 shadow-xl backdrop-blur-xl">
+      <div className="mb-8 rounded-3xl bg-gradient-to-r from-amber-50 via-[#fffcf5] to-white dark:from-amber-950/35 dark:via-[#0d1812] dark:to-[#08100c] border border-[#d4af37]/35 p-5 sm:p-6 shadow-xl backdrop-blur-xl">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-4">
-            <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/35 text-amber-400 flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/35 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <FontAwesomeIcon icon={faClock} className="w-4 h-4" />
             </div>
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-amber-300 font-semibold">
+                <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-amber-700 dark:text-amber-300 font-semibold">
                   Đơn hàng đang chờ thanh toán
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-mono text-amber-300 tabular-nums">
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-mono text-amber-700 dark:text-amber-300 tabular-nums">
                   {remainingMs > 0 ? `Giữ đơn ${countdownText}` : "Sắp hết hạn thanh toán"}
                 </span>
                 {pendingOrders.length > 1 && (
-                  <span className="px-2 py-0.5 rounded-full bg-white/[0.06] text-[11px] font-mono text-stone-300">
+                  <span className="px-2 py-0.5 rounded-full bg-black/[0.05] dark:bg-white/[0.06] text-[11px] font-mono text-[#5a665e] dark:text-stone-300">
                     +{pendingOrders.length - 1} đơn khác
                   </span>
                 )}
               </div>
-              <p className="font-serif text-base sm:text-lg text-stone-100 font-normal">
-                Đơn <span className="text-[#d4af37]">#{primaryOrder.orderCode}</span>
+              <p className="font-serif text-base sm:text-lg text-[#16201a] dark:text-stone-100 font-normal">
+                Đơn <span className="text-[#9a761c] dark:text-[#d4af37]">#{primaryOrder.orderCode}</span>
                 {primaryOrder.primaryItemName ? ` • ${primaryOrder.primaryItemName}` : ""} —{" "}
-                <span className="text-[#d4af37] font-medium tabular-nums">
+                <span className="text-[#9a761c] dark:text-[#d4af37] font-medium tabular-nums">
                   {formatPrice(approxUSD, amountVND)}
                 </span>
               </p>
-              <p className="text-xs text-stone-400 font-light">
-                Nếu Quý khách vừa quay lại từ cổng thanh toán, bấm nút bên cạnh để thanh toán tiếp hoặc đổi sang VietQR / COD.
+              <p className="text-xs text-[#5a665e] dark:text-stone-400 font-light">
+                Nếu Quý khách vừa quay lại từ cổng thanh toán, bấm nút bên cạnh để thanh toán tiếp hoặc đổi sang phương thức COD.
               </p>
             </div>
           </div>
@@ -220,9 +221,9 @@ export default function PendingPaymentBanner({
 
             <Link
               href={`/account/orders/${primaryOrder.id}`}
-              className="px-4 py-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-[#d4af37]/30 text-stone-200 font-mono text-xs font-medium flex items-center gap-2 transition-colors"
+              className="px-4 py-2.5 rounded-full bg-[#f3efe6] dark:bg-white/[0.05] hover:bg-[#e8e1d2] dark:hover:bg-white/[0.1] border border-[#d4af37]/30 text-[#16201a] dark:text-stone-200 font-mono text-xs font-medium flex items-center gap-2 transition-colors"
             >
-              <FontAwesomeIcon icon={faEye} className="text-[#d4af37]" />
+              <FontAwesomeIcon icon={faEye} className="text-[#9a761c] dark:text-[#d4af37]" />
               <span>Chi Tiết Đơn</span>
             </Link>
 
@@ -333,7 +334,7 @@ export default function PendingPaymentBanner({
             className="px-6 py-3.5 rounded-full border border-[#d4af37]/30 hover:border-[#d4af37]/65 text-foreground text-xs uppercase tracking-[0.12em] font-medium flex items-center justify-center gap-2 transition-colors"
           >
             <FontAwesomeIcon icon={faEye} className="text-[#d4af37]" />
-            <span>Chi Tiết / Đổi VietQR - COD</span>
+            <span>Chi Tiết / Đổi Sang COD</span>
           </Link>
 
           {confirmCancelId === primaryOrder.id ? (
@@ -354,7 +355,7 @@ export default function PendingPaymentBanner({
               <button
                 type="button"
                 onClick={() => setConfirmCancelId(null)}
-                className="px-3 py-3.5 rounded-full border border-white/[0.08] text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                className="px-3 py-3.5 rounded-full border border-black/[0.08] dark:border-white/[0.08] text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 Giữ lại
               </button>

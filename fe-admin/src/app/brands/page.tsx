@@ -20,6 +20,7 @@ import {
   faBuilding,
 } from '@fortawesome/free-solid-svg-icons';
 import { useAdminAuth } from '@/context/AdminAuthContext';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 import { hasPermission } from '@/utils/permissions';
 import apiClient from '@/lib/axios';
 
@@ -33,7 +34,7 @@ interface Brand {
 
 export default function BrandsPage() {
   const { admin } = useAdminAuth();
-  const canManage = hasPermission(admin, 'PRODUCTS_MANAGE');
+  const canManage = hasPermission(admin, 'BRANDS_MANAGE');
 
   const [brands, setBrands] = useState<Brand[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -75,6 +76,10 @@ export default function BrandsPage() {
   useEffect(() => {
     fetchBrands();
   }, []);
+
+  useRealtimeSync(['brands'], () => {
+    fetchBrands();
+  }, { debounceMs: 350 });
 
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -211,33 +216,33 @@ export default function BrandsPage() {
               className="text-lg"
             />
             <span className="text-xs font-medium">{toast.message}</span>
-            <button onClick={() => setToast(null)} className="ml-2 text-stone-300 hover:text-white">
+            <button onClick={() => setToast(null)} className="ml-2 text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white">
               <FontAwesomeIcon icon={faXmark} className="text-xs" />
             </button>
           </div>
         )}
 
         {/* Top Control Bar */}
-        <div className="luxury-card rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 border border-[#d4af37]/15 bg-[#0a120e]">
+        <div className="luxury-card rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 border border-[#b38f28]/25 dark:border-[#d4af37]/15 bg-[#0a120e]">
           <div className="flex items-center gap-3 w-full sm:w-auto flex-1">
             <div className="relative flex-1 min-w-[220px] max-w-md">
               <FontAwesomeIcon
                 icon={faMagnifyingGlass}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 text-xs"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 dark:text-stone-400 text-xs"
               />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm theo tên hãng, mã slug, xuất xứ..."
-                className="w-full pl-9 pr-3 py-2 bg-[#070e0a] rounded-lg border border-white/[0.08] text-xs text-stone-200 placeholder-stone-500 focus:outline-none focus:border-[#d4af37] transition-colors"
+                className="w-full pl-9 pr-3 py-2 bg-[#F3F0E9] dark:bg-[#070e0a] rounded-lg border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-stone-200 placeholder-stone-500 focus:outline-none focus:border-[#d4af37] transition-colors"
               />
             </div>
 
             <button
               onClick={fetchBrands}
               title="Làm mới dữ liệu"
-              className="px-3 py-2 rounded-lg bg-white/[0.05] text-stone-300 hover:text-white border border-white/[0.08] text-xs flex items-center gap-1.5 transition-colors"
+              className="px-3 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-white/[0.08] text-xs flex items-center gap-1.5 transition-colors"
             >
               <FontAwesomeIcon icon={faFilter} className="text-[10px]" />
               Làm Mới
@@ -257,28 +262,28 @@ export default function BrandsPage() {
 
         {/* Thống kê nhanh */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-          <div className="luxury-card rounded-xl p-3.5 border border-white/[0.06] bg-[#09100c]">
-            <span className="text-[11px] text-stone-400 flex items-center gap-1.5">
-              <FontAwesomeIcon icon={faBuilding} className="text-[#d4af37] text-xs" />
+          <div className="luxury-card rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.06] bg-[#09100c]">
+            <span className="text-[11px] text-slate-600 dark:text-stone-400 flex items-center gap-1.5">
+              <FontAwesomeIcon icon={faBuilding} className="text-[#9a741e] dark:text-[#d4af37] text-xs" />
               Tổng Hãng Sản Xuất
             </span>
-            <p className="text-xl font-bold text-white mt-1 font-mono">{brands.length}</p>
+            <p className="text-xl font-bold text-slate-900 dark:text-white mt-1 font-mono">{brands.length}</p>
           </div>
-          <div className="luxury-card rounded-xl p-3.5 border border-white/[0.06] bg-[#09100c]">
-            <span className="text-[11px] text-stone-400 flex items-center gap-1.5">
+          <div className="luxury-card rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.06] bg-[#09100c]">
+            <span className="text-[11px] text-slate-600 dark:text-stone-400 flex items-center gap-1.5">
               <FontAwesomeIcon icon={faGlobe} className="text-sky-400 text-xs" />
               Thương Hiệu Thụy Sĩ
             </span>
-            <p className="text-xl font-bold text-white mt-1 font-mono">
+            <p className="text-xl font-bold text-slate-900 dark:text-white mt-1 font-mono">
               {brands.filter((b) => b.country?.toLowerCase().includes('thụy')).length}
             </p>
           </div>
-          <div className="luxury-card rounded-xl p-3.5 border border-white/[0.06] bg-[#09100c]">
-            <span className="text-[11px] text-stone-400 flex items-center gap-1.5">
-              <FontAwesomeIcon icon={faClock} className="text-emerald-400 text-xs" />
+          <div className="luxury-card rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.06] bg-[#09100c]">
+            <span className="text-[11px] text-slate-600 dark:text-stone-400 flex items-center gap-1.5">
+              <FontAwesomeIcon icon={faClock} className="text-emerald-700 dark:text-emerald-400 text-xs" />
               Mẫu Đồng Hồ Đang Gắn Hãng
             </span>
-            <p className="text-xl font-bold text-white mt-1 font-mono">
+            <p className="text-xl font-bold text-slate-900 dark:text-white mt-1 font-mono">
               {brands.reduce((acc, b) => acc + (b.products?.length || 0), 0)}
             </p>
           </div>
@@ -286,18 +291,18 @@ export default function BrandsPage() {
 
         {/* Loading state */}
         {loading && (
-          <div className="luxury-card rounded-xl p-12 text-center text-stone-400 flex flex-col items-center justify-center gap-3">
-            <FontAwesomeIcon icon={faSpinner} className="fa-spin text-2xl text-[#d4af37]" />
+          <div className="luxury-card rounded-xl p-12 text-center text-slate-600 dark:text-stone-400 flex flex-col items-center justify-center gap-3">
+            <FontAwesomeIcon icon={faSpinner} className="fa-spin text-2xl text-[#9a741e] dark:text-[#d4af37]" />
             <p className="text-xs tracking-wider">Đang đồng bộ danh mục thương hiệu từ MySQL...</p>
           </div>
         )}
 
         {/* Empty state */}
         {!loading && filteredBrands.length === 0 && (
-          <div className="luxury-card rounded-xl p-12 text-center text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-white/[0.1]">
-            <FontAwesomeIcon icon={faTag} className="text-3xl text-stone-500" />
-            <p className="text-sm text-stone-300 font-medium">Không tìm thấy thương hiệu nào</p>
-            <p className="text-xs text-stone-500">
+          <div className="luxury-card rounded-xl p-12 text-center text-slate-600 dark:text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-slate-200 dark:border-white/[0.1]">
+            <FontAwesomeIcon icon={faTag} className="text-3xl text-slate-500 dark:text-stone-500" />
+            <p className="text-sm text-slate-600 dark:text-stone-300 font-medium">Không tìm thấy thương hiệu nào</p>
+            <p className="text-xs text-slate-500 dark:text-stone-500">
               Bấm &quot;Thêm Thương Hiệu Mới&quot; để bổ sung nhà sản xuất đồng hồ vào hệ thống.
             </p>
           </div>
@@ -305,11 +310,11 @@ export default function BrandsPage() {
 
         {/* Brands Table & Grid */}
         {!loading && filteredBrands.length > 0 && (
-          <div className="luxury-card rounded-xl overflow-hidden border border-white/[0.08] bg-[#08100c]">
+          <div className="luxury-card rounded-xl overflow-hidden border border-slate-200 dark:border-white/[0.08] bg-[#08100c]">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-white/[0.08] bg-[#040806] text-stone-400 font-medium">
+                  <tr className="border-b border-slate-200 dark:border-white/[0.08] bg-[#040806] text-slate-600 dark:text-stone-400 font-medium">
                     <th className="py-3 px-4">ID</th>
                     <th className="py-3 px-4">Tên Thương Hiệu</th>
                     <th className="py-3 px-4">Slug Định Danh</th>
@@ -318,30 +323,30 @@ export default function BrandsPage() {
                     <th className="py-3 px-4 text-right">Thao Tác</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.04] text-stone-200">
+                <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04] text-slate-900 dark:text-stone-200">
                   {filteredBrands.map((brand) => (
                     <tr
                       key={brand.id}
-                      className="hover:bg-white/[0.02] transition-colors group"
+                      className="hover:bg-slate-100 dark:hover:bg-white/[0.02] transition-colors group"
                     >
-                      <td className="py-3.5 px-4 font-mono text-stone-400">#{brand.id}</td>
-                      <td className="py-3.5 px-4 font-semibold text-white group-hover:text-[#d4af37] transition-colors">
+                      <td className="py-3.5 px-4 font-mono text-slate-600 dark:text-stone-400">#{brand.id}</td>
+                      <td className="py-3.5 px-4 font-semibold text-slate-900 dark:text-white group-hover:text-[#d4af37] transition-colors">
                         <div className="flex items-center gap-2">
-                          <span className="w-7 h-7 rounded-lg bg-[#040806] border border-[#d4af37]/25 flex items-center justify-center text-[#d4af37] text-xs">
+                          <span className="w-7 h-7 rounded-lg bg-[#040806] border border-[#d4af37]/25 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37] text-xs">
                             <FontAwesomeIcon icon={faTag} />
                           </span>
                           <span>{brand.name}</span>
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-stone-400">/{brand.slug}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-600 dark:text-stone-400">/{brand.slug}</td>
                       <td className="py-3.5 px-4">
-                        <span className="px-2.5 py-1 rounded-full text-[11px] bg-white/[0.04] border border-white/[0.08] text-stone-300 inline-flex items-center gap-1.5">
-                          <FontAwesomeIcon icon={faGlobe} className="text-[#d4af37] text-[10px]" />
+                        <span className="px-2.5 py-1 rounded-full text-[11px] bg-[#F3F0E9] dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-stone-300 inline-flex items-center gap-1.5">
+                          <FontAwesomeIcon icon={faGlobe} className="text-[#9a741e] dark:text-[#d4af37] text-[10px]" />
                           {brand.country || 'Quốc tế'}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center">
-                        <span className="font-mono text-stone-300 font-medium">
+                        <span className="font-mono text-slate-600 dark:text-stone-300 font-medium">
                           {brand.products?.length || 0} mẫu
                         </span>
                       </td>
@@ -351,20 +356,20 @@ export default function BrandsPage() {
                             <button
                               onClick={() => openEditModal(brand)}
                               title="Chỉnh sửa thương hiệu"
-                              className="p-1.5 rounded hover:bg-white/[0.06] text-stone-400 hover:text-[#d4af37] transition-colors"
+                              className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-white/[0.06] text-slate-600 dark:text-stone-400 hover:text-[#d4af37] transition-colors"
                             >
                               <FontAwesomeIcon icon={faPenToSquare} className="text-xs" />
                             </button>
                             <button
                               onClick={() => handleDelete(brand)}
                               title="Xóa thương hiệu"
-                              className="p-1.5 rounded hover:bg-red-500/10 text-stone-400 hover:text-red-400 transition-colors"
+                              className="p-1.5 rounded hover:bg-red-500/10 text-slate-600 dark:text-stone-400 hover:text-red-400 transition-colors"
                             >
                               <FontAwesomeIcon icon={faTrashCan} className="text-xs" />
                             </button>
                           </div>
                         ) : (
-                          <span className="text-[10px] text-stone-500">Chỉ xem</span>
+                          <span className="text-[10px] text-slate-500 dark:text-stone-500">Chỉ xem</span>
                         )}
                       </td>
                     </tr>
@@ -378,24 +383,24 @@ export default function BrandsPage() {
         {/* MODAL: Thêm / Sửa Thương Hiệu */}
         {showModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-            <div className="luxury-card rounded-2xl w-full max-w-md border border-[#d4af37]/30 bg-[#070e0a] shadow-2xl p-6 text-stone-200">
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+            <div className="luxury-card rounded-2xl w-full max-w-md border border-[#d4af37]/30 bg-[#F3F0E9] dark:bg-[#070e0a] shadow-2xl p-6 text-slate-900 dark:text-stone-200">
+              <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/[0.08]">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37]">
+                  <div className="w-8 h-8 rounded-lg bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37]">
                     <FontAwesomeIcon icon={faTag} className="text-sm" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-white">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
                       {editingBrand ? 'Chỉnh Sửa Thương Hiệu' : 'Thêm Thương Hiệu Mới'}
                     </h3>
-                    <p className="text-xs text-stone-400">
+                    <p className="text-xs text-slate-600 dark:text-stone-400">
                       Lưu trữ trực tiếp vào bảng CSDL MySQL `brands`
                     </p>
                   </div>
                 </div>
                 <button
                   onClick={() => setShowModal(false)}
-                  className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+                  className="p-2 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
                 >
                   <FontAwesomeIcon icon={faXmark} className="text-sm" />
                 </button>
@@ -404,7 +409,7 @@ export default function BrandsPage() {
               <form onSubmit={handleSubmit} className="mt-5 space-y-4">
                 {/* Tên hãng */}
                 <div>
-                  <label className="block text-xs font-medium text-stone-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Tên Thương Hiệu <span className="text-red-400">*</span>
                   </label>
                   <input
@@ -413,13 +418,13 @@ export default function BrandsPage() {
                     value={formData.name}
                     onChange={handleNameChange}
                     placeholder="VD: Patek Philippe, Rolex, Omega..."
-                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-white placeholder-stone-500 focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-900 dark:text-white placeholder-stone-500 focus:outline-none focus:border-[#d4af37]"
                   />
                 </div>
 
                 {/* Slug */}
                 <div>
-                  <label className="block text-xs font-medium text-stone-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Slug Định Danh URL <span className="text-red-400">*</span>
                   </label>
                   <input
@@ -428,13 +433,13 @@ export default function BrandsPage() {
                     value={formData.slug}
                     onChange={(e) => setFormData((prev) => ({ ...prev, slug: e.target.value }))}
                     placeholder="VD: patek-philippe"
-                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37] font-mono"
+                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37] font-mono"
                   />
                 </div>
 
                 {/* Quốc gia */}
                 <div>
-                  <label className="block text-xs font-medium text-stone-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Quốc Gia / Xuất Xứ Xưởng Chế Tác
                   </label>
                   <input
@@ -442,10 +447,10 @@ export default function BrandsPage() {
                     value={formData.country}
                     onChange={(e) => setFormData((prev) => ({ ...prev, country: e.target.value }))}
                     placeholder="Nhập hoặc chọn xuất xứ (VD: Nhật Bản, Thụy Sĩ, Đức, Pháp...)"
-                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37]"
                   />
                   <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                    <span className="text-[10px] text-stone-500 mr-1">Gợi ý nhanh:</span>
+                    <span className="text-[10px] text-slate-500 dark:text-stone-500 mr-1">Gợi ý nhanh:</span>
                     {['Thụy Sĩ', 'Nhật Bản', 'Đức', 'Pháp', 'Ý', 'Mỹ'].map((c) => (
                       <button
                         key={c}
@@ -463,11 +468,11 @@ export default function BrandsPage() {
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                <div className="pt-4 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setShowModal(false)}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors"
+                    className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs transition-colors"
                   >
                     Hủy Bỏ
                   </button>

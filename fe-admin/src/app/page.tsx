@@ -213,8 +213,8 @@ export default function AdminAnalyticsDashboard() {
     return (
       <AdminShell title="Báo Cáo & Thống Kê">
         <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
-          <FontAwesomeIcon icon={faSpinner} className="animate-spin text-3xl text-[#d4af37]" />
-          <p className="text-xs font-mono text-stone-400">Đang bảo mật kiểm tra quyền hạn truy cập báo cáo...</p>
+          <FontAwesomeIcon icon={faSpinner} className="animate-spin text-3xl text-[#9a741e] dark:text-[#d4af37]" />
+          <p className="text-xs font-mono text-slate-600 dark:text-stone-400">Đang bảo mật kiểm tra quyền hạn truy cập báo cáo...</p>
         </div>
       </AdminShell>
     );
@@ -229,10 +229,10 @@ export default function AdminAnalyticsDashboard() {
         {/* =========================================================================
             1. THANH ĐIỀU HƯỚNG MỐC THỜI GIAN & HÀNH ĐỘNG
         ========================================================================= */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-[#08120c] border border-white/[0.08] shadow-lg">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-[#08120c] border border-slate-200 dark:border-white/[0.08] shadow-lg">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-stone-400 text-xs font-semibold flex items-center gap-1.5 mr-1">
-              <FontAwesomeIcon icon={faCalendarDays} className="text-[#d4af37]" />
+            <span className="text-slate-600 dark:text-stone-400 text-xs font-semibold flex items-center gap-1.5 mr-1">
+              <FontAwesomeIcon icon={faCalendarDays} className="text-[#9a741e] dark:text-[#d4af37]" />
               <span>Thời Gian Phân Tích:</span>
             </span>
 
@@ -285,7 +285,7 @@ export default function AdminAnalyticsDashboard() {
             <button
               onClick={fetchReportData}
               disabled={loading}
-              className="px-3.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-stone-300 hover:text-white text-xs flex items-center gap-2 transition-all cursor-pointer border border-white/[0.06]"
+              className="px-3.5 py-1.5 rounded-xl bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white text-xs flex items-center gap-2 transition-all cursor-pointer border border-slate-200 dark:border-white/[0.06]"
               title="Làm mới dữ liệu"
             >
               <FontAwesomeIcon icon={faRotateRight} className={loading ? 'animate-spin' : ''} />
@@ -300,16 +300,16 @@ export default function AdminAnalyticsDashboard() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Card 1: Tổng Doanh Thu Toàn Hệ Thống */}
           <div className="luxury-card p-5 rounded-2xl bg-gradient-to-br from-[#0c1810] to-[#070e0a] border border-[#d4af37]/30 shadow-xl space-y-2 relative overflow-hidden group">
-            <div className="flex items-center justify-between text-xs text-[#d4af37]">
+            <div className="flex items-center justify-between text-xs text-[#9a741e] dark:text-[#d4af37]">
               <span className="font-bold uppercase tracking-wider">Tổng Doanh Thu Toàn Chuỗi</span>
               <FontAwesomeIcon icon={faCoins} className="text-base" />
             </div>
-            <div className="text-2xl lg:text-3xl font-extrabold font-mono text-white tracking-tight">
+            <div className="text-2xl lg:text-3xl font-extrabold font-mono text-slate-900 dark:text-white tracking-tight">
               {loading ? '...' : formatVND(overview?.grossRevenue)}
             </div>
-            <div className="flex items-center justify-between text-[11px] pt-2 border-t border-white/[0.06] text-stone-400">
+            <div className="flex items-center justify-between text-[11px] pt-2 border-t border-slate-200 dark:border-white/[0.06] text-slate-600 dark:text-stone-400">
               <span>Đơn hàng: {formatVND(overview?.totalOrderRevenue)}</span>
-              <span className="text-emerald-400 font-semibold">
+              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
                 Dịch vụ: {formatVND(overview?.serviceRevenue)}
               </span>
             </div>
@@ -317,16 +317,16 @@ export default function AdminAnalyticsDashboard() {
 
           {/* Card 2: Doanh Thu Bán Lẻ Tại Quầy Showroom (POS) */}
           <div className="luxury-card p-5 rounded-2xl bg-[#08120c] border border-emerald-500/20 shadow-lg space-y-2">
-            <div className="flex items-center justify-between text-xs text-emerald-400">
+            <div className="flex items-center justify-between text-xs text-emerald-700 dark:text-emerald-400">
               <span className="font-bold uppercase tracking-wider">Doanh Thu Tại Quầy (POS)</span>
               <FontAwesomeIcon icon={faStore} className="text-base" />
             </div>
-            <div className="text-2xl lg:text-3xl font-bold font-mono text-emerald-400">
+            <div className="text-2xl lg:text-3xl font-bold font-mono text-emerald-700 dark:text-emerald-400">
               {loading ? '...' : formatVND(overview?.posRevenue)}
             </div>
-            <div className="flex items-center justify-between text-[11px] pt-2 border-t border-white/[0.06] text-stone-400">
+            <div className="flex items-center justify-between text-[11px] pt-2 border-t border-slate-200 dark:border-white/[0.06] text-slate-600 dark:text-stone-400">
               <span>Tỷ trọng Showroom</span>
-              <span className="text-white font-mono">
+              <span className="text-slate-900 dark:text-white font-mono">
                 {overview && overview.grossRevenue > 0
                   ? `${Math.round((overview.posRevenue / overview.grossRevenue) * 100)}%`
                   : '0%'}
@@ -343,9 +343,9 @@ export default function AdminAnalyticsDashboard() {
             <div className="text-2xl lg:text-3xl font-bold font-mono text-blue-400">
               {loading ? '...' : formatVND(overview?.onlineRevenue)}
             </div>
-            <div className="flex items-center justify-between text-[11px] pt-2 border-t border-white/[0.06] text-stone-400">
+            <div className="flex items-center justify-between text-[11px] pt-2 border-t border-slate-200 dark:border-white/[0.06] text-slate-600 dark:text-stone-400">
               <span>Tỷ trọng Online</span>
-              <span className="text-white font-mono">
+              <span className="text-slate-900 dark:text-white font-mono">
                 {overview && overview.grossRevenue > 0
                   ? `${Math.round((overview.onlineRevenue / overview.grossRevenue) * 100)}%`
                   : '0%'}
@@ -359,12 +359,12 @@ export default function AdminAnalyticsDashboard() {
               <span className="font-bold uppercase tracking-wider">AOV (Giá Trị Đơn TB)</span>
               <FontAwesomeIcon icon={faReceipt} className="text-base" />
             </div>
-            <div className="text-2xl lg:text-3xl font-bold font-mono text-white">
+            <div className="text-2xl lg:text-3xl font-bold font-mono text-slate-900 dark:text-white">
               {loading ? '...' : formatVND(overview?.averageOrderValue)}
             </div>
-            <div className="flex items-center justify-between text-[11px] pt-2 border-t border-white/[0.06] text-stone-400">
+            <div className="flex items-center justify-between text-[11px] pt-2 border-t border-slate-200 dark:border-white/[0.06] text-slate-600 dark:text-stone-400">
               <span>Tỷ lệ hoàn tất:</span>
-              <span className="text-emerald-400 font-mono font-bold">
+              <span className="text-emerald-700 dark:text-emerald-400 font-mono font-bold">
                 {overview?.completionRate || 100}%
               </span>
             </div>
@@ -376,14 +376,14 @@ export default function AdminAnalyticsDashboard() {
         ========================================================================= */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Cột Trái: Biểu Đồ Doanh Thu 14 Ngày Qua */}
-          <div className="lg:col-span-2 luxury-card p-6 rounded-2xl bg-[#08100c] border border-white/[0.08] shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+          <div className="lg:col-span-2 luxury-card p-6 rounded-2xl bg-[#08100c] border border-slate-200 dark:border-white/[0.08] shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] pb-3">
               <div>
-                <h3 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                  <FontAwesomeIcon icon={faArrowTrendUp} className="text-[#d4af37]" />
+                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+                  <FontAwesomeIcon icon={faArrowTrendUp} className="text-[#9a741e] dark:text-[#d4af37]" />
                   <span>Biến Thiên Doanh Thu Theo Từng Ngày</span>
                 </h3>
-                <p className="text-[11px] text-stone-400 mt-0.5">
+                <p className="text-[11px] text-slate-600 dark:text-stone-400 mt-0.5">
                   Thống kê doanh số bán đồng hồ & dịch vụ kỹ thuật {chartDays} ngày gần nhất
                 </p>
               </div>
@@ -427,12 +427,12 @@ export default function AdminAnalyticsDashboard() {
                     className="flex-1 flex flex-col items-center justify-end h-full group relative"
                   >
                     {/* Tooltip Hover */}
-                    <div className="absolute -top-14 opacity-0 group-hover:opacity-100 transition-all pointer-events-none z-30 px-2.5 py-1.5 rounded-lg bg-black/90 border border-white/[0.15] text-[10px] whitespace-nowrap shadow-2xl backdrop-blur-md">
-                      <div className="font-bold text-white">{d.displayDate}</div>
-                      <div className="text-[#d4af37] font-mono font-semibold">
+                    <div className="absolute -top-14 opacity-0 group-hover:opacity-100 transition-all pointer-events-none z-30 px-2.5 py-1.5 rounded-lg bg-black/90 border border-slate-200 dark:border-white/[0.15] text-[10px] whitespace-nowrap shadow-2xl backdrop-blur-md">
+                      <div className="font-bold text-slate-900 dark:text-white">{d.displayDate}</div>
+                      <div className="text-[#9a741e] dark:text-[#d4af37] font-mono font-semibold">
                         {formatVND(d.totalRevenue)}
                       </div>
-                      <div className="text-stone-400 text-[9px]">{d.ordersCount} đơn hàng</div>
+                      <div className="text-slate-600 dark:text-stone-400 text-[9px]">{d.ordersCount} đơn hàng</div>
                     </div>
 
                     {/* Cột Biểu Đồ */}
@@ -446,7 +446,7 @@ export default function AdminAnalyticsDashboard() {
                     />
 
                     {/* Nhãn Ngày */}
-                    <span className="text-[10px] font-mono text-stone-500 mt-2 truncate max-w-[36px]">
+                    <span className="text-[10px] font-mono text-slate-500 dark:text-stone-500 mt-2 truncate max-w-[36px]">
                       {d.displayDate.split('/')[0]}
                     </span>
                   </div>
@@ -456,11 +456,11 @@ export default function AdminAnalyticsDashboard() {
           </div>
 
           {/* Cột Phải: Cơ Cấu Phương Thức Thanh Toán */}
-          <div className="luxury-card p-6 rounded-2xl bg-[#08100c] border border-white/[0.08] shadow-xl space-y-4 flex flex-col justify-between">
+          <div className="luxury-card p-6 rounded-2xl bg-[#08100c] border border-slate-200 dark:border-white/[0.08] shadow-xl space-y-4 flex flex-col justify-between">
             <div>
-              <div className="flex items-center gap-2 border-b border-white/[0.08] pb-3">
-                <FontAwesomeIcon icon={faCreditCard} className="text-[#d4af37]" />
-                <h3 className="text-sm font-bold uppercase tracking-wider text-white">
+              <div className="flex items-center gap-2 border-b border-slate-200 dark:border-white/[0.08] pb-3">
+                <FontAwesomeIcon icon={faCreditCard} className="text-[#9a741e] dark:text-[#d4af37]" />
+                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                   Phương Thức Thanh Toán
                 </h3>
               </div>
@@ -468,19 +468,19 @@ export default function AdminAnalyticsDashboard() {
               <div className="space-y-3 pt-4 text-xs">
                 {/* 1. Chuyển khoản QR / VNPAY */}
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-stone-300">
+                  <div className="flex items-center justify-between text-slate-600 dark:text-stone-300">
                     <span className="flex items-center gap-1.5">
                       <FontAwesomeIcon icon={faBuildingColumns} className="text-blue-400" />
                       <span>Chuyển Khoản & VNPAY</span>
                     </span>
-                    <span className="font-mono font-bold text-white">
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">
                       {formatVND(
                         (overview?.paymentMethodRevenues?.vnpay || 0) +
                           (overview?.paymentMethodRevenues?.bank_transfer || 0)
                       )}
                     </span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-[#F3F0E9] dark:bg-white/[0.08] overflow-hidden">
                     <div
                       className="h-full bg-blue-500 rounded-full"
                       style={{
@@ -501,16 +501,16 @@ export default function AdminAnalyticsDashboard() {
 
                 {/* 2. Tiền mặt tại quầy Showroom */}
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-stone-300">
+                  <div className="flex items-center justify-between text-slate-600 dark:text-stone-300">
                     <span className="flex items-center gap-1.5">
-                      <FontAwesomeIcon icon={faMoneyBillWave} className="text-emerald-400" />
+                      <FontAwesomeIcon icon={faMoneyBillWave} className="text-emerald-700 dark:text-emerald-400" />
                       <span>Tiền Mặt Tại Két Quầy</span>
                     </span>
-                    <span className="font-mono font-bold text-emerald-400">
+                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
                       {formatVND(overview?.paymentMethodRevenues?.cash || 0)}
                     </span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-[#F3F0E9] dark:bg-white/[0.08] overflow-hidden">
                     <div
                       className="h-full bg-emerald-500 rounded-full"
                       style={{
@@ -530,16 +530,16 @@ export default function AdminAnalyticsDashboard() {
 
                 {/* 3. Thu hộ khi giao hàng (COD) */}
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-stone-300">
+                  <div className="flex items-center justify-between text-slate-600 dark:text-stone-300">
                     <span className="flex items-center gap-1.5">
-                      <FontAwesomeIcon icon={faReceipt} className="text-amber-400" />
+                      <FontAwesomeIcon icon={faReceipt} className="text-amber-700 dark:text-amber-400" />
                       <span>Thu Hộ COD Khi Giao Hàng</span>
                     </span>
-                    <span className="font-mono font-bold text-white">
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">
                       {formatVND(overview?.paymentMethodRevenues?.cod || 0)}
                     </span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-[#F3F0E9] dark:bg-white/[0.08] overflow-hidden">
                     <div
                       className="h-full bg-amber-500 rounded-full"
                       style={{
@@ -559,16 +559,16 @@ export default function AdminAnalyticsDashboard() {
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.06] text-[11px] text-stone-400 space-y-1">
+            <div className="p-3 rounded-xl bg-[#F3F0E9] dark:bg-white/[0.02] border border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-600 dark:text-stone-400 space-y-1">
               <div className="flex justify-between">
                 <span>Ưu đãi Voucher đã chi:</span>
-                <span className="font-mono text-rose-400 font-semibold">
+                <span className="font-mono text-rose-700 dark:text-rose-400 font-semibold">
                   -{formatVND(overview?.totalDiscounts)}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span>Tổng lượt ca thu ngân:</span>
-                <span className="font-mono text-white">
+                <span className="font-mono text-slate-900 dark:text-white">
                   {overview?.activeOrdersCount} lượt bán
                 </span>
               </div>
@@ -582,15 +582,15 @@ export default function AdminAnalyticsDashboard() {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                <FontAwesomeIcon icon={faCrown} className="text-[#d4af37]" />
+              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+                <FontAwesomeIcon icon={faCrown} className="text-[#9a741e] dark:text-[#d4af37]" />
                 <span>Đề Xuất Các Sản Phẩm Được Ưa Chuộng & Chiến Lược Hàng Tồn</span>
               </h3>
-              <p className="text-xs text-stone-400 mt-0.5">
+              <p className="text-xs text-slate-600 dark:text-stone-400 mt-0.5">
                 Thuật toán thông minh phân tích tốc độ bán ra và số lượng Serial khả dụng để đưa ra khuyến nghị
               </p>
             </div>
-            <span className="px-3 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/30">
+            <span className="px-3 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase bg-[#d4af37]/15 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/30">
               AI Merchandising Insights
             </span>
           </div>
@@ -598,31 +598,31 @@ export default function AdminAnalyticsDashboard() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Box 1: Sản Phẩm Ngôi Sao */}
             <div className="luxury-card p-4 rounded-2xl bg-[#09150e] border border-emerald-500/30 shadow-lg space-y-3">
-              <div className="flex items-center justify-between text-xs font-bold text-emerald-400">
+              <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400">
                 <span className="flex items-center gap-1.5">
                   <FontAwesomeIcon icon={faCrown} />
                   SẢN PHẨM NGÔI SAO
                 </span>
-                <span className="text-[10px] bg-emerald-500/20 px-2 py-0.5 rounded text-emerald-300">
+                <span className="text-[10px] bg-emerald-500/20 px-2 py-0.5 rounded text-emerald-700 dark:text-emerald-300">
                   Best Velocity
                 </span>
               </div>
 
               {recommendations?.starProducts && recommendations.starProducts.length > 0 ? (
                 recommendations.starProducts.map((p) => (
-                  <div key={p.productId} className="p-2.5 rounded-xl bg-black/40 border border-white/[0.06] space-y-1.5 text-xs">
-                    <div className="font-bold text-white line-clamp-1">{p.name}</div>
-                    <div className="flex items-center justify-between text-[11px] text-stone-400 font-mono">
-                      <span>Đã bán: <strong className="text-emerald-400">{p.totalSold}</strong> chiếc</span>
+                  <div key={p.productId} className="p-2.5 rounded-xl bg-black/40 border border-slate-200 dark:border-white/[0.06] space-y-1.5 text-xs">
+                    <div className="font-bold text-slate-900 dark:text-white line-clamp-1">{p.name}</div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-stone-400 font-mono">
+                      <span>Đã bán: <strong className="text-emerald-700 dark:text-emerald-400">{p.totalSold}</strong> chiếc</span>
                       <span>Kho: {p.availableStock}</span>
                     </div>
-                    <p className="text-[10px] text-stone-400 italic pt-1 border-t border-white/[0.06]">
+                    <p className="text-[10px] text-slate-600 dark:text-stone-400 italic pt-1 border-t border-slate-200 dark:border-white/[0.06]">
                       {p.recommendation}
                     </p>
                   </div>
                 ))
               ) : (
-                <div className="text-[11px] text-stone-500 italic p-3 text-center">
+                <div className="text-[11px] text-slate-500 dark:text-stone-500 italic p-3 text-center">
                   Chưa có sản phẩm đạt tiêu chuẩn ngôi sao trong kỳ
                 </div>
               )}
@@ -630,31 +630,31 @@ export default function AdminAnalyticsDashboard() {
 
             {/* Box 2: Cảnh Báo Cháy Hàng */}
             <div className="luxury-card p-4 rounded-2xl bg-[#150e09] border border-amber-500/30 shadow-lg space-y-3">
-              <div className="flex items-center justify-between text-xs font-bold text-amber-400">
+              <div className="flex items-center justify-between text-xs font-bold text-amber-700 dark:text-amber-400">
                 <span className="flex items-center gap-1.5">
                   <FontAwesomeIcon icon={faTriangleExclamation} />
                   CẢNH BÁO CHÁY HÀNG
                 </span>
-                <span className="text-[10px] bg-amber-500/20 px-2 py-0.5 rounded text-amber-300">
+                <span className="text-[10px] bg-amber-500/20 px-2 py-0.5 rounded text-amber-700 dark:text-amber-300">
                   Stockout Alert
                 </span>
               </div>
 
               {recommendations?.lowStockAlerts && recommendations.lowStockAlerts.length > 0 ? (
                 recommendations.lowStockAlerts.map((p) => (
-                  <div key={p.productId} className="p-2.5 rounded-xl bg-black/40 border border-white/[0.06] space-y-1.5 text-xs">
-                    <div className="font-bold text-white line-clamp-1">{p.name}</div>
-                    <div className="flex items-center justify-between text-[11px] text-stone-400 font-mono">
+                  <div key={p.productId} className="p-2.5 rounded-xl bg-black/40 border border-slate-200 dark:border-white/[0.06] space-y-1.5 text-xs">
+                    <div className="font-bold text-slate-900 dark:text-white line-clamp-1">{p.name}</div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-stone-400 font-mono">
                       <span>Đã bán: {p.totalSold}</span>
-                      <span className="text-amber-400 font-bold">Chỉ còn: {p.availableStock} máy</span>
+                      <span className="text-amber-700 dark:text-amber-400 font-bold">Chỉ còn: {p.availableStock} máy</span>
                     </div>
-                    <p className="text-[10px] text-stone-400 italic pt-1 border-t border-white/[0.06]">
+                    <p className="text-[10px] text-slate-600 dark:text-stone-400 italic pt-1 border-t border-slate-200 dark:border-white/[0.06]">
                       {p.recommendation}
                     </p>
                   </div>
                 ))
               ) : (
-                <div className="text-[11px] text-stone-500 italic p-3 text-center">
+                <div className="text-[11px] text-slate-500 dark:text-stone-500 italic p-3 text-center">
                   Kho hàng đang ổn định, không có cỗ máy nào sắp cháy hàng
                 </div>
               )}
@@ -674,19 +674,19 @@ export default function AdminAnalyticsDashboard() {
 
               {recommendations?.trendingProducts && recommendations.trendingProducts.length > 0 ? (
                 recommendations.trendingProducts.map((p) => (
-                  <div key={p.productId} className="p-2.5 rounded-xl bg-black/40 border border-white/[0.06] space-y-1.5 text-xs">
-                    <div className="font-bold text-white line-clamp-1">{p.name}</div>
-                    <div className="flex items-center justify-between text-[11px] text-stone-400 font-mono">
-                      <span className="text-[#d4af37]">{formatVND(p.price)}</span>
+                  <div key={p.productId} className="p-2.5 rounded-xl bg-black/40 border border-slate-200 dark:border-white/[0.06] space-y-1.5 text-xs">
+                    <div className="font-bold text-slate-900 dark:text-white line-clamp-1">{p.name}</div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-stone-400 font-mono">
+                      <span className="text-[#9a741e] dark:text-[#d4af37]">{formatVND(p.price)}</span>
                       <span>Đã bán: {p.totalSold}</span>
                     </div>
-                    <p className="text-[10px] text-stone-400 italic pt-1 border-t border-white/[0.06]">
+                    <p className="text-[10px] text-slate-600 dark:text-stone-400 italic pt-1 border-t border-slate-200 dark:border-white/[0.06]">
                       {p.recommendation}
                     </p>
                   </div>
                 ))
               ) : (
-                <div className="text-[11px] text-stone-500 italic p-3 text-center">
+                <div className="text-[11px] text-slate-500 dark:text-stone-500 italic p-3 text-center">
                   Tiếp tục theo dõi các dòng máy cao cấp mới
                 </div>
               )}
@@ -706,19 +706,19 @@ export default function AdminAnalyticsDashboard() {
 
               {recommendations?.slowMovingProducts && recommendations.slowMovingProducts.length > 0 ? (
                 recommendations.slowMovingProducts.map((p) => (
-                  <div key={p.productId} className="p-2.5 rounded-xl bg-black/40 border border-white/[0.06] space-y-1.5 text-xs">
-                    <div className="font-bold text-white line-clamp-1">{p.name}</div>
-                    <div className="flex items-center justify-between text-[11px] text-stone-400 font-mono">
+                  <div key={p.productId} className="p-2.5 rounded-xl bg-black/40 border border-slate-200 dark:border-white/[0.06] space-y-1.5 text-xs">
+                    <div className="font-bold text-slate-900 dark:text-white line-clamp-1">{p.name}</div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-stone-400 font-mono">
                       <span>Đọng kho: <strong className="text-blue-300">{p.availableStock}</strong> chiếc</span>
-                      <span className="text-rose-400">0 đơn bán</span>
+                      <span className="text-rose-700 dark:text-rose-400">0 đơn bán</span>
                     </div>
-                    <p className="text-[10px] text-stone-400 italic pt-1 border-t border-white/[0.06]">
+                    <p className="text-[10px] text-slate-600 dark:text-stone-400 italic pt-1 border-t border-slate-200 dark:border-white/[0.06]">
                       {p.recommendation}
                     </p>
                   </div>
                 ))
               ) : (
-                <div className="text-[11px] text-stone-500 italic p-3 text-center">
+                <div className="text-[11px] text-slate-500 dark:text-stone-500 italic p-3 text-center">
                   Không có sản phẩm nào bị đọng vốn lâu ngày
                 </div>
               )}
@@ -731,20 +731,20 @@ export default function AdminAnalyticsDashboard() {
         ========================================================================= */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Cột 1 & 2: Bảng Xếp Hạng Top 10 Bán Chạy Nhất */}
-          <div className="lg:col-span-2 luxury-card rounded-2xl bg-[#08100c] border border-white/[0.08] shadow-xl overflow-hidden">
-            <div className="p-4 border-b border-white/[0.08] flex items-center justify-between">
+          <div className="lg:col-span-2 luxury-card rounded-2xl bg-[#08100c] border border-slate-200 dark:border-white/[0.08] shadow-xl overflow-hidden">
+            <div className="p-4 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                  <FontAwesomeIcon icon={faAward} className="text-[#d4af37]" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+                  <FontAwesomeIcon icon={faAward} className="text-[#9a741e] dark:text-[#d4af37]" />
                   <span>Bảng Xếp Hạng Cỗ Máy Được Ưa Chuộng Nhất</span>
                 </h3>
-                <span className="text-[11px] text-stone-400">
+                <span className="text-[11px] text-slate-600 dark:text-stone-400">
                   Thống kê theo số lượng cỗ máy đã bán và doanh thu thực nhận
                 </span>
               </div>
               <Link
                 href="/products"
-                className="text-[11px] text-[#d4af37] hover:underline flex items-center gap-1"
+                className="text-[11px] text-[#9a741e] dark:text-[#d4af37] hover:underline flex items-center gap-1"
               >
                 <span>Xem Kho Đồng Hồ</span>
                 <FontAwesomeIcon icon={faArrowUpRightFromSquare} className="text-[10px]" />
@@ -753,31 +753,31 @@ export default function AdminAnalyticsDashboard() {
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#0c1611]/80 border-b border-white/[0.08] text-stone-400 uppercase tracking-wider text-[10px]">
+                <thead className="bg-white/80 dark:bg-[#0c1611]/80 border-b border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-stone-400 uppercase tracking-wider text-[10px]">
                   <tr>
-                    <th className="py-3 px-4 text-center">Hạng</th>
+                    <th className="py-3 px-4 text-center whitespace-nowrap">Hạng</th>
                     <th className="py-3 px-4">Tên Cỗ Máy</th>
                     <th className="py-3 px-4">Hãng & Phân Loại</th>
-                    <th className="py-3 px-4 text-right">Giá Bán</th>
-                    <th className="py-3 px-4 text-center">Đã Bán</th>
-                    <th className="py-3 px-4 text-right">Tổng Doanh Thu</th>
-                    <th className="py-3 px-4 text-center">Tồn Kho</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Giá Bán</th>
+                    <th className="py-3 px-4 text-center whitespace-nowrap">Đã Bán</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Tổng Doanh Thu</th>
+                    <th className="py-3 px-4 text-center whitespace-nowrap">Tồn Kho</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.04]">
+                <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04]">
                   {topBestSellers.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-stone-500 italic">
+                      <td colSpan={7} className="py-8 text-center text-slate-500 dark:text-stone-500 italic">
                         Chưa có dữ liệu giao dịch trong khoảng thời gian đã chọn
                       </td>
                     </tr>
                   ) : (
                     topBestSellers.map((item, idx) => (
-                      <tr key={item.productId} className="hover:bg-white/[0.02] transition-colors">
+                      <tr key={item.productId} className="hover:bg-slate-100 dark:hover:bg-white/[0.02] transition-colors">
                         {/* Hạng */}
                         <td className="py-3 px-4 text-center">
                           {idx === 0 ? (
-                            <span className="w-6 h-6 rounded-full bg-[#d4af37]/20 text-[#d4af37] font-bold inline-flex items-center justify-center border border-[#d4af37]/40 text-xs">
+                            <span className="w-6 h-6 rounded-full bg-[#d4af37]/20 text-[#9a741e] dark:text-[#d4af37] font-bold inline-flex items-center justify-center border border-[#d4af37]/40 text-xs">
                               1
                             </span>
                           ) : idx === 1 ? (
@@ -789,18 +789,18 @@ export default function AdminAnalyticsDashboard() {
                               3
                             </span>
                           ) : (
-                            <span className="font-mono text-stone-500">{idx + 1}</span>
+                            <span className="font-mono text-slate-500 dark:text-stone-500">{idx + 1}</span>
                           )}
                         </td>
 
                         {/* Tên */}
-                        <td className="py-3 px-4 font-semibold text-white">
+                        <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
                           <div className="flex items-center gap-2.5">
                             {item.imageUrl && (
                               <img
                                 src={item.imageUrl}
                                 alt={item.name}
-                                className="w-8 h-8 rounded-lg object-cover border border-white/[0.08]"
+                                className="w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-white/[0.08]"
                               />
                             )}
                             <span className="line-clamp-1">{item.name}</span>
@@ -808,35 +808,35 @@ export default function AdminAnalyticsDashboard() {
                         </td>
 
                         {/* Hãng */}
-                        <td className="py-3 px-4 text-stone-400">
+                        <td className="py-3 px-4 text-slate-600 dark:text-stone-400">
                           <div>{item.brandName}</div>
-                          <div className="text-[10px] text-stone-500">{item.categoryName}</div>
+                          <div className="text-[10px] text-slate-500 dark:text-stone-500">{item.categoryName}</div>
                         </td>
 
                         {/* Giá */}
-                        <td className="py-3 px-4 text-right font-mono text-stone-300">
+                        <td className="py-3 px-4 text-right font-mono text-slate-600 dark:text-stone-300 whitespace-nowrap">
                           {formatVND(item.price)}
                         </td>
 
                         {/* Đã Bán */}
-                        <td className="py-3 px-4 text-center font-mono font-bold text-emerald-400">
+                        <td className="py-3 px-4 text-center font-mono font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                           {item.totalSold} chiếc
                         </td>
 
                         {/* Tổng Doanh Thu */}
-                        <td className="py-3 px-4 text-right font-mono font-bold text-[#d4af37]">
+                        <td className="py-3 px-4 text-right font-mono font-bold text-[#9a741e] dark:text-[#d4af37] whitespace-nowrap">
                           {formatVND(item.totalRevenue)}
                         </td>
 
                         {/* Tồn Kho */}
-                        <td className="py-3 px-4 text-center">
+                        <td className="py-3 px-4 text-center whitespace-nowrap">
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${
+                            className={`inline-flex items-center justify-center whitespace-nowrap px-2.5 py-0.5 rounded text-[10px] font-mono font-semibold border ${
                               item.availableStock > 2
-                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
                                 : item.availableStock > 0
-                                ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                                : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+                                : 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30'
                             }`}
                           >
                             {item.availableStock} máy
@@ -851,40 +851,40 @@ export default function AdminAnalyticsDashboard() {
           </div>
 
           {/* Cột 3: Tỷ Trọng Thị Phần Doanh Thu Theo Hãng */}
-          <div className="luxury-card rounded-2xl bg-[#08100c] border border-white/[0.08] shadow-xl p-5 space-y-4">
-            <div className="border-b border-white/[0.08] pb-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                <FontAwesomeIcon icon={faTag} className="text-[#d4af37]" />
+          <div className="luxury-card rounded-2xl bg-[#08100c] border border-slate-200 dark:border-white/[0.08] shadow-xl p-5 space-y-4">
+            <div className="border-b border-slate-200 dark:border-white/[0.08] pb-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+                <FontAwesomeIcon icon={faTag} className="text-[#9a741e] dark:text-[#d4af37]" />
                 <span>Thị Phần Doanh Thu Theo Hãng</span>
               </h3>
-              <p className="text-[11px] text-stone-400 mt-0.5">
+              <p className="text-[11px] text-slate-600 dark:text-stone-400 mt-0.5">
                 Đóng góp doanh số của từng thương hiệu vào tổng doanh thu
               </p>
             </div>
 
             <div className="space-y-3.5 text-xs">
               {brandDistribution.length === 0 ? (
-                <div className="text-center text-stone-500 italic py-6">
+                <div className="text-center text-slate-500 dark:text-stone-500 italic py-6">
                   Chưa có dữ liệu thương hiệu
                 </div>
               ) : (
                 brandDistribution.slice(0, 7).map((b) => (
                   <div key={b.brandId} className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-white">{b.brandName}</span>
-                      <span className="font-mono text-[#d4af37] font-bold">
+                      <span className="font-semibold text-slate-900 dark:text-white">{b.brandName}</span>
+                      <span className="font-mono text-[#9a741e] dark:text-[#d4af37] font-bold">
                         {formatVND(b.brandRevenue)}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2 text-[10px] text-stone-400">
-                      <div className="flex-1 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                    <div className="flex items-center gap-2 text-[10px] text-slate-600 dark:text-stone-400">
+                      <div className="flex-1 h-1.5 rounded-full bg-[#F3F0E9] dark:bg-white/[0.08] overflow-hidden">
                         <div
                           className="h-full bg-gradient-to-r from-emerald-500 to-[#d4af37] rounded-full"
                           style={{ width: `${Math.max(5, b.percentage)}%` }}
                         />
                       </div>
-                      <span className="font-mono text-stone-300 w-10 text-right">
+                      <span className="font-mono text-slate-600 dark:text-stone-300 w-10 text-right">
                         {b.percentage}%
                       </span>
                     </div>

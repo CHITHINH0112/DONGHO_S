@@ -31,6 +31,9 @@ import {
   faTv,
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
+import AiBannerStudioModal from '@/components/banners/AiBannerStudioModal';
+import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
 
 interface BannerItem {
   id: number;
@@ -66,6 +69,7 @@ export default function BannersPage() {
 
   // Modal State
   const [showModal, setShowModal] = useState(false);
+  const [showAiStudio, setShowAiStudio] = useState(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -117,6 +121,10 @@ export default function BannersPage() {
   useEffect(() => {
     fetchBanners();
   }, []);
+
+  useRealtimeSync(['banners'], () => {
+    fetchBanners();
+  }, { debounceMs: 350 });
 
   // Filtered List
   const filteredBanners = useMemo(() => {
@@ -384,60 +392,60 @@ export default function BannersPage() {
             1. THẺ THỐNG KÊ TỔNG HỢP (STATISTICS)
         ========================================================================= */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="luxury-card p-4 rounded-2xl bg-[#08100c] border border-white/[0.08] space-y-1">
-            <div className="flex items-center justify-between text-stone-400 text-xs">
+          <div className="luxury-card p-4 rounded-2xl bg-white dark:bg-[#08100c] border border-slate-200 dark:border-white/[0.08] space-y-1">
+            <div className="flex items-center justify-between text-slate-600 dark:text-stone-400 text-xs">
               <span>Tổng Banner & Video</span>
-              <FontAwesomeIcon icon={faPhotoFilm} className="text-[#d4af37]" />
+              <FontAwesomeIcon icon={faPhotoFilm} className="text-[#9a741e] dark:text-[#d4af37]" />
             </div>
-            <div className="text-2xl font-bold font-mono text-white">{stats.total}</div>
-            <div className="text-[11px] text-stone-500">Bản ghi trong cơ sở dữ liệu</div>
+            <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white">{stats.total}</div>
+            <div className="text-[11px] text-slate-500 dark:text-stone-500">Bản ghi trong cơ sở dữ liệu</div>
           </div>
 
-          <div className="luxury-card p-4 rounded-2xl bg-[#08100c] border border-emerald-500/20 space-y-1">
-            <div className="flex items-center justify-between text-emerald-400 text-xs">
+          <div className="luxury-card p-4 rounded-2xl bg-white dark:bg-[#08100c] border border-emerald-500/20 space-y-1">
+            <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400 text-xs">
               <span>Đang Hiển Thị (Active)</span>
               <FontAwesomeIcon icon={faEye} />
             </div>
-            <div className="text-2xl font-bold font-mono text-emerald-400">{stats.active}</div>
-            <div className="text-[11px] text-stone-500">Khách hàng đang nhìn thấy</div>
+            <div className="text-2xl font-bold font-mono text-emerald-700 dark:text-emerald-400">{stats.active}</div>
+            <div className="text-[11px] text-slate-500 dark:text-stone-500">Khách hàng đang nhìn thấy</div>
           </div>
 
-          <div className="luxury-card p-4 rounded-2xl bg-[#08100c] border border-purple-500/20 space-y-1">
-            <div className="flex items-center justify-between text-purple-400 text-xs">
+          <div className="luxury-card p-4 rounded-2xl bg-white dark:bg-[#08100c] border border-purple-500/20 space-y-1">
+            <div className="flex items-center justify-between text-purple-600 dark:text-purple-400 text-xs">
               <span>Nội Dung Video Clip</span>
               <FontAwesomeIcon icon={faFilm} />
             </div>
-            <div className="text-2xl font-bold font-mono text-purple-400">{stats.videos}</div>
-            <div className="text-[11px] text-stone-500">Video chuyển động & Cinema</div>
+            <div className="text-2xl font-bold font-mono text-purple-600 dark:text-purple-400">{stats.videos}</div>
+            <div className="text-[11px] text-slate-500 dark:text-stone-500">Video chuyển động & Cinema</div>
           </div>
 
-          <div className="luxury-card p-4 rounded-2xl bg-[#08100c] border border-amber-500/20 space-y-1">
-            <div className="flex items-center justify-between text-amber-400 text-xs">
+          <div className="luxury-card p-4 rounded-2xl bg-white dark:bg-[#08100c] border border-amber-500/20 space-y-1">
+            <div className="flex items-center justify-between text-amber-700 dark:text-amber-400 text-xs">
               <span>Showroom Cinema Hero</span>
               <FontAwesomeIcon icon={faTv} />
             </div>
-            <div className="text-2xl font-bold font-mono text-[#d4af37]">{stats.cinemaHero}</div>
-            <div className="text-[11px] text-stone-500">Khung Video 4K Trang Chủ</div>
+            <div className="text-2xl font-bold font-mono text-[#9a741e] dark:text-[#d4af37]">{stats.cinemaHero}</div>
+            <div className="text-[11px] text-slate-500 dark:text-stone-500">Khung Video 4K Trang Chủ</div>
           </div>
         </div>
 
         {/* =========================================================================
             2. THANH CÔNG CỤ & BỘ LỌC ĐA CHIỀU (TOOLBAR)
         ========================================================================= */}
-        <div className="luxury-card p-4 rounded-2xl bg-[#08100c] border border-white/[0.08] space-y-3">
+        <div className="luxury-card p-4 rounded-2xl bg-white dark:bg-[#08100c] border border-slate-200 dark:border-white/[0.08] space-y-3">
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
             {/* Search */}
             <div className="relative flex-1">
               <FontAwesomeIcon
                 icon={faMagnifyingGlass}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 text-xs"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 dark:text-stone-400 text-xs"
               />
               <input
                 type="text"
                 placeholder="Tìm tiêu đề, phụ đề, đường dẫn link..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-black/60 border border-white/[0.1] rounded-xl text-white text-xs placeholder-stone-500 focus:outline-none focus:border-[#d4af37]"
+                className="w-full pl-9 pr-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-xl text-white text-xs placeholder-stone-500 focus:outline-none focus:border-[#d4af37]"
               />
             </div>
 
@@ -446,7 +454,7 @@ export default function BannersPage() {
               <select
                 value={filterPosition}
                 onChange={(e) => setFilterPosition(e.target.value)}
-                className="px-3 py-2 bg-black/60 border border-white/[0.1] rounded-xl text-stone-300 text-xs focus:outline-none focus:border-[#d4af37]"
+                className="px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-xl text-slate-600 dark:text-stone-300 text-xs focus:outline-none focus:border-[#d4af37]"
               >
                 <option value="all">Tất Cả Vị Trí</option>
                 <option value="slider_home">Slider Banner Đầu Trang</option>
@@ -459,7 +467,7 @@ export default function BannersPage() {
               <select
                 value={filterMediaType}
                 onChange={(e) => setFilterMediaType(e.target.value)}
-                className="px-3 py-2 bg-black/60 border border-white/[0.1] rounded-xl text-stone-300 text-xs focus:outline-none focus:border-[#d4af37]"
+                className="px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-xl text-slate-600 dark:text-stone-300 text-xs focus:outline-none focus:border-[#d4af37]"
               >
                 <option value="all">Tất Cả Định Dạng</option>
                 <option value="image">Chỉ Hình Ảnh</option>
@@ -471,7 +479,7 @@ export default function BannersPage() {
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
-                className="px-3 py-2 bg-black/60 border border-white/[0.1] rounded-xl text-stone-300 text-xs focus:outline-none focus:border-[#d4af37]"
+                className="px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-xl text-slate-600 dark:text-stone-300 text-xs focus:outline-none focus:border-[#d4af37]"
               >
                 <option value="all">Tất Cả Trạng Thái</option>
                 <option value="active">Đang Bật (Active)</option>
@@ -482,10 +490,19 @@ export default function BannersPage() {
               <button
                 onClick={fetchBanners}
                 disabled={loading}
-                className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-stone-400 hover:text-white transition-all cursor-pointer border border-white/[0.06]"
+                className="p-2 rounded-xl bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white transition-all cursor-pointer border border-slate-200 dark:border-white/[0.06]"
                 title="Tải lại danh sách"
               >
                 <FontAwesomeIcon icon={faRotateRight} className={loading ? 'animate-spin' : ''} />
+              </button>
+
+              {/* AI Banner Studio Button */}
+              <button
+                onClick={() => setShowAiStudio(true)}
+                className="px-4 py-2 bg-[#006039] hover:bg-[#007a48] text-white font-semibold text-xs rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-lg whitespace-nowrap"
+              >
+                <FontAwesomeIcon icon={faWandMagicSparkles} className="text-[#d4af37]" />
+                <span>Tạo Banner AI</span>
               </button>
 
               {/* Add New Banner Button */}
@@ -504,18 +521,18 @@ export default function BannersPage() {
             3. DANH SÁCH BANNERS & VIDEOS (GRID CARDS)
         ========================================================================= */}
         {loading ? (
-          <div className="luxury-card p-16 rounded-2xl bg-[#08100c] border border-white/[0.08] text-center space-y-3">
-            <FontAwesomeIcon icon={faSpinner} className="animate-spin text-3xl text-[#d4af37]" />
-            <p className="text-xs text-stone-400">Đang tải danh sách banner & video...</p>
+          <div className="luxury-card p-16 rounded-2xl bg-white dark:bg-[#08100c] border border-slate-200 dark:border-white/[0.08] text-center space-y-3">
+            <FontAwesomeIcon icon={faSpinner} className="animate-spin text-3xl text-[#9a741e] dark:text-[#d4af37]" />
+            <p className="text-xs text-slate-600 dark:text-stone-400">Đang tải danh sách banner & video...</p>
           </div>
         ) : filteredBanners.length === 0 ? (
-          <div className="luxury-card p-12 rounded-2xl bg-[#08100c] border border-white/[0.08] text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-white/[0.04] text-stone-400 flex items-center justify-center mx-auto text-xl border border-white/[0.08]">
+          <div className="luxury-card p-12 rounded-2xl bg-white dark:bg-[#08100c] border border-slate-200 dark:border-white/[0.08] text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-[#F3F0E9] dark:bg-white/[0.04] text-slate-600 dark:text-stone-400 flex items-center justify-center mx-auto text-xl border border-slate-200 dark:border-white/[0.08]">
               <FontAwesomeIcon icon={faPhotoFilm} />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-white">Chưa có banner hoặc video nào</h4>
-              <p className="text-xs text-stone-400 mt-1 max-w-md mx-auto">
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">Chưa có banner hoặc video nào</h4>
+              <p className="text-xs text-slate-600 dark:text-stone-400 mt-1 max-w-md mx-auto">
                 Hiện tại chưa có banner nào phù hợp với bộ lọc. Hãy bắt đầu bằng cách tải lên ảnh hoặc video cinema đầu tiên cho hệ thống.
               </p>
             </div>
@@ -580,7 +597,7 @@ export default function BannersPage() {
                             b.mediaType === 'both'
                               ? 'bg-[#d4af37]/20 text-[#d4af37] border-[#d4af37]/40'
                               : b.mediaType === 'video'
-                              ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
+                              ? 'bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500/40'
                               : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                           }`}
                         >
@@ -622,11 +639,11 @@ export default function BannersPage() {
                       </div>
 
                       {/* Bottom Quick Overlay: Position & Sort Order */}
-                      <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[11px] text-white z-10">
-                        <span className="font-mono bg-black/60 px-2 py-0.5 rounded backdrop-blur-md text-[#d4af37] border border-white/[0.08]">
+                      <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[11px] text-slate-900 dark:text-white z-10">
+                        <span className="font-mono bg-white dark:bg-black/60 px-2 py-0.5 rounded backdrop-blur-md text-[#9a741e] dark:text-[#d4af37] border border-slate-200 dark:border-white/[0.08]">
                           {posInfo.text}
                         </span>
-                        <span className="font-mono text-[10px] bg-black/60 px-1.5 py-0.5 rounded text-stone-300 border border-white/[0.08]">
+                        <span className="font-mono text-[10px] bg-white dark:bg-black/60 px-1.5 py-0.5 rounded text-slate-600 dark:text-stone-300 border border-slate-200 dark:border-white/[0.08]">
                           Thứ tự: #{b.sortOrder}
                         </span>
                       </div>
@@ -635,32 +652,32 @@ export default function BannersPage() {
                     {/* Content Details */}
                     <div className="p-4 space-y-2.5 text-xs">
                       <div>
-                        <h4 className="font-bold text-white text-sm line-clamp-1">{b.title}</h4>
+                        <h4 className="font-bold text-slate-900 dark:text-white text-sm line-clamp-1">{b.title}</h4>
                         {b.subtitle && (
-                          <p className="text-stone-400 text-[11px] line-clamp-1 italic mt-0.5">
+                          <p className="text-slate-600 dark:text-stone-400 text-[11px] line-clamp-1 italic mt-0.5">
                             &quot;{b.subtitle}&quot;
                           </p>
                         )}
                       </div>
 
                       {/* Links and CTA */}
-                      <div className="space-y-1 text-[11px] text-stone-400 pt-1 border-t border-white/[0.06]">
+                      <div className="space-y-1 text-[11px] text-slate-600 dark:text-stone-400 pt-1 border-t border-slate-200 dark:border-white/[0.06]">
                         {b.buttonText && (
                           <div className="flex items-center gap-1.5">
-                            <span className="text-stone-500">Nút bấm:</span>
-                            <span className="font-semibold text-white px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.06]">
+                            <span className="text-slate-500 dark:text-stone-500">Nút bấm:</span>
+                            <span className="font-semibold text-slate-900 dark:text-white px-2 py-0.5 rounded bg-[#F3F0E9] dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.06]">
                               {b.buttonText}
                             </span>
                           </div>
                         )}
                         {b.linkUrl ? (
                           <div className="flex items-center gap-1.5 line-clamp-1">
-                            <FontAwesomeIcon icon={faLink} className="text-stone-500 text-[10px]" />
+                            <FontAwesomeIcon icon={faLink} className="text-slate-500 dark:text-stone-500 text-[10px]" />
                             <a
                               href={b.linkUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-emerald-400 hover:underline font-mono text-[10px] truncate"
+                              className="text-emerald-700 dark:text-emerald-400 hover:underline font-mono text-[10px] truncate"
                             >
                               {b.linkUrl}
                             </a>
@@ -671,7 +688,7 @@ export default function BannersPage() {
                       </div>
 
                       {/* Creator & Dates */}
-                      <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between text-[10px] text-stone-500">
+                      <div className="pt-2 border-t border-slate-200 dark:border-white/[0.06] flex items-center justify-between text-[10px] text-slate-500 dark:text-stone-500">
                         <span>Tạo bởi: {b.creator?.name || b.creator?.email || 'Admin'}</span>
                         {b.endDate && (
                           <span className="flex items-center gap-1 text-amber-400/80">
@@ -684,11 +701,11 @@ export default function BannersPage() {
                   </div>
 
                   {/* Card Actions Bottom Bar */}
-                  <div className="p-3 bg-black/40 border-t border-white/[0.06] flex items-center justify-between">
+                  <div className="p-3 bg-slate-50 dark:bg-black/40 border-t border-slate-200 dark:border-white/[0.06] flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => handleToggleStatus(b.id)}
-                        className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-stone-300 hover:text-white text-[11px] flex items-center gap-1.5 transition-all cursor-pointer border border-white/[0.06]"
+                        className="px-2.5 py-1 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white text-[11px] flex items-center gap-1.5 transition-all cursor-pointer border border-slate-200 dark:border-white/[0.06]"
                         title={b.status === 'active' ? 'Ẩn banner' : 'Bật banner'}
                       >
                         <FontAwesomeIcon icon={b.status === 'active' ? faEyeSlash : faEye} />
@@ -697,7 +714,7 @@ export default function BannersPage() {
 
                       <button
                         onClick={() => openEditModal(b)}
-                        className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-stone-300 hover:text-white text-[11px] flex items-center gap-1.5 transition-all cursor-pointer border border-white/[0.06]"
+                        className="px-2.5 py-1 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white text-[11px] flex items-center gap-1.5 transition-all cursor-pointer border border-slate-200 dark:border-white/[0.06]"
                       >
                         <FontAwesomeIcon icon={faPenToSquare} />
                         <span>Sửa</span>
@@ -706,7 +723,7 @@ export default function BannersPage() {
 
                     <button
                       onClick={() => handleDeleteBanner(b)}
-                      className="p-1.5 text-stone-500 hover:text-rose-400 transition-colors cursor-pointer"
+                      className="p-1.5 text-slate-500 dark:text-stone-500 hover:text-rose-400 transition-colors cursor-pointer"
                       title="Xóa banner"
                     >
                       <FontAwesomeIcon icon={faTrash} />
@@ -724,21 +741,21 @@ export default function BannersPage() {
       ========================================================================= */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-          <div className="luxury-card w-full max-w-2xl p-6 rounded-2xl border border-white/[0.1] bg-[#0c130e] space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl">
+          <div className="luxury-card w-full max-w-2xl p-6 rounded-2xl border border-slate-200 dark:border-white/[0.1] bg-[#0c130e] space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl">
             {/* Header Modal */}
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] pb-3">
               <div>
-                <h3 className="text-sm font-semibold text-white tracking-wide uppercase flex items-center gap-2">
-                  <FontAwesomeIcon icon={modalMode === 'create' ? faPlus : faPenToSquare} className="text-[#d4af37]" />
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide uppercase flex items-center gap-2">
+                  <FontAwesomeIcon icon={modalMode === 'create' ? faPlus : faPenToSquare} className="text-[#9a741e] dark:text-[#d4af37]" />
                   <span>{modalMode === 'create' ? 'Tạo Mới Banner / Video Cinema' : 'Chỉnh Sửa Banner & Video'}</span>
                 </h3>
-                <p className="text-[11px] text-stone-400 mt-0.5">
+                <p className="text-[11px] text-slate-600 dark:text-stone-400 mt-0.5">
                   Hỗ trợ tải lên ảnh chất lượng cao hoặc video chuyển động 4K full-bleed
                 </p>
               </div>
               <button
                 onClick={() => setShowModal(false)}
-                className="p-1 text-stone-400 hover:text-white transition-colors cursor-pointer"
+                className="p-1 text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
               >
                 <FontAwesomeIcon icon={faXmark} />
               </button>
@@ -746,8 +763,8 @@ export default function BannersPage() {
 
             <form onSubmit={handleSubmitForm} className="space-y-4 text-xs">
               {/* 1. Lựa Chọn Loại Phương Tiện (Media Type) */}
-              <div className="p-3.5 rounded-xl bg-black/50 border border-white/[0.06] space-y-3">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-[#d4af37] block">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] space-y-3">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-[#9a741e] dark:text-[#d4af37] block">
                   1. Chọn Định Dạng Trình Diễn (Media Type):
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -762,7 +779,7 @@ export default function BannersPage() {
                   >
                     <FontAwesomeIcon icon={faImages} className="text-base" />
                     <span className="font-semibold text-xs">Chỉ Hình Ảnh</span>
-                    <span className="text-[9px] text-stone-500">Banner Slider tĩnh</span>
+                    <span className="text-[9px] text-slate-500 dark:text-stone-500">Banner Slider tĩnh</span>
                   </button>
 
                   <button
@@ -770,13 +787,13 @@ export default function BannersPage() {
                     onClick={() => setForm({ ...form, mediaType: 'video' })}
                     className={`p-3 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1.5 ${
                       form.mediaType === 'video'
-                        ? 'bg-purple-950/40 border-purple-500/60 text-purple-300 shadow-md'
+                        ? 'bg-purple-950/40 border-purple-500/60 text-purple-700 dark:text-purple-300 shadow-md'
                         : 'bg-white/[0.02] border-white/[0.08] text-stone-400 hover:text-white'
                     }`}
                   >
                     <FontAwesomeIcon icon={faFilm} className="text-base" />
                     <span className="font-semibold text-xs">Chỉ Video Clip</span>
-                    <span className="text-[9px] text-stone-500">MP4 / WebM lặp vô tận</span>
+                    <span className="text-[9px] text-slate-500 dark:text-stone-500">MP4 / WebM lặp vô tận</span>
                   </button>
 
                   <button
@@ -796,15 +813,15 @@ export default function BannersPage() {
               </div>
 
               {/* 2. Khu Vực Tải Lên / Nhập URL Media */}
-              <div className="p-3.5 rounded-xl bg-black/50 border border-white/[0.06] space-y-3">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#d4af37] block">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] space-y-3">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#9a741e] dark:text-[#d4af37] block">
                   2. Tải Lên Tệp Tin Hoặc Dán Đường Dẫn Trực Tiếp:
                 </span>
 
                 {/* Upload Image (Nếu là image hoặc both) */}
                 {(form.mediaType === 'image' || form.mediaType === 'both') && (
                   <div className="space-y-1.5">
-                    <label className="text-stone-300 font-semibold block text-xs">
+                    <label className="text-slate-600 dark:text-stone-300 font-semibold block text-xs">
                       {form.mediaType === 'both'
                         ? 'Ảnh Nền Poster (Hiển thị tức thì khi video đang tải) *:'
                         : 'Hình Ảnh Banner (JPEG, PNG, WebP) *:'}
@@ -818,11 +835,11 @@ export default function BannersPage() {
                         placeholder="VD: /uploads/banners/... hoặc https://..."
                         value={form.imageUrl}
                         onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                        className="flex-1 px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-mono text-xs focus:outline-none focus:border-[#d4af37]"
+                        className="flex-1 px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white font-mono text-xs focus:outline-none focus:border-[#d4af37]"
                       />
-                      <label className="px-4 py-2 bg-white/[0.06] hover:bg-white/[0.12] text-white rounded-lg flex items-center gap-1.5 cursor-pointer transition-all border border-white/[0.1] whitespace-nowrap">
+                      <label className="px-4 py-2 bg-[#F3F0E9] dark:bg-white/[0.06] hover:bg-white/[0.12] text-slate-900 dark:text-white rounded-lg flex items-center gap-1.5 cursor-pointer transition-all border border-slate-200 dark:border-white/[0.1] whitespace-nowrap">
                         {uploadingImage ? (
-                          <FontAwesomeIcon icon={faSpinner} className="animate-spin text-emerald-400" />
+                          <FontAwesomeIcon icon={faSpinner} className="animate-spin text-emerald-700 dark:text-emerald-400" />
                         ) : (
                           <FontAwesomeIcon icon={faCloudArrowUp} />
                         )}
@@ -842,7 +859,7 @@ export default function BannersPage() {
                 {/* Upload Video (Nếu là video hoặc both) */}
                 {(form.mediaType === 'video' || form.mediaType === 'both') && (
                   <div className="space-y-1.5">
-                    <label className="text-stone-300 font-semibold block text-xs">
+                    <label className="text-slate-600 dark:text-stone-300 font-semibold block text-xs">
                       Video Clip Trình Diễn (MP4, WebM, MOV - Tối đa 100MB) *:
                     </label>
                     <div className="flex gap-2">
@@ -851,7 +868,7 @@ export default function BannersPage() {
                         placeholder="VD: /uploads/banners/video-...mp4 hoặc link ngoài..."
                         value={form.videoUrl}
                         onChange={(e) => setForm({ ...form, videoUrl: e.target.value })}
-                        className="flex-1 px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-mono text-xs focus:outline-none focus:border-purple-400"
+                        className="flex-1 px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white font-mono text-xs focus:outline-none focus:border-purple-400"
                       />
                       <label className="px-4 py-2 bg-purple-900/40 hover:bg-purple-900/60 text-purple-200 rounded-lg flex items-center gap-1.5 cursor-pointer transition-all border border-purple-500/40 whitespace-nowrap">
                         {uploadingVideo ? (
@@ -874,10 +891,10 @@ export default function BannersPage() {
 
                 {/* Khung Xem Trước Tức Thì (Live Preview) */}
                 {(form.imageUrl || form.videoUrl) && (
-                  <div className="mt-3 p-2 rounded-xl bg-black border border-white/[0.08] space-y-1">
-                    <div className="text-[10px] text-stone-400 flex items-center justify-between px-1">
+                  <div className="mt-3 p-2 rounded-xl bg-black border border-slate-200 dark:border-white/[0.08] space-y-1">
+                    <div className="text-[10px] text-slate-600 dark:text-stone-400 flex items-center justify-between px-1">
                       <span>Xem trước hiệu ứng hiển thị:</span>
-                      <span className="text-[#d4af37]">Real-time Live Preview</span>
+                      <span className="text-[#9a741e] dark:text-[#d4af37]">Real-time Live Preview</span>
                     </div>
                     <div className="relative w-full h-40 rounded-lg overflow-hidden bg-black flex items-center justify-center">
                       {(form.mediaType === 'video' || form.mediaType === 'both') && form.videoUrl ? (
@@ -899,14 +916,14 @@ export default function BannersPage() {
               </div>
 
               {/* 3. Tiêu Đề & Thông Điệp */}
-              <div className="p-3.5 rounded-xl bg-black/50 border border-white/[0.06] space-y-3">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#d4af37] block">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] space-y-3">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#9a741e] dark:text-[#d4af37] block">
                   3. Tiêu Đề & Thông Điệp Truyền Thông:
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="text-stone-300 block mb-1">
-                      Tiêu Đề Banner <span className="text-rose-400">*</span>:
+                    <label className="text-slate-600 dark:text-stone-300 block mb-1">
+                      Tiêu Đề Banner <span className="text-rose-700 dark:text-rose-400">*</span>:
                     </label>
                     <input
                       type="text"
@@ -914,57 +931,57 @@ export default function BannersPage() {
                       placeholder="VD: Kiệt Tác Audemars Piguet Royal Oak"
                       value={form.title}
                       onChange={(e) => setForm({ ...form, title: e.target.value })}
-                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
                     />
                   </div>
 
                   <div>
-                    <label className="text-stone-300 block mb-1">Phụ Đề / Slogan Tinh Tế:</label>
+                    <label className="text-slate-600 dark:text-stone-300 block mb-1">Phụ Đề / Slogan Tinh Tế:</label>
                     <input
                       type="text"
                       placeholder="VD: Vành Bát Giác & Vân Grande Tapisserie Huyền Thoại"
                       value={form.subtitle}
                       onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
-                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
                     />
                   </div>
 
                   <div>
-                    <label className="text-stone-300 block mb-1">Đường Dẫn Khi Bấm Vào (Link URL):</label>
+                    <label className="text-slate-600 dark:text-stone-300 block mb-1">Đường Dẫn Khi Bấm Vào (Link URL):</label>
                     <input
                       type="text"
                       placeholder="VD: /products hoặc /brands/rolex..."
                       value={form.linkUrl}
                       onChange={(e) => setForm({ ...form, linkUrl: e.target.value })}
-                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-mono focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white font-mono focus:outline-none focus:border-[#d4af37]"
                     />
                   </div>
 
                   <div>
-                    <label className="text-stone-300 block mb-1">Chữ Trên Nút Kêu Gọi (CTA):</label>
+                    <label className="text-slate-600 dark:text-stone-300 block mb-1">Chữ Trên Nút Kêu Gọi (CTA):</label>
                     <input
                       type="text"
                       placeholder="VD: Khám Phá Ngay, Xem Bộ Sưu Tập..."
                       value={form.buttonText}
                       onChange={(e) => setForm({ ...form, buttonText: e.target.value })}
-                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
                     />
                   </div>
                 </div>
               </div>
 
               {/* 4. Vị Trí & Cấu Hình Hiển Thị */}
-              <div className="p-3.5 rounded-xl bg-black/50 border border-white/[0.06] space-y-3">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#d4af37] block">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] space-y-3">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#9a741e] dark:text-[#d4af37] block">
                   4. Vị Trí & Cấu Hình Hiển Thị:
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="text-stone-300 block mb-1">Vị Trí Trình Diễn:</label>
+                    <label className="text-slate-600 dark:text-stone-300 block mb-1">Vị Trí Trình Diễn:</label>
                     <select
                       value={form.position}
                       onChange={(e) => setForm({ ...form, position: e.target.value })}
-                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
                     >
                       <option value="slider_home">Slider Banner Đầu Trang</option>
                       <option value="hero_cinema">Showroom Cinema Video 4K</option>
@@ -974,21 +991,21 @@ export default function BannersPage() {
                   </div>
 
                   <div>
-                    <label className="text-stone-300 block mb-1">Thứ Tự Sắp Xếp (Số nhỏ hiện trước):</label>
+                    <label className="text-slate-600 dark:text-stone-300 block mb-1">Thứ Tự Sắp Xếp (Số nhỏ hiện trước):</label>
                     <input
                       type="number"
                       value={form.sortOrder}
                       onChange={(e) => setForm({ ...form, sortOrder: parseInt(e.target.value) || 0 })}
-                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-mono focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white font-mono focus:outline-none focus:border-[#d4af37]"
                     />
                   </div>
 
                   <div>
-                    <label className="text-stone-300 block mb-1">Trạng Thái Kích Hoạt:</label>
+                    <label className="text-slate-600 dark:text-stone-300 block mb-1">Trạng Thái Kích Hoạt:</label>
                     <select
                       value={form.status}
                       onChange={(e) => setForm({ ...form, status: e.target.value as 'active' | 'inactive' })}
-                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
                     >
                       <option value="active">Hiển Thị Công Khai (Active)</option>
                       <option value="inactive">Tạm Ẩn Lưu Nháp (Inactive)</option>
@@ -998,32 +1015,32 @@ export default function BannersPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                   <div>
-                    <label className="text-stone-400 block mb-1 text-[11px]">Bắt Đầu Hiển Thị (Tùy chọn):</label>
+                    <label className="text-slate-600 dark:text-stone-400 block mb-1 text-[11px]">Bắt Đầu Hiển Thị (Tùy chọn):</label>
                     <input
                       type="datetime-local"
                       value={form.startDate}
                       onChange={(e) => setForm({ ...form, startDate: e.target.value })}
-                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white text-xs focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white text-xs focus:outline-none focus:border-[#d4af37]"
                     />
                   </div>
                   <div>
-                    <label className="text-stone-400 block mb-1 text-[11px]">Kết Thúc Hiển Thị (Tùy chọn):</label>
+                    <label className="text-slate-600 dark:text-stone-400 block mb-1 text-[11px]">Kết Thúc Hiển Thị (Tùy chọn):</label>
                     <input
                       type="datetime-local"
                       value={form.endDate}
                       onChange={(e) => setForm({ ...form, endDate: e.target.value })}
-                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white text-xs focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white text-xs focus:outline-none focus:border-[#d4af37]"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Modal Action Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/[0.08]">
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2.5 rounded-xl text-stone-400 hover:text-white bg-white/[0.04] border border-white/[0.06] transition-all cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white bg-[#F3F0E9] dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.06] transition-all cursor-pointer"
                 >
                   Hủy Bỏ
                 </button>
@@ -1044,6 +1061,14 @@ export default function BannersPage() {
           </div>
         </div>
       )}
+
+      {/* AI Banner Studio Modal */}
+      <AiBannerStudioModal
+        isOpen={showAiStudio}
+        onClose={() => setShowAiStudio(false)}
+        onCreated={fetchBanners}
+        showToast={showToast}
+      />
     </AdminShell>
   );
 }

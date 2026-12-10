@@ -117,6 +117,7 @@ export default function InventoryWarehousePage() {
   const [resaleVariants, setResaleVariants] = useState<any[]>([]);
   const [allSerials, setAllSerials] = useState<SerialItem[]>([]);
   const [posHandovers, setPosHandovers] = useState<any[]>([]);
+  const [posPendingReturns, setPosPendingReturns] = useState<any[]>([]);
   const [stats, setStats] = useState({
     pending: 0,
     available: 0,
@@ -191,14 +192,15 @@ export default function InventoryWarehousePage() {
   };
 
   // Tải danh sách serial & đơn chờ đóng gói
-  const fetchData = async (pageOverride?: number) => {
-    const targetPage = pageOverride ?? pagination.currentPage ?? 1;
+  const fetchData = async (pageOverride?: number | unknown) => {
+    const targetPage = typeof pageOverride === 'number' ? pageOverride : (pagination.currentPage ?? 1);
     try {
       setLoading(true);
-      const [pendingRes, allRes, posRes, ordersRes, returnedRes, resaleVariantsRes] = await Promise.allSettled([
+      const [pendingRes, allRes, posRes, posReturnRes, ordersRes, returnedRes, resaleVariantsRes] = await Promise.allSettled([
         apiClient.get('/serials/pending-check'),
         apiClient.get(`/serials?status=${statusFilter}&search=${encodeURIComponent(search)}&page=${targetPage}&limit=50`),
         apiClient.get('/serials/pos-pending-handovers'),
+        apiClient.get('/serials/pos-pending-returns'),
         apiClient.get('/orders', { params: { limit: 100 } }),
         apiClient.get('/serials', {
           params: {
@@ -228,6 +230,10 @@ export default function InventoryWarehousePage() {
 
       if (posRes.status === 'fulfilled' && posRes.value.data?.success) {
         setPosHandovers(posRes.value.data.data || []);
+      }
+
+      if (posReturnRes.status === 'fulfilled' && posReturnRes.value.data?.success) {
+        setPosPendingReturns(posReturnRes.value.data.data || []);
       }
 
       if (ordersRes.status === 'fulfilled' && ordersRes.value.data?.success) {
@@ -387,6 +393,17 @@ export default function InventoryWarehousePage() {
       await fetchData();
     } catch (err: any) {
       showToast('error', err.response?.data?.message || 'Lỗi bàn giao quầy POS');
+    }
+  };
+
+  // Nhân viên kho xác nhận đã nhận lại đồng hồ khách không mua từ Thu ngân và cất vào kho
+  const handleConfirmPosReturn = async (serialId: number, serialNumber: string) => {
+    try {
+      await apiClient.post('/serials/pos-warehouse-confirm-return', { serialId });
+      showToast('success', `Đã thu hồi Serial ${serialNumber} từ quầy POS và cất kho an toàn!`);
+      await fetchData();
+    } catch (err: any) {
+      showToast('error', err.response?.data?.message || 'Lỗi xác nhận thu hồi về kho');
     }
   };
 
@@ -601,14 +618,14 @@ export default function InventoryWarehousePage() {
     switch (status) {
       case 'pending_warehouse_check':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
             Chờ Kiểm Kho
           </span>
         );
       case 'available':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
             Sẵn Sàng Mở Bán
           </span>
@@ -622,14 +639,14 @@ export default function InventoryWarehousePage() {
         );
       case 'defective':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
             <FontAwesomeIcon icon={faBan} className="text-[9px]" />
             Hàng Lỗi / Hỏng
           </span>
         );
       case 'returned_to_warehouse':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
             <FontAwesomeIcon icon={faRotateLeft} className="text-[9px]" />
             Đã Nhập Kho (Hàng Trả)
           </span>
@@ -642,19 +659,19 @@ export default function InventoryWarehousePage() {
         );
       case 'sold':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">
             Đã Xuất Bán
           </span>
         );
       case 'reserved':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30">
             Đang Giữ Chỗ
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-stone-500/15 text-stone-400 border border-stone-500/30">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-stone-500/15 text-slate-600 dark:text-stone-400 border border-stone-500/30">
             {status}
           </span>
         );
@@ -666,13 +683,13 @@ export default function InventoryWarehousePage() {
     switch (condition) {
       case 'pre_owned':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
             Hàng Cũ (Pre-owned)
           </span>
         );
       case 'like_new':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30">
             Like New 99%
           </span>
         );
@@ -705,7 +722,7 @@ export default function InventoryWarehousePage() {
               className="text-lg"
             />
             <span className="text-xs font-medium">{toast.message}</span>
-            <button onClick={() => setToast(null)} className="ml-2 text-stone-300 hover:text-white">
+            <button onClick={() => setToast(null)} className="ml-2 text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white">
               <FontAwesomeIcon icon={faXmark} className="text-xs" />
             </button>
           </div>
@@ -717,16 +734,16 @@ export default function InventoryWarehousePage() {
             onClick={() => {
               setActiveTab('pending');
             }}
-            className="luxury-card rounded-xl p-3.5 border border-amber-500/30 bg-[#09100c] hover:border-amber-400 transition-all cursor-pointer group shadow-sm"
+            className="luxury-card rounded-xl p-3.5 border border-amber-500/30 bg-white dark:bg-[#09100c] hover:border-amber-400 transition-all cursor-pointer group shadow-sm"
           >
-            <span className="text-[11px] text-amber-300 flex items-center gap-1.5 font-medium group-hover:text-amber-200">
+            <span className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1.5 font-medium group-hover:text-amber-200">
               <FontAwesomeIcon icon={faClock} className="text-xs" />
               Chờ Kiểm Kho Thực Tế
             </span>
             <p className="text-2xl font-bold text-amber-200 mt-1 font-mono">
               {stats.pending || pendingSerials.length}
             </p>
-            <span className="text-[10px] text-stone-500 mt-1 block">Bấm để đối chiếu hàng</span>
+            <span className="text-[10px] text-slate-500 dark:text-stone-500 mt-1 block">Bấm để đối chiếu hàng</span>
           </div>
 
           <div
@@ -734,13 +751,13 @@ export default function InventoryWarehousePage() {
               setActiveTab('available');
               setStatusFilter('available');
             }}
-            className="luxury-card rounded-xl p-3.5 border border-emerald-500/30 bg-[#09100c] hover:border-emerald-400 transition-all cursor-pointer group shadow-sm"
+            className="luxury-card rounded-xl p-3.5 border border-emerald-500/30 bg-white dark:bg-[#09100c] hover:border-emerald-400 transition-all cursor-pointer group shadow-sm"
           >
-            <span className="text-[11px] text-emerald-300 flex items-center gap-1.5 font-medium group-hover:text-emerald-200">
+            <span className="text-[11px] text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 font-medium group-hover:text-emerald-200">
               <FontAwesomeIcon icon={faCircleCheck} className="text-xs" />
               Sẵn Sàng Mở Bán
             </span>
-            <p className="text-2xl font-bold text-emerald-400 mt-1 font-mono">
+            <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-1 font-mono">
               {stats.available || allSerials.filter((s) => s.status === 'available').length}
             </p>
             <span className="text-[10px] text-emerald-400/70 mt-1 block font-medium">Bấm để xem danh sách có sẵn</span>
@@ -751,7 +768,7 @@ export default function InventoryWarehousePage() {
               setActiveTab('all');
               setStatusFilter('defective');
             }}
-            className="luxury-card rounded-xl p-3.5 border border-red-500/30 bg-[#09100c] hover:border-red-400 transition-all cursor-pointer group shadow-sm"
+            className="luxury-card rounded-xl p-3.5 border border-red-500/30 bg-white dark:bg-[#09100c] hover:border-red-400 transition-all cursor-pointer group shadow-sm"
           >
             <span className="text-[11px] text-red-300 flex items-center gap-1.5 font-medium group-hover:text-red-200">
               <FontAwesomeIcon icon={faTriangleExclamation} className="text-xs" />
@@ -760,7 +777,7 @@ export default function InventoryWarehousePage() {
             <p className="text-2xl font-bold text-red-400 mt-1 font-mono">
               {(stats.defective + stats.missing) || allSerials.filter((s) => ['missing_on_import', 'defective'].includes(s.status)).length}
             </p>
-            <span className="text-[10px] text-stone-500 mt-1 block">Báo cáo thiếu hoặc hỏng</span>
+            <span className="text-[10px] text-slate-500 dark:text-stone-500 mt-1 block">Báo cáo thiếu hoặc hỏng</span>
           </div>
 
           <div
@@ -768,31 +785,31 @@ export default function InventoryWarehousePage() {
               setActiveTab('all');
               setStatusFilter('all');
             }}
-            className="luxury-card rounded-xl p-3.5 border border-sky-500/30 bg-[#09100c] hover:border-sky-400 transition-all cursor-pointer group shadow-sm"
+            className="luxury-card rounded-xl p-3.5 border border-sky-500/30 bg-white dark:bg-[#09100c] hover:border-sky-400 transition-all cursor-pointer group shadow-sm"
           >
-            <span className="text-[11px] text-sky-300 flex items-center gap-1.5 font-medium group-hover:text-sky-200">
+            <span className="text-[11px] text-sky-700 dark:text-sky-300 flex items-center gap-1.5 font-medium group-hover:text-sky-200">
               <FontAwesomeIcon icon={faBoxesStacked} className="text-xs" />
               Tổng Số Serial Đã Lưu
             </span>
-            <p className="text-2xl font-bold text-white mt-1 font-mono">
+            <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 font-mono">
               {stats.total || pagination.totalItems || allSerials.length}
             </p>
-            <span className="text-[10px] text-stone-500 mt-1 block">Xem toàn bộ lịch sử</span>
+            <span className="text-[10px] text-slate-500 dark:text-stone-500 mt-1 block">Xem toàn bộ lịch sử</span>
           </div>
         </div>
 
         {/* Banner hướng dẫn luồng nghiệp vụ - Ẩn đối với Nhân viên kho theo yêu cầu */}
         {!isWarehouse && (
-          <div className="luxury-card rounded-xl p-4 border border-[#d4af37]/20 bg-[#070e0a] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="luxury-card rounded-xl p-4 border border-[#b38f28]/25 dark:border-[#d4af37]/20 bg-[#F3F0E9] dark:bg-[#070e0a] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37] shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37] shrink-0">
                 <FontAwesomeIcon icon={faShieldHalved} className="text-lg" />
               </div>
               <div>
-                <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                   Quy Trình Kiểm Tra & Xác Nhận Nhập Kho
                 </h4>
-                <p className="text-[11px] text-stone-400 mt-0.5 leading-relaxed">
+                <p className="text-[11px] text-slate-600 dark:text-stone-400 mt-0.5 leading-relaxed">
                   Đối chiếu số Serial khắc trên nắp lưng đồng hồ với phiếu nhập trước khi bấm xác nhận mở bán vào kho chính.
                 </p>
               </div>
@@ -805,22 +822,22 @@ export default function InventoryWarehousePage() {
                     setImportResult(null);
                     setShowSerialImportModal(true);
                   }}
-                  className="px-3.5 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                  className="px-3.5 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
                 >
-                  <FontAwesomeIcon icon={faFileExcel} className="text-xs text-emerald-400" />
+                  <FontAwesomeIcon icon={faFileExcel} className="text-xs text-emerald-700 dark:text-emerald-400" />
                   Nhập Serial Excel
                 </button>
               )}
               <button
                 onClick={handleDownloadTemplate}
-                className="px-3 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 hover:text-white border border-white/[0.08] text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="px-3 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-white/[0.08] text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <FontAwesomeIcon icon={faDownload} className="text-xs text-[#d4af37]" />
+                <FontAwesomeIcon icon={faDownload} className="text-xs text-[#9a741e] dark:text-[#d4af37]" />
                 File Mẫu
               </button>
               <button
                 onClick={fetchData}
-                className="px-3 py-2 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#d4af37] border border-[#d4af37]/35 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="px-3 py-2 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/35 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <FontAwesomeIcon icon={faRotateRight} className={`text-xs ${loading ? 'fa-spin' : ''}`} />
                 Làm Mới
@@ -830,7 +847,7 @@ export default function InventoryWarehousePage() {
         )}
 
         {/* Tab Selector & Control */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-b border-slate-200 dark:border-white/[0.08] pb-3">
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             {/* Tab 1: Chờ kiểm tra */}
             <button
@@ -838,31 +855,31 @@ export default function InventoryWarehousePage() {
                 setActiveTab('pending');
               }}
               className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'pending'
-                ? 'bg-amber-500/25 text-amber-300 border border-amber-500/50 shadow-sm shadow-amber-950/30'
-                : 'bg-white/[0.03] text-stone-400 hover:text-white border border-white/[0.06]'
+                ? 'bg-amber-500 text-black border border-amber-400 shadow-md shadow-amber-500/25'
+                : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700 hover:text-slate-950 border border-slate-300/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] dark:text-stone-100 dark:hover:text-white dark:border-white/20'
                 }`}
             >
-              <FontAwesomeIcon icon={faClock} />
+              <FontAwesomeIcon icon={faClock} className={activeTab === 'pending' ? 'text-black' : 'text-amber-600 dark:text-amber-400'} />
               <span>1. Chờ Kiểm Tra</span>
-              <span className="px-1.5 py-0.2 rounded-full bg-amber-500/30 text-amber-200 text-[10px] font-mono">
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${activeTab === 'pending' ? 'bg-black/20 text-black' : 'bg-amber-500/20 text-amber-700 dark:bg-amber-500/30 dark:text-amber-200'}`}>
                 {stats.pending || pendingSerials.length}
               </span>
             </button>
 
-            {/* Tab 2: Sẵn sàng mở bán (Available) - Đáp ứng chính xác câu hỏi của người dùng */}
+            {/* Tab 2: Sẵn sàng mở bán (Available) */}
             <button
               onClick={() => {
                 setActiveTab('available');
                 setStatusFilter('available');
               }}
               className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'available'
-                ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 shadow-sm shadow-emerald-950/30'
-                : 'bg-white/[0.03] text-stone-400 hover:text-white border border-white/[0.06]'
+                ? 'bg-emerald-600 text-white border border-emerald-400 shadow-md shadow-emerald-500/25'
+                : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700 hover:text-slate-950 border border-slate-300/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] dark:text-stone-100 dark:hover:text-white dark:border-white/20'
                 }`}
             >
-              <FontAwesomeIcon icon={faCircleCheck} className="text-emerald-400" />
+              <FontAwesomeIcon icon={faCircleCheck} className={activeTab === 'available' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'} />
               <span>2. Đã Duyệt - Sẵn Sàng Bán</span>
-              <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/30 text-emerald-200 text-[10px] font-mono font-bold">
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${activeTab === 'available' ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-700 dark:bg-emerald-500/30 dark:text-emerald-200'}`}>
                 {stats.available || allSerials.filter((s) => s.status === 'available').length}
               </span>
             </button>
@@ -874,11 +891,11 @@ export default function InventoryWarehousePage() {
                 setStatusFilter('all');
               }}
               className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'all'
-                ? 'bg-[#d4af37]/20 text-[#d4af37] border border-[#d4af37]/40 shadow-sm shadow-amber-950/30'
-                : 'bg-white/[0.03] text-stone-400 hover:text-white border border-white/[0.06]'
+                ? 'bg-[#d4af37] text-black border border-[#f3e3be]/60 shadow-md shadow-amber-500/25'
+                : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700 hover:text-slate-950 border border-slate-300/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] dark:text-stone-100 dark:hover:text-white dark:border-white/20'
                 }`}
             >
-              <FontAwesomeIcon icon={faBoxesStacked} />
+              <FontAwesomeIcon icon={faBoxesStacked} className={activeTab === 'all' ? 'text-black' : 'text-[#9a741e] dark:text-[#d4af37]'} />
               <span>3. Toàn Bộ Serial</span>
             </button>
 
@@ -886,15 +903,15 @@ export default function InventoryWarehousePage() {
             <button
               onClick={() => setActiveTab('pos_handovers')}
               className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'pos_handovers'
-                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm shadow-amber-950/30'
-                : 'bg-white/[0.03] text-stone-400 hover:text-white border border-white/[0.06]'
+                ? 'bg-amber-500 text-black border border-amber-400 shadow-md shadow-amber-500/25'
+                : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700 hover:text-slate-950 border border-slate-300/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] dark:text-stone-100 dark:hover:text-white dark:border-white/20'
                 }`}
             >
-              <FontAwesomeIcon icon={faTruckFast} />
+              <FontAwesomeIcon icon={faTruckFast} className={activeTab === 'pos_handovers' ? 'text-black' : 'text-amber-600 dark:text-amber-400'} />
               <span>4. Xuất Bán Quầy POS</span>
-              {posHandovers.length > 0 && (
+              {(posHandovers.length + posPendingReturns.length) > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-black text-[10px] font-mono font-bold animate-pulse">
-                  {posHandovers.length}
+                  {posHandovers.length + posPendingReturns.length}
                 </span>
               )}
             </button>
@@ -903,11 +920,11 @@ export default function InventoryWarehousePage() {
             <button
               onClick={() => setActiveTab('order_packing')}
               className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'order_packing'
-                ? 'bg-purple-500/25 text-purple-300 border border-purple-500/50 shadow-sm shadow-purple-950/30'
-                : 'bg-white/[0.03] text-stone-400 hover:text-white border border-white/[0.06]'
+                ? 'bg-purple-600 text-white border border-purple-400 shadow-md shadow-purple-500/25'
+                : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700 hover:text-slate-950 border border-slate-300/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] dark:text-stone-100 dark:hover:text-white dark:border-white/20'
                 }`}
             >
-              <FontAwesomeIcon icon={faBox} />
+              <FontAwesomeIcon icon={faBox} className={activeTab === 'order_packing' ? 'text-white' : 'text-purple-600 dark:text-purple-400'} />
               <span>5. Đóng Gói & Xuất GHN</span>
               {packingOrders.length > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full bg-purple-500 text-white text-[10px] font-mono font-bold animate-pulse">
@@ -920,13 +937,13 @@ export default function InventoryWarehousePage() {
             <button
               onClick={() => setActiveTab('returned_pre_owned')}
               className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'returned_pre_owned'
-                ? 'bg-orange-500/25 text-orange-200 border border-orange-500/50 shadow-sm shadow-orange-950/30'
-                : 'bg-white/[0.03] text-stone-400 hover:text-white border border-white/[0.06]'
+                ? 'bg-orange-500 text-white border border-orange-400 shadow-md shadow-orange-500/25'
+                : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700 hover:text-slate-950 border border-slate-300/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] dark:text-stone-100 dark:hover:text-white dark:border-white/20'
                 }`}
             >
-              <FontAwesomeIcon icon={faRotateLeft} className="text-orange-400" />
+              <FontAwesomeIcon icon={faRotateLeft} className={activeTab === 'returned_pre_owned' ? 'text-white' : 'text-orange-600 dark:text-orange-400'} />
               <span>6. Hàng Đổi Trả (Pre-owned)</span>
-              <span className="px-1.5 py-0.2 rounded-full bg-orange-500/30 text-orange-200 text-[10px] font-mono font-bold">
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${activeTab === 'returned_pre_owned' ? 'bg-white/20 text-white' : 'bg-orange-500/20 text-orange-700 dark:bg-orange-500/30 dark:text-orange-200'}`}>
                 {stats.returnedPreOwned || returnedPreOwnedSerials.length}
               </span>
             </button>
@@ -937,7 +954,7 @@ export default function InventoryWarehousePage() {
             <div className="relative w-full sm:w-72">
               <FontAwesomeIcon
                 icon={faMagnifyingGlass}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-xs"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600 dark:text-stone-400 text-xs"
               />
               <input
                 type="text"
@@ -945,13 +962,13 @@ export default function InventoryWarehousePage() {
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && fetchData()}
                 placeholder="Tìm theo Serial, SKU, mẫu..."
-                className="w-full pl-8 pr-3 py-1.5 bg-[#070e0a] rounded-lg border border-white/[0.08] text-xs text-stone-200 placeholder-stone-500 focus:outline-none focus:border-[#d4af37]"
+                className="w-full pl-8 pr-3 py-1.5 bg-[#F3F0E9] dark:bg-[#070e0a] rounded-lg border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-stone-200 placeholder-stone-500 focus:outline-none focus:border-[#d4af37]"
               />
             </div>
             <button
               onClick={fetchData}
               title="Làm mới dữ liệu kho"
-              className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-stone-300 hover:text-[#d4af37] text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+              className="px-2.5 py-1.5 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-stone-300 hover:text-[#d4af37] text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
             >
               <FontAwesomeIcon icon={faRotateRight} className={`text-xs ${loading ? 'fa-spin' : ''}`} />
               <span className="hidden sm:inline">Làm Mới</span>
@@ -963,9 +980,9 @@ export default function InventoryWarehousePage() {
         {activeTab === 'pending' && (
           <div className="space-y-4">
             {/* Thanh tác vụ hàng loạt */}
-            <div className="luxury-card rounded-xl p-3 border border-white/[0.08] bg-[#070e0a] flex items-center justify-between gap-3">
+            <div className="luxury-card rounded-xl p-3 border border-slate-200 dark:border-white/[0.08] bg-[#F3F0E9] dark:bg-[#070e0a] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <label className="flex items-center gap-2 text-xs text-stone-300 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-stone-300 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={
@@ -976,7 +993,7 @@ export default function InventoryWarehousePage() {
                   />
                   <span>
                     Chọn tất cả (
-                    <strong className="text-white">{selectedIds.length}</strong> / {pendingSerials.length})
+                    <strong className="text-slate-900 dark:text-white">{selectedIds.length}</strong> / {pendingSerials.length})
                   </span>
                 </label>
               </div>
@@ -1005,22 +1022,22 @@ export default function InventoryWarehousePage() {
 
             {/* Bảng danh sách hàng chờ */}
             {loading ? (
-              <div className="luxury-card rounded-xl p-12 text-center text-stone-400 flex flex-col items-center justify-center gap-3">
-                <FontAwesomeIcon icon={faSpinner} className="fa-spin text-2xl text-[#d4af37]" />
+              <div className="luxury-card rounded-xl p-12 text-center text-slate-600 dark:text-stone-400 flex flex-col items-center justify-center gap-3">
+                <FontAwesomeIcon icon={faSpinner} className="fa-spin text-2xl text-[#9a741e] dark:text-[#d4af37]" />
                 <p className="text-xs">Đang kiểm tra danh sách hàng chờ từ CSDL MySQL...</p>
               </div>
             ) : pendingSerials.length === 0 ? (
-              <div className="luxury-card rounded-xl p-12 text-center text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-white/[0.1]">
-                <FontAwesomeIcon icon={faCheck} className="text-3xl text-emerald-400" />
-                <p className="text-sm font-semibold text-white">Kho Hiện Tại Không Có Hàng Chờ Kiểm Định!</p>
-                <p className="text-xs text-stone-400">
+              <div className="luxury-card rounded-xl p-12 text-center text-slate-600 dark:text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-slate-200 dark:border-white/[0.1]">
+                <FontAwesomeIcon icon={faCheck} className="text-3xl text-emerald-700 dark:text-emerald-400" />
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">Kho Hiện Tại Không Có Hàng Chờ Kiểm Định!</p>
+                <p className="text-xs text-slate-600 dark:text-stone-400">
                   Tất cả các số Serial đã được đối chiếu và đưa vào trạng thái sẵn sàng giao dịch.
                 </p>
               </div>
             ) : (
-              <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#070e0a]">
+              <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-white/[0.08] bg-[#F3F0E9] dark:bg-[#070e0a]">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-[#040806] text-stone-400 border-b border-white/[0.06] text-[11px] uppercase tracking-wider">
+                  <thead className="bg-[#040806] text-slate-600 dark:text-stone-400 border-b border-slate-200 dark:border-white/[0.06] text-[11px] uppercase tracking-wider">
                     <tr>
                       <th className="py-3 px-3 w-10 text-center">
                         <input
@@ -1040,7 +1057,7 @@ export default function InventoryWarehousePage() {
                       <th className="py-3 px-3 text-right">Thao Tác Thủ Kho</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/[0.04]">
+                  <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04]">
                     {pendingSerials.map((serial) => {
                       const isSelected = selectedIds.includes(serial.id);
                       return (
@@ -1059,20 +1076,20 @@ export default function InventoryWarehousePage() {
                           </td>
                           <td className="py-3 px-3">
                             <div className="flex items-center gap-2">
-                              <FontAwesomeIcon icon={faBarcode} className="text-stone-500 text-xs" />
+                              <FontAwesomeIcon icon={faBarcode} className="text-slate-500 dark:text-stone-500 text-xs" />
                               <span className="font-mono font-bold text-amber-200 text-sm tracking-wide">
                                 {serial.serialNumber}
                               </span>
                             </div>
                           </td>
                           <td className="py-3 px-3">
-                            <span className="font-mono font-semibold text-emerald-400">
+                            <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                               {serial.variant?.sku || `VAR-${serial.variantId}`}
                             </span>
                           </td>
                           <td className="py-3 px-3">
                             <div className="flex items-center gap-3">
-                              <div className="w-9 h-9 rounded-lg bg-[#040806] border border-white/[0.1] overflow-hidden shrink-0">
+                              <div className="w-9 h-9 rounded-lg bg-[#040806] border border-slate-200 dark:border-white/[0.1] overflow-hidden shrink-0">
                                 {serial.variant?.product?.imageUrl ? (
                                   <img
                                     src={serial.variant.product.imageUrl}
@@ -1086,26 +1103,26 @@ export default function InventoryWarehousePage() {
                                 )}
                               </div>
                               <div>
-                                <p className="font-medium text-white truncate max-w-[200px]">
+                                <p className="font-medium text-slate-900 dark:text-white truncate max-w-[200px]">
                                   {serial.variant?.product?.name || 'Mẫu đồng hồ'}
                                 </p>
-                                <p className="text-[10px] text-stone-400 mt-0.5">
-                                  Mặt: <span className="text-stone-300">{serial.variant?.mauMatSo || 'Tiêu chuẩn'}</span>
+                                <p className="text-[10px] text-slate-600 dark:text-stone-400 mt-0.5">
+                                  Mặt: <span className="text-slate-600 dark:text-stone-300">{serial.variant?.mauMatSo || 'Tiêu chuẩn'}</span>
                                   {serial.variant?.mauNieng && (
-                                    <> • Niềng: <span className="text-[#d4af37]">{serial.variant.mauNieng}</span></>
+                                    <> • Niềng: <span className="text-[#9a741e] dark:text-[#d4af37]">{serial.variant.mauNieng}</span></>
                                   )}
                                   {serial.variant?.mauDayDeo && (
-                                    <> • Dây: <span className="text-stone-300">{serial.variant.mauDayDeo}</span></>
+                                    <> • Dây: <span className="text-slate-600 dark:text-stone-300">{serial.variant.mauDayDeo}</span></>
                                   )}
                                 </p>
                               </div>
                             </div>
                           </td>
                           <td className="py-3 px-3">
-                            <span className="text-stone-300 font-medium block">
+                            <span className="text-slate-600 dark:text-stone-300 font-medium block">
                               {serial.importedBy?.name || 'Admin'}
                             </span>
-                            <span className="text-[10px] text-stone-500 font-mono">
+                            <span className="text-[10px] text-slate-500 dark:text-stone-500 font-mono">
                               {serial.adminApprovedAt
                                 ? new Date(serial.adminApprovedAt).toLocaleString('vi-VN')
                                 : 'Vừa cập nhật'}
@@ -1120,7 +1137,7 @@ export default function InventoryWarehousePage() {
                                 type="button"
                                 onClick={() => handleConfirmWarehouse([serial.id])}
                                 title="Xác nhận đúng Seri & Hàng nguyên vẹn"
-                                className="px-2.5 py-1.5 rounded-lg bg-[#00844e]/20 hover:bg-[#00844e]/40 text-emerald-300 border border-emerald-500/30 text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                                className="px-2.5 py-1.5 rounded-lg bg-[#00844e]/20 hover:bg-[#00844e]/40 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
                               >
                                 <FontAwesomeIcon icon={faCheck} className="text-[10px]" />
                                 Khớp Seri
@@ -1154,26 +1171,26 @@ export default function InventoryWarehousePage() {
           <div className="space-y-4 animate-fadeIn">
             <div className="luxury-card rounded-xl p-3.5 border border-emerald-500/30 bg-emerald-950/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+                <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-700 dark:text-emerald-400">
                   <FontAwesomeIcon icon={faCircleCheck} className="text-sm" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                     Danh Sách Serial Đã Được Kiểm Tra & Sẵn Sàng Bán (Available)
                   </h4>
-                  <p className="text-[11px] text-stone-400 mt-0.5">
+                  <p className="text-[11px] text-slate-600 dark:text-stone-400 mt-0.5">
                     Các số Serial này đã được Thủ kho đối chiếu thực tế và kích hoạt trạng thái mở bán lên hệ thống CSDL.
                   </p>
                 </div>
               </div>
-              <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 text-xs font-mono font-bold">
+              <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 text-xs font-mono font-bold">
                 {stats.available || allSerials.filter((s) => s.status === 'available').length} chiếc sẵn sàng
               </span>
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#070e0a]">
+            <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-white/[0.08] bg-[#F3F0E9] dark:bg-[#070e0a]">
               <table className="w-full text-xs text-left">
-                <thead className="bg-[#040806] text-stone-400 border-b border-white/[0.06] text-[11px] uppercase tracking-wider">
+                <thead className="bg-[#040806] text-slate-600 dark:text-stone-400 border-b border-slate-200 dark:border-white/[0.06] text-[11px] uppercase tracking-wider">
                   <tr>
                     <th className="py-3 px-3">Số Serial (Khắc Nắp Lưng)</th>
                     <th className="py-3 px-3">Mã SKU</th>
@@ -1183,13 +1200,13 @@ export default function InventoryWarehousePage() {
                     <th className="py-3 px-3">Thời Gian Duyệt</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.04]">
+                <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04]">
                   {allSerials.filter((s) => s.status === 'available').length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-stone-400">
+                      <td colSpan={6} className="py-12 text-center text-slate-600 dark:text-stone-400">
                         <FontAwesomeIcon icon={faBoxesStacked} className="text-3xl text-stone-600 mb-2 block" />
-                        <p className="text-sm font-semibold text-stone-300">Chưa có số Serial nào ở trạng thái &quot;Sẵn sàng mở bán&quot;!</p>
-                        <p className="text-xs text-stone-500 mt-1">
+                        <p className="text-sm font-semibold text-slate-600 dark:text-stone-300">Chưa có số Serial nào ở trạng thái &quot;Sẵn sàng mở bán&quot;!</p>
+                        <p className="text-xs text-slate-500 dark:text-stone-500 mt-1">
                           Vui lòng vào tab <strong>&quot;1. Chờ Kiểm Tra&quot;</strong> để đối chiếu hàng và bấm <strong>&quot;Khớp Seri&quot;</strong> để duyệt.
                         </p>
                       </td>
@@ -1198,23 +1215,23 @@ export default function InventoryWarehousePage() {
                     allSerials
                       .filter((s) => s.status === 'available')
                       .map((s) => (
-                        <tr key={s.id} className="hover:bg-white/[0.02] transition-colors">
+                        <tr key={s.id} className="hover:bg-slate-100 dark:hover:bg-white/[0.02] transition-colors">
                           <td className="py-3 px-3">
                             <div className="flex items-center gap-2">
-                              <FontAwesomeIcon icon={faBarcode} className="text-emerald-400 text-xs" />
-                              <span className="font-mono font-bold text-emerald-300 text-sm tracking-wide">
+                              <FontAwesomeIcon icon={faBarcode} className="text-emerald-700 dark:text-emerald-400 text-xs" />
+                              <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 text-sm tracking-wide">
                                 {s.serialNumber}
                               </span>
                             </div>
                           </td>
                           <td className="py-3 px-3">
-                            <span className="font-mono font-semibold text-stone-200">
+                            <span className="font-mono font-semibold text-slate-900 dark:text-stone-200">
                               {s.variant?.sku || `VAR-${s.variantId}`}
                             </span>
                           </td>
                           <td className="py-3 px-3">
                             <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-lg bg-[#040806] border border-white/[0.1] overflow-hidden shrink-0">
+                              <div className="w-8 h-8 rounded-lg bg-[#040806] border border-slate-200 dark:border-white/[0.1] overflow-hidden shrink-0">
                                 {s.variant?.product?.imageUrl ? (
                                   <img
                                     src={s.variant.product.imageUrl}
@@ -1228,13 +1245,13 @@ export default function InventoryWarehousePage() {
                                 )}
                               </div>
                               <div>
-                                <p className="font-medium text-white truncate max-w-[200px]">
+                                <p className="font-medium text-slate-900 dark:text-white truncate max-w-[200px]">
                                   {s.variant?.product?.name || 'Đồng hồ cao cấp'}
                                 </p>
-                                <p className="text-[10px] text-stone-400">
-                                  Mặt: <span className="text-stone-300">{s.variant?.mauMatSo || 'Tiêu chuẩn'}</span>
-                                  {s.variant?.mauNieng && <> • Niềng: <span className="text-[#d4af37]">{s.variant.mauNieng}</span></>}
-                                  {s.variant?.mauDayDeo && <> • Dây: <span className="text-stone-300">{s.variant.mauDayDeo}</span></>}
+                                <p className="text-[10px] text-slate-600 dark:text-stone-400">
+                                  Mặt: <span className="text-slate-600 dark:text-stone-300">{s.variant?.mauMatSo || 'Tiêu chuẩn'}</span>
+                                  {s.variant?.mauNieng && <> • Niềng: <span className="text-[#9a741e] dark:text-[#d4af37]">{s.variant.mauNieng}</span></>}
+                                  {s.variant?.mauDayDeo && <> • Dây: <span className="text-slate-600 dark:text-stone-300">{s.variant.mauDayDeo}</span></>}
                                 </p>
                               </div>
                             </div>
@@ -1243,14 +1260,14 @@ export default function InventoryWarehousePage() {
                             {renderStatusBadge(s.status)}
                           </td>
                           <td className="py-3 px-3">
-                            <span className="text-stone-200 font-semibold block">
+                            <span className="text-slate-900 dark:text-stone-200 font-semibold block">
                               {s.warehouseStaff?.name || 'Thủ Kho'}
                             </span>
-                            <span className="text-[10px] text-stone-500 font-mono">
+                            <span className="text-[10px] text-slate-500 dark:text-stone-500 font-mono">
                               Mã NV: {s.warehouseStaff?.staffCode || 'KHO'}
                             </span>
                           </td>
-                          <td className="py-3 px-3 font-mono text-[11px] text-stone-300">
+                          <td className="py-3 px-3 font-mono text-[11px] text-slate-600 dark:text-stone-300">
                             {s.warehouseConfirmedAt
                               ? new Date(s.warehouseConfirmedAt).toLocaleString('vi-VN')
                               : 'Vừa duyệt'}
@@ -1268,14 +1285,14 @@ export default function InventoryWarehousePage() {
         {activeTab === 'all' && (
           <div className="space-y-4">
             {/* Bộ lọc trạng thái */}
-            <div className="luxury-card rounded-xl p-3 border border-white/[0.08] bg-[#070e0a] flex flex-wrap items-center justify-between gap-3">
+            <div className="luxury-card rounded-xl p-3 border border-slate-200 dark:border-white/[0.08] bg-[#F3F0E9] dark:bg-[#070e0a] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <FontAwesomeIcon icon={faFilter} className="text-stone-400 text-xs" />
-                <span className="text-xs text-stone-300 font-medium">Lọc theo trạng thái:</span>
+                <FontAwesomeIcon icon={faFilter} className="text-slate-600 dark:text-stone-400 text-xs" />
+                <span className="text-xs text-slate-600 dark:text-stone-300 font-medium">Lọc theo trạng thái:</span>
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="px-3 py-1.5 rounded-lg bg-[#040806] text-stone-200 border border-white/[0.1] text-xs focus:outline-none focus:border-[#d4af37]"
+                  className="px-3 py-1.5 rounded-lg bg-[#040806] text-slate-900 dark:text-stone-200 border border-slate-200 dark:border-white/[0.1] text-xs focus:outline-none focus:border-[#d4af37]"
                 >
                   <option value="all">Tất cả trạng thái</option>
                   <option value="available">Sẵn sàng mở bán (Available)</option>
@@ -1288,15 +1305,15 @@ export default function InventoryWarehousePage() {
                 </select>
               </div>
 
-              <div className="text-xs text-stone-400">
-                Hiển thị: <strong className="text-white">{allSerials.length}</strong> kết quả
+              <div className="text-xs text-slate-600 dark:text-stone-400">
+                Hiển thị: <strong className="text-slate-900 dark:text-white">{allSerials.length}</strong> kết quả
               </div>
             </div>
 
             {/* Bảng dữ liệu */}
-            <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#070e0a]">
+            <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-white/[0.08] bg-[#F3F0E9] dark:bg-[#070e0a]">
               <table className="w-full text-xs text-left">
-                <thead className="bg-[#040806] text-stone-400 border-b border-white/[0.06] text-[11px] uppercase tracking-wider">
+                <thead className="bg-[#040806] text-slate-600 dark:text-stone-400 border-b border-slate-200 dark:border-white/[0.06] text-[11px] uppercase tracking-wider">
                   <tr>
                     <th className="py-3 px-3">Số Serial</th>
                     <th className="py-3 px-3">Mã SKU</th>
@@ -1307,35 +1324,35 @@ export default function InventoryWarehousePage() {
                     <th className="py-3 px-3">Ghi Chú</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.04]">
+                <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04]">
                   {loading ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-stone-400">
-                        <FontAwesomeIcon icon={faSpinner} className="fa-spin text-xl text-[#d4af37] mb-2" />
+                      <td colSpan={7} className="py-8 text-center text-slate-600 dark:text-stone-400">
+                        <FontAwesomeIcon icon={faSpinner} className="fa-spin text-xl text-[#9a741e] dark:text-[#d4af37] mb-2" />
                         <p>Đang tải danh sách serial...</p>
                       </td>
                     </tr>
                   ) : allSerials.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-stone-500 italic">
+                      <td colSpan={7} className="py-8 text-center text-slate-500 dark:text-stone-500 italic">
                         Không tìm thấy số Serial nào với bộ lọc này.
                       </td>
                     </tr>
                   ) : (
                     allSerials.map((s) => (
-                      <tr key={s.id} className="hover:bg-white/[0.02]">
+                      <tr key={s.id} className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
                         <td className="py-3 px-3">
-                          <span className="font-mono font-bold text-stone-200">
+                          <span className="font-mono font-bold text-slate-900 dark:text-stone-200">
                             {s.serialNumber}
                           </span>
                         </td>
                         <td className="py-3 px-3">
-                          <span className="font-mono font-semibold text-emerald-400">
+                          <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                             {s.variant?.sku || `VAR-${s.variantId}`}
                           </span>
                         </td>
                         <td className="py-3 px-3">
-                          <span className="text-stone-300 font-medium">
+                          <span className="text-slate-600 dark:text-stone-300 font-medium">
                             {s.variant?.product?.name || 'Đồng hồ cao cấp'}
                           </span>
                         </td>
@@ -1348,20 +1365,20 @@ export default function InventoryWarehousePage() {
                         <td className="py-3 px-3">
                           {s.warehouseStaff ? (
                             <div>
-                              <span className="text-stone-200 font-medium block">
+                              <span className="text-slate-900 dark:text-stone-200 font-medium block">
                                 {s.warehouseStaff.name} ({s.warehouseStaff.staffCode || 'KHO'})
                               </span>
-                              <span className="text-[10px] text-stone-500 font-mono">
+                              <span className="text-[10px] text-slate-500 dark:text-stone-500 font-mono">
                                 {s.warehouseConfirmedAt
                                   ? new Date(s.warehouseConfirmedAt).toLocaleString('vi-VN')
                                   : ''}
                               </span>
                             </div>
                           ) : (
-                            <span className="text-stone-500 italic">Chưa xác nhận</span>
+                            <span className="text-slate-500 dark:text-stone-500 italic">Chưa xác nhận</span>
                           )}
                         </td>
-                        <td className="py-3 px-3 max-w-xs truncate text-stone-400">
+                        <td className="py-3 px-3 max-w-xs truncate text-slate-600 dark:text-stone-400">
                           {s.note || '---'}
                         </td>
                       </tr>
@@ -1372,16 +1389,16 @@ export default function InventoryWarehousePage() {
             </div>
 
             {pagination.totalPages > 1 && (
-              <div className="flex items-center justify-between pt-2 text-xs text-stone-400">
+              <div className="flex items-center justify-between pt-2 text-xs text-slate-600 dark:text-stone-400">
                 <span>
-                  Trang <strong className="text-white">{pagination.currentPage}</strong> / {pagination.totalPages} ({pagination.totalItems} Serial)
+                  Trang <strong className="text-slate-900 dark:text-white">{pagination.currentPage}</strong> / {pagination.totalPages} ({pagination.totalItems} Serial)
                 </span>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     disabled={pagination.currentPage <= 1 || loading}
                     onClick={() => fetchData(pagination.currentPage - 1)}
-                    className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-stone-300 disabled:opacity-40 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-stone-300 disabled:opacity-40 cursor-pointer"
                   >
                     Trang trước
                   </button>
@@ -1389,7 +1406,7 @@ export default function InventoryWarehousePage() {
                     type="button"
                     disabled={pagination.currentPage >= pagination.totalPages || loading}
                     onClick={() => fetchData(pagination.currentPage + 1)}
-                    className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-stone-300 disabled:opacity-40 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-stone-300 disabled:opacity-40 cursor-pointer"
                   >
                     Trang sau
                   </button>
@@ -1404,14 +1421,14 @@ export default function InventoryWarehousePage() {
           <div className="space-y-4 animate-fadeIn">
             <div className="luxury-card rounded-xl p-3.5 border border-amber-500/30 bg-amber-950/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-lg bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center">
                   <FontAwesomeIcon icon={faTruckFast} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                     Yêu Cầu Xuất Hàng Ra Quầy Bán Lẻ POS ({posHandovers.length})
                   </h4>
-                  <p className="text-[11px] text-stone-400">
+                  <p className="text-[11px] text-slate-600 dark:text-stone-400">
                     Thu ngân quầy Showroom đã yêu cầu lấy đồng hồ theo số Seri chỉ định từ kho Vault
                   </p>
                 </div>
@@ -1419,7 +1436,7 @@ export default function InventoryWarehousePage() {
 
               <button
                 onClick={fetchData}
-                className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-xs text-stone-300 flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-xs text-slate-600 dark:text-stone-300 flex items-center gap-1.5 cursor-pointer"
               >
                 <FontAwesomeIcon icon={faRotateRight} className={loading ? 'fa-spin' : ''} />
                 Làm Mới Yêu Cầu
@@ -1427,10 +1444,10 @@ export default function InventoryWarehousePage() {
             </div>
 
             {posHandovers.length === 0 ? (
-              <div className="luxury-card rounded-xl p-12 text-center text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-white/[0.1]">
-                <FontAwesomeIcon icon={faCheck} className="text-3xl text-emerald-400" />
-                <p className="text-sm font-semibold text-white">Hiện Chưa Có Yêu Cầu Xuất Hàng POS Nào Đang Chờ!</p>
-                <p className="text-xs text-stone-400">
+              <div className="luxury-card rounded-xl p-12 text-center text-slate-600 dark:text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-slate-200 dark:border-white/[0.1]">
+                <FontAwesomeIcon icon={faCheck} className="text-3xl text-emerald-700 dark:text-emerald-400" />
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">Hiện Chưa Có Yêu Cầu Xuất Hàng POS Nào Đang Chờ!</p>
+                <p className="text-xs text-slate-600 dark:text-stone-400">
                   Khi thu ngân quầy tạo đơn và bấm &quot;Yêu Cầu Kho Đem Hàng Ra&quot;, danh sách sẽ xuất hiện tại đây ngay lập tức.
                 </p>
               </div>
@@ -1439,35 +1456,35 @@ export default function InventoryWarehousePage() {
                 {posHandovers.map((item) => (
                   <div
                     key={item.id}
-                    className="luxury-card rounded-xl p-4 border border-amber-500/30 bg-[#09100c] space-y-3 shadow-md"
+                    className="luxury-card rounded-xl p-4 border border-amber-500/30 bg-white dark:bg-[#09100c] space-y-3 shadow-md"
                   >
-                    <div className="flex items-start justify-between gap-2 border-b border-white/[0.06] pb-2.5">
+                    <div className="flex items-start justify-between gap-2 border-b border-slate-200 dark:border-white/[0.06] pb-2.5">
                       <div>
-                        <h5 className="font-semibold text-white text-xs line-clamp-1">
+                        <h5 className="font-semibold text-slate-900 dark:text-white text-xs line-clamp-1">
                           {item.variant?.product?.name || 'Đồng hồ cao cấp'}
                         </h5>
-                        <p className="text-[10px] text-stone-400">
-                          SKU: <span className="font-mono text-stone-300">{item.variant?.sku}</span>
+                        <p className="text-[10px] text-slate-600 dark:text-stone-400">
+                          SKU: <span className="font-mono text-slate-600 dark:text-stone-300">{item.variant?.sku}</span>
                         </p>
                       </div>
-                      <span className="px-2 py-0.5 rounded text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold shrink-0 animate-pulse">
+                      <span className="px-2 py-0.5 rounded text-[10px] bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40 font-semibold shrink-0 animate-pulse">
                         Chờ Mang Ra
                       </span>
                     </div>
 
-                    <div className="p-2.5 rounded-lg bg-black/50 border border-white/[0.06] text-xs space-y-1.5">
+                    <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] text-xs space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-stone-400 text-[11px]">Mã Seri Đáy Máy:</span>
-                        <span className="font-mono font-bold text-amber-300 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-500/30 text-[11px] tracking-wider">
+                        <span className="text-slate-600 dark:text-stone-400 text-[11px]">Mã Seri Đáy Máy:</span>
+                        <span className="font-mono font-bold text-amber-700 dark:text-amber-300 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-500/30 text-[11px] tracking-wider">
                           {item.serialNumber}
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-stone-400">Vị trí lưu kho:</span>
-                        <span className="text-stone-200">{item.location || 'Kho chính - Tủ Vault'}</span>
+                        <span className="text-slate-600 dark:text-stone-400">Vị trí lưu kho:</span>
+                        <span className="text-slate-900 dark:text-stone-200">{item.location || 'Kho chính - Tủ Vault'}</span>
                       </div>
                       {item.note && (
-                        <p className="text-[10px] text-stone-400 italic pt-1 border-t border-white/[0.04]">
+                        <p className="text-[10px] text-slate-600 dark:text-stone-400 italic pt-1 border-t border-slate-200 dark:border-white/[0.04]">
                           {item.note}
                         </p>
                       )}
@@ -1484,6 +1501,70 @@ export default function InventoryWarehousePage() {
                 ))}
               </div>
             )}
+            {posPendingReturns.length > 0 && (
+              <div className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/[0.08]">
+                <div className="flex items-center justify-between p-3.5 rounded-xl bg-rose-950/20 border border-rose-500/35">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/40 flex items-center justify-center text-base">
+                      <FontAwesomeIcon icon={faRotateLeft} />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                        Thu Hồi Máy Từ Quầy POS Về Kho ({posPendingReturns.length})
+                      </h4>
+                      <p className="text-[11px] text-slate-600 dark:text-stone-400 mt-0.5">
+                        Thu ngân đã bỏ chọn / trả lại máy do khách đổi mẫu tại quầy. Thủ kho nhận máy, kiểm tra số Seri và bấm xác nhận cất lại vào kho.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {posPendingReturns.map((item) => (
+                    <div
+                      key={item.id}
+                      className="luxury-card rounded-xl p-4 border border-rose-500/35 bg-white dark:bg-[#09100c] space-y-3 shadow-md"
+                    >
+                      <div className="flex items-start justify-between gap-2 border-b border-slate-200 dark:border-white/[0.06] pb-2.5">
+                        <div>
+                          <h5 className="font-semibold text-slate-900 dark:text-white text-xs line-clamp-1">
+                            {item.variant?.product?.name || 'Đồng hồ cao cấp'}
+                          </h5>
+                          <p className="text-[10px] text-slate-600 dark:text-stone-400">
+                            SKU: <span className="font-mono text-slate-600 dark:text-stone-300">{item.variant?.sku}</span>
+                          </p>
+                        </div>
+                        <span className="px-2 py-0.5 rounded text-[10px] bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/40 font-semibold shrink-0">
+                          Chờ Cất Kho
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] text-xs space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-600 dark:text-stone-400 text-[11px]">Mã Seri Cần Thu Hồi:</span>
+                          <span className="font-mono font-bold text-rose-700 dark:text-rose-300 bg-rose-950/30 px-2 py-0.5 rounded border border-rose-500/30 text-[11px] tracking-wider">
+                            {item.serialNumber}
+                          </span>
+                        </div>
+                        {item.note && (
+                          <p className="text-[10px] text-slate-600 dark:text-stone-400 italic pt-1 border-t border-slate-200 dark:border-white/[0.04]">
+                            {item.note}
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        onClick={() => handleConfirmPosReturn(item.id, item.serialNumber)}
+                        className="w-full py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-md"
+                      >
+                        <FontAwesomeIcon icon={faCheck} />
+                        Xác Nhận Đã Nhận &amp; Cất Vào Kho
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1494,14 +1575,14 @@ export default function InventoryWarehousePage() {
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-purple-950/20 border border-purple-500/30">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-300 border border-purple-500/40 flex items-center justify-center text-lg">
+                <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-500/40 flex items-center justify-center text-lg">
                   <FontAwesomeIcon icon={faBox} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                     Quy Trình Kho Đóng Gói Niêm Phong & Xuất GHN Express
                   </h4>
-                  <p className="text-[11px] text-stone-400 mt-0.5">
+                  <p className="text-[11px] text-slate-600 dark:text-stone-400 mt-0.5">
                     Thủ kho đối chiếu số Seri máy vật lý từ tủ Vault ➔ Gắn mã Seri vào đơn ➔ Bấm xuất sang bưu cục GHN 1-chạm (Địa chỉ khách sẽ tự động đồng bộ)
                   </p>
                 </div>
@@ -1509,7 +1590,7 @@ export default function InventoryWarehousePage() {
 
               <button
                 onClick={fetchData}
-                className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-xs text-stone-300 flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="px-3 py-1.5 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-xs text-slate-600 dark:text-stone-300 flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <FontAwesomeIcon icon={faRotateRight} className={loading ? 'fa-spin' : ''} />
                 Làm Mới Danh Sách
@@ -1517,10 +1598,10 @@ export default function InventoryWarehousePage() {
             </div>
 
             {packingOrders.length === 0 ? (
-              <div className="luxury-card rounded-xl p-12 text-center text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-white/[0.1]">
-                <FontAwesomeIcon icon={faCheck} className="text-3xl text-emerald-400" />
-                <p className="text-sm font-semibold text-white">Hiện Chưa Có Đơn Hàng Nào Cần Đóng Gói!</p>
-                <p className="text-xs text-stone-400">
+              <div className="luxury-card rounded-xl p-12 text-center text-slate-600 dark:text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-slate-200 dark:border-white/[0.1]">
+                <FontAwesomeIcon icon={faCheck} className="text-3xl text-emerald-700 dark:text-emerald-400" />
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">Hiện Chưa Có Đơn Hàng Nào Cần Đóng Gói!</p>
+                <p className="text-xs text-slate-600 dark:text-stone-400">
                   Khi Admin duyệt đơn và bấm &quot;Bắt Đầu Đóng Gói&quot;, đơn hàng sẽ xuất hiện tại đây để nhân viên kho kiểm định số Seri.
                 </p>
               </div>
@@ -1532,53 +1613,53 @@ export default function InventoryWarehousePage() {
                   return (
                     <div
                       key={order.id}
-                      className="luxury-card rounded-2xl p-5 border border-purple-500/30 bg-[#09100c] space-y-4 shadow-xl"
+                      className="luxury-card rounded-2xl p-5 border border-purple-500/30 bg-white dark:bg-[#09100c] space-y-4 shadow-xl"
                     >
                       {/* Header card */}
-                      <div className="flex items-start justify-between gap-2 border-b border-white/[0.06] pb-3">
+                      <div className="flex items-start justify-between gap-2 border-b border-slate-200 dark:border-white/[0.06] pb-3">
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-[#d4af37] text-sm">
+                            <span className="font-mono font-bold text-[#9a741e] dark:text-[#d4af37] text-sm">
                               #{order.orderCode}
                             </span>
-                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-500/30">
                               Chờ Đóng Gói Niêm Phong
                             </span>
                           </div>
-                          <span className="text-[11px] text-stone-400">
+                          <span className="text-[11px] text-slate-600 dark:text-stone-400">
                             Khởi tạo: {order.createdAt?.split('T')[0]} • Kênh:{' '}
-                            <strong className="text-stone-300">
+                            <strong className="text-slate-600 dark:text-stone-300">
                               {order.banOnlineHoacOffline === 'online' ? 'Website Online' : 'Quầy Showroom'}
                             </strong>
                           </span>
                         </div>
 
-                        <span className="font-mono font-bold text-white text-base">
+                        <span className="font-mono font-bold text-slate-900 dark:text-white text-base">
                           {Number(order.tongTienDonHang || 0).toLocaleString('vi-VN')} ₫
                         </span>
                       </div>
 
                       {/* Địa chỉ phát hàng */}
-                      <div className="p-3 rounded-xl bg-black/50 border border-white/[0.06] space-y-1 text-xs text-stone-300">
-                        <div className="flex items-center gap-1.5 text-stone-400 font-semibold uppercase text-[10px]">
-                          <FontAwesomeIcon icon={faLocationDot} className="text-[#d4af37]" />
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] space-y-1 text-xs text-slate-600 dark:text-stone-300">
+                        <div className="flex items-center gap-1.5 text-slate-600 dark:text-stone-400 font-semibold uppercase text-[10px]">
+                          <FontAwesomeIcon icon={faLocationDot} className="text-[#9a741e] dark:text-[#d4af37]" />
                           Nơi Phát Hàng & Thu Hộ:
                         </div>
                         <div className="flex justify-between">
                           <span>Người nhận:</span>
-                          <strong className="text-white">{order.address?.receiverName || order.user?.name || 'Khách Hàng'}</strong>
+                          <strong className="text-slate-900 dark:text-white">{order.address?.receiverName || order.user?.name || 'Khách Hàng'}</strong>
                         </div>
                         <div className="flex justify-between">
                           <span>Số điện thoại:</span>
-                          <strong className="font-mono text-stone-200">{order.address?.phone || order.user?.phone || '0964694715'}</strong>
+                          <strong className="font-mono text-slate-900 dark:text-stone-200">{order.address?.phone || order.user?.phone || '0964694715'}</strong>
                         </div>
                         <div className="flex justify-between">
                           <span>Địa chỉ:</span>
-                          <span className="text-stone-200 text-right max-w-[65%] truncate">
+                          <span className="text-slate-900 dark:text-stone-200 text-right max-w-[65%] truncate">
                             {order.address?.address || 'Showroom Tràng Tiền Plaza'}
                           </span>
                         </div>
-                        <div className="flex justify-between pt-1 border-t border-white/[0.04] text-[11px] text-emerald-400 font-mono">
+                        <div className="flex justify-between pt-1 border-t border-slate-200 dark:border-white/[0.04] text-[11px] text-emerald-700 dark:text-emerald-400 font-mono">
                           <span>Thu hộ COD:</span>
                           <strong>
                             {order.paymentMethod === 'cod' && order.paymentStatus !== 'paid'
@@ -1590,7 +1671,7 @@ export default function InventoryWarehousePage() {
 
                       {/* Danh sách đồng hồ & chọn Seri */}
                       <div className="space-y-2 text-xs">
-                        <span className="text-stone-400 uppercase text-[10px] font-semibold tracking-wider">
+                        <span className="text-slate-600 dark:text-stone-400 uppercase text-[10px] font-semibold tracking-wider">
                           Đồng Hồ Trong Đơn & Số Seri Đáy Máy:
                         </span>
 
@@ -1602,14 +1683,14 @@ export default function InventoryWarehousePage() {
                             return (
                               <div
                                 key={item.id}
-                                className="p-3 rounded-xl bg-black/70 border border-white/[0.08] space-y-2"
+                                className="p-3 rounded-xl bg-black/70 border border-slate-200 dark:border-white/[0.08] space-y-2"
                               >
                                 <div className="flex justify-between items-start">
                                   <div>
-                                    <div className="font-semibold text-white">
+                                    <div className="font-semibold text-slate-900 dark:text-white">
                                       {item.variant?.product?.name || `Sản phẩm #${item.variantId}`}
                                     </div>
-                                    <div className="text-[10px] text-stone-400">
+                                    <div className="text-[10px] text-slate-600 dark:text-stone-400">
                                       {item.variant?.sku} • {item.variant?.color || item.variant?.mauMatSo || 'Bản Tiêu Chuẩn'} (x{qty})
                                     </div>
                                   </div>
@@ -1624,35 +1705,35 @@ export default function InventoryWarehousePage() {
                                   const chosenId = selectedPackingSerials[slotKey] || (assignedSerial ? assignedSerial.id : '');
 
                                   return isSlotConfirmed ? (
-                                    <div key={slotKey} className="pt-2 border-t border-white/[0.05] flex items-center justify-between">
-                                      <span className="text-[11px] text-stone-300 flex items-center gap-1.5 shrink-0">
-                                        <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
+                                    <div key={slotKey} className="pt-2 border-t border-slate-200 dark:border-white/[0.05] flex items-center justify-between">
+                                      <span className="text-[11px] text-slate-600 dark:text-stone-300 flex items-center gap-1.5 shrink-0">
+                                        <FontAwesomeIcon icon={faBarcode} className="text-[#9a741e] dark:text-[#d4af37]" />
                                         {qty > 1 ? `Chiếc #${slotIdx + 1}: ` : 'Số Seri Đáy Máy Niêm Phong:'}
                                       </span>
-                                      <span className="px-2.5 py-1 rounded bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 font-mono text-xs font-bold flex items-center gap-1.5">
-                                        <FontAwesomeIcon icon={faCheck} className="text-emerald-400" />
+                                      <span className="px-2.5 py-1 rounded bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 font-mono text-xs font-bold flex items-center gap-1.5">
+                                        <FontAwesomeIcon icon={faCheck} className="text-emerald-700 dark:text-emerald-400" />
                                         #{assignedSerial.serialNumber} (Đã niêm phong chuẩn)
                                       </span>
                                     </div>
                                   ) : (
-                                    <div key={slotKey} className="pt-2 border-t border-white/[0.05] space-y-2">
+                                    <div key={slotKey} className="pt-2 border-t border-slate-200 dark:border-white/[0.05] space-y-2">
                                       {assignedSerial && (
                                         <div className="flex items-center justify-between p-2 rounded-lg bg-purple-950/30 border border-purple-500/30 text-xs">
-                                          <div className="flex items-center gap-1.5 text-purple-300">
-                                            <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
+                                          <div className="flex items-center gap-1.5 text-purple-700 dark:text-purple-300">
+                                            <FontAwesomeIcon icon={faBarcode} className="text-[#9a741e] dark:text-[#d4af37]" />
                                             <span>🎯 {qty > 1 ? `Chiếc #${slotIdx + 1} chỉ định:` : 'Seri hệ thống chỉ định:'}</span>
-                                            <strong className="font-mono text-white bg-purple-900/60 px-2 py-0.5 rounded border border-purple-500/40">
+                                            <strong className="font-mono text-slate-900 dark:text-white bg-purple-900/60 px-2 py-0.5 rounded border border-purple-500/40">
                                               #{assignedSerial.serialNumber}
                                             </strong>
                                           </div>
-                                          <span className="text-[10px] text-stone-400">
+                                          <span className="text-[10px] text-slate-600 dark:text-stone-400">
                                             Vị trí: {assignedSerial.location === 'showroom' ? 'Showroom' : 'Tủ Vault'}
                                           </span>
                                         </div>
                                       )}
 
                                       <div className="flex items-center justify-between gap-2">
-                                        <label className="text-[11px] text-stone-300 flex items-center gap-1.5 shrink-0">
+                                        <label className="text-[11px] text-slate-600 dark:text-stone-300 flex items-center gap-1.5 shrink-0">
                                           {qty > 1 ? `Chiếc #${slotIdx + 1} (${assignedSerial ? 'Đối chiếu' : 'Chọn Seri'}):` : assignedSerial ? 'Thủ kho đối chiếu nắp lưng máy:' : 'Chọn mã số Seri máy:'}
                                         </label>
 
@@ -1664,7 +1745,7 @@ export default function InventoryWarehousePage() {
                                               [slotKey]: Number(e.target.value),
                                             })
                                           }
-                                          className="px-2.5 py-1.5 rounded-lg bg-black/90 border border-white/[0.15] text-white font-mono text-xs focus:outline-none focus:border-[#d4af37] w-56"
+                                          className="px-2.5 py-1.5 rounded-lg bg-black/90 border border-slate-200 dark:border-white/[0.15] text-white font-mono text-xs focus:outline-none focus:border-[#d4af37] w-56"
                                         >
                                           {assignedSerial && (
                                             <option value={assignedSerial.id}>
@@ -1703,14 +1784,14 @@ export default function InventoryWarehousePage() {
                         );
 
                         return (
-                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-white/[0.06]">
                             <button
                               type="button"
                               disabled={isProcessing}
                               onClick={() => handleWarehousePackOrder(order.id)}
                               className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-40 ${
                                 isAllConfirmed
-                                  ? 'bg-purple-950/40 text-purple-300 border border-purple-500/30'
+                                  ? 'bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-500/30'
                                   : 'bg-purple-600/30 hover:bg-purple-600/40 text-purple-200 border border-purple-500/40'
                               }`}
                             >
@@ -1724,14 +1805,14 @@ export default function InventoryWarehousePage() {
                                 type="button"
                                 disabled={isProcessing}
                                 onClick={() => handleWarehouseDispatchGHN(order.id)}
-                                className="px-4 py-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg transition-all cursor-pointer disabled:opacity-40 animate-fadeIn"
+                                className="px-4 py-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-slate-900 dark:text-white font-bold text-xs flex items-center gap-1.5 shadow-lg transition-all cursor-pointer disabled:opacity-40 animate-fadeIn"
                               >
                                 <FontAwesomeIcon icon={isProcessing ? faSpinner : faTruckFast} className={isProcessing ? 'animate-spin' : ''} />
                                 <span>2. 🚀 Xuất Sang GHN Express</span>
                               </button>
                             ) : (
-                              <span className="text-[11px] text-amber-300 bg-amber-950/40 px-3 py-1.5 rounded-lg border border-amber-500/30 flex items-center gap-1.5">
-                                <FontAwesomeIcon icon={faLock} className="text-amber-400 text-xs" />
+                              <span className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-950/40 px-3 py-1.5 rounded-lg border border-amber-500/30 flex items-center gap-1.5">
+                                <FontAwesomeIcon icon={faLock} className="text-amber-700 dark:text-amber-400 text-xs" />
                                 Chờ xác nhận Seri để mở khóa GHN
                               </span>
                             )}
@@ -1758,11 +1839,11 @@ export default function InventoryWarehousePage() {
                   <FontAwesomeIcon icon={faRotateLeft} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-semibold text-white uppercase tracking-wider">
+                  <h4 className="text-xs font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
                     Kho Hàng Đổi Trả Đã Thu Hồi (Returned To Warehouse • Pre-owned)
                   </h4>
-                  <p className="text-[11px] text-stone-400 mt-0.5">
-                    Chọn các số Serial đổi trả (status: <span className="font-mono text-orange-300">returned_to_warehouse</span>, tình trạng: <span className="font-mono text-amber-300">pre_owned</span>) để phân hạng (Hàng 99%, 98%, 90%...) và đặt giá mở bán riêng theo từng phiên bản gốc.
+                  <p className="text-[11px] text-slate-600 dark:text-stone-400 mt-0.5">
+                    Chọn các số Serial đổi trả (status: <span className="font-mono text-orange-300">returned_to_warehouse</span>, tình trạng: <span className="font-mono text-amber-700 dark:text-amber-300">pre_owned</span>) để phân hạng (Hàng 99%, 98%, 90%...) và đặt giá mở bán riêng theo từng phiên bản gốc.
                   </p>
                 </div>
               </div>
@@ -1789,26 +1870,26 @@ export default function InventoryWarehousePage() {
 
             {/* Bảng danh sách Serial Đổi Trả Chờ Đưa Lên Kệ */}
             {loading ? (
-              <div className="luxury-card rounded-xl p-10 text-center text-stone-400 flex flex-col items-center justify-center gap-2 border border-white/[0.08]">
-                <FontAwesomeIcon icon={faSpinner} className="fa-spin text-2xl text-[#d4af37]" />
+              <div className="luxury-card rounded-xl p-10 text-center text-slate-600 dark:text-stone-400 flex flex-col items-center justify-center gap-2 border border-slate-200 dark:border-white/[0.08]">
+                <FontAwesomeIcon icon={faSpinner} className="fa-spin text-2xl text-[#9a741e] dark:text-[#d4af37]" />
                 <p className="text-xs">Đang tải danh sách hàng đổi trả từ kho...</p>
               </div>
             ) : returnedPreOwnedSerials.length === 0 ? (
-              <div className="luxury-card rounded-xl p-10 text-center text-stone-400 flex flex-col items-center justify-center gap-2 border border-white/[0.08] bg-[#070e0a]">
-                <FontAwesomeIcon icon={faCheck} className="text-2xl text-emerald-400" />
-                <p className="text-sm font-medium text-white">Không còn đồng hồ đổi trả nào chờ phân loại!</p>
-                <p className="text-xs text-stone-400">
+              <div className="luxury-card rounded-xl p-10 text-center text-slate-600 dark:text-stone-400 flex flex-col items-center justify-center gap-2 border border-slate-200 dark:border-white/[0.08] bg-[#F3F0E9] dark:bg-[#070e0a]">
+                <FontAwesomeIcon icon={faCheck} className="text-2xl text-emerald-700 dark:text-emerald-400" />
+                <p className="text-sm font-medium text-slate-900 dark:text-white">Không còn đồng hồ đổi trả nào chờ phân loại!</p>
+                <p className="text-xs text-slate-600 dark:text-stone-400">
                   Tất cả sản phẩm đổi trả đã được phân hạng hoặc hiện chưa có phiếu đổi/trả mới hoàn tất về kho.
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-[#070e0a]">
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/[0.08] bg-[#F3F0E9] dark:bg-[#070e0a]">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-[#040806] text-stone-400 border-b border-white/[0.06] text-[11px] uppercase tracking-wider">
+                  <thead className="bg-[#040806] text-slate-600 dark:text-stone-400 border-b border-slate-200 dark:border-white/[0.06] text-[11px] uppercase tracking-wider">
                     <tr>
                       {isAdmin && (
                         <th className="py-3 px-3 w-10 text-center">
-                          <FontAwesomeIcon icon={faLayerGroup} className="text-stone-500 text-xs" />
+                          <FontAwesomeIcon icon={faLayerGroup} className="text-slate-500 dark:text-stone-500 text-xs" />
                         </th>
                       )}
                       <th className="py-3 px-3">Số Serial</th>
@@ -1820,7 +1901,7 @@ export default function InventoryWarehousePage() {
                       {isAdmin && <th className="py-3 px-3 text-right">Thao Tác Admin</th>}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/[0.04]">
+                  <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04]">
                     {returnedPreOwnedSerials.map((s) => {
                       const isChecked = selectedReturnedIds.includes(s.id);
                       const baseSku = s.variant?.parentVariant?.sku || s.variant?.sku || `VAR-${s.variantId}`;
@@ -1836,7 +1917,7 @@ export default function InventoryWarehousePage() {
                                 type="checkbox"
                                 checked={isChecked}
                                 onChange={() => handleToggleSelectReturned(s.id)}
-                                className="w-4 h-4 rounded border-stone-600 text-[#d4af37] focus:ring-0 bg-[#040806]"
+                                className="w-4 h-4 rounded border-stone-600 text-[#9a741e] dark:text-[#d4af37] focus:ring-0 bg-[#040806]"
                               />
                             </td>
                           )}
@@ -1849,13 +1930,13 @@ export default function InventoryWarehousePage() {
                             </div>
                           </td>
                           <td className="py-3 px-3">
-                            <span className="font-mono font-semibold text-emerald-400">
+                            <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                               {baseSku}
                             </span>
                           </td>
                           <td className="py-3 px-3">
                             <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-lg bg-[#040806] border border-white/[0.08] overflow-hidden shrink-0">
+                              <div className="w-8 h-8 rounded-lg bg-[#040806] border border-slate-200 dark:border-white/[0.08] overflow-hidden shrink-0">
                                 {s.variant?.product?.imageUrl ? (
                                   <img
                                     src={s.variant.product.imageUrl}
@@ -1869,22 +1950,22 @@ export default function InventoryWarehousePage() {
                                 )}
                               </div>
                               <div>
-                                <p className="font-medium text-white truncate max-w-[220px]">
+                                <p className="font-medium text-slate-900 dark:text-white truncate max-w-[220px]">
                                   {s.variant?.product?.name || 'Đồng hồ cao cấp'}
                                 </p>
-                                <p className="text-[10px] text-stone-400 mt-0.5">
-                                  Mặt: <span className="text-stone-300">{s.variant?.mauMatSo || 'Tiêu chuẩn'}</span>
+                                <p className="text-[10px] text-slate-600 dark:text-stone-400 mt-0.5">
+                                  Mặt: <span className="text-slate-600 dark:text-stone-300">{s.variant?.mauMatSo || 'Tiêu chuẩn'}</span>
                                   {s.variant?.mauNieng && (
-                                    <> • Niềng: <span className="text-[#d4af37]">{s.variant.mauNieng}</span></>
+                                    <> • Niềng: <span className="text-[#9a741e] dark:text-[#d4af37]">{s.variant.mauNieng}</span></>
                                   )}
                                   {s.variant?.mauDayDeo && (
-                                    <> • Dây: <span className="text-stone-300">{s.variant.mauDayDeo}</span></>
+                                    <> • Dây: <span className="text-slate-600 dark:text-stone-300">{s.variant.mauDayDeo}</span></>
                                   )}
                                 </p>
                               </div>
                             </div>
                           </td>
-                          <td className="py-3 px-3 text-right font-mono text-stone-300">
+                          <td className="py-3 px-3 text-right font-mono text-slate-600 dark:text-stone-300">
                             {basePrice.toLocaleString('vi-VN')} ₫
                           </td>
                           <td className="py-3 px-3 text-center">
@@ -1898,7 +1979,7 @@ export default function InventoryWarehousePage() {
                               <button
                                 type="button"
                                 onClick={() => openResaleModalForSerials([s])}
-                                className="px-3 py-1.5 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#d4af37] border border-[#d4af37]/35 text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                className="px-3 py-1.5 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/35 text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                               >
                                 <FontAwesomeIcon icon={faTags} className="text-[10px]" />
                                 <span>Thêm vào Hàng 99/98/90</span>
@@ -1917,24 +1998,24 @@ export default function InventoryWarehousePage() {
             <div className="space-y-3 pt-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <FontAwesomeIcon icon={faTags} className="text-[#d4af37] text-sm" />
-                  <h4 className="text-xs font-semibold text-white uppercase tracking-wider">
+                  <FontAwesomeIcon icon={faTags} className="text-[#9a741e] dark:text-[#d4af37] text-sm" />
+                  <h4 className="text-xs font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
                     Danh Sách Mục Hàng Cũ / Đổi Trả Đã Tạo ({resaleVariants.length} Mục)
                   </h4>
                 </div>
-                <span className="text-[11px] text-stone-400">
+                <span className="text-[11px] text-slate-600 dark:text-stone-400">
                   Admin có thể chỉnh trực tiếp giá bán cho từng phân hạng hàng cũ tại đây
                 </span>
               </div>
 
               {resaleVariants.length === 0 ? (
-                <div className="rounded-xl p-6 text-center text-stone-500 text-xs border border-white/[0.06] bg-[#070e0a]">
+                <div className="rounded-xl p-6 text-center text-slate-500 dark:text-stone-500 text-xs border border-slate-200 dark:border-white/[0.06] bg-[#F3F0E9] dark:bg-[#070e0a]">
                   Chưa có mục hàng đổi trả (99% / 98% / 90%) nào được tạo. Hãy chọn Serial ở bảng trên để thêm mới.
                 </div>
               ) : (
-                <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-[#070e0a]">
+                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/[0.08] bg-[#F3F0E9] dark:bg-[#070e0a]">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-[#040806] text-stone-400 border-b border-white/[0.06] text-[11px] uppercase tracking-wider">
+                    <thead className="bg-[#040806] text-slate-600 dark:text-stone-400 border-b border-slate-200 dark:border-white/[0.06] text-[11px] uppercase tracking-wider">
                       <tr>
                         <th className="py-3 px-3">SKU Hàng Cũ</th>
                         <th className="py-3 px-3">Sản Phẩm & SKU Gốc</th>
@@ -1946,7 +2027,7 @@ export default function InventoryWarehousePage() {
                         {isAdmin && <th className="py-3 px-3 text-right">Chỉnh Giá</th>}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/[0.04]">
+                    <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04]">
                       {resaleVariants.map((rv) => {
                         const availableSerials = Array.isArray(rv.serialNumbers)
                           ? rv.serialNumbers.filter((sn: any) => sn.status === 'available')
@@ -1954,15 +2035,15 @@ export default function InventoryWarehousePage() {
                         const origPrice = Number(rv.parentVariant?.price || 0);
                         const resalePrice = Number(rv.price || 0);
                         return (
-                          <tr key={rv.id} className="hover:bg-white/[0.02]">
+                          <tr key={rv.id} className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
                             <td className="py-3 px-3 font-mono font-semibold text-orange-300">
                               {rv.sku}
                             </td>
                             <td className="py-3 px-3">
-                              <p className="font-medium text-white truncate max-w-[210px]">
+                              <p className="font-medium text-slate-900 dark:text-white truncate max-w-[210px]">
                                 {rv.product?.name || 'Đồng hồ'}
                               </p>
-                              <p className="text-[10px] text-stone-400 font-mono">
+                              <p className="text-[10px] text-slate-600 dark:text-stone-400 font-mono">
                                 Gốc: {rv.parentVariant?.sku || '---'} • {rv.mauMatSo || 'Tiêu chuẩn'}
                               </p>
                             </td>
@@ -1971,10 +2052,10 @@ export default function InventoryWarehousePage() {
                                 Hàng {rv.conditionGrade || 'Cũ'}
                               </span>
                             </td>
-                            <td className="py-3 px-3 text-right font-mono text-stone-500 line-through">
+                            <td className="py-3 px-3 text-right font-mono text-slate-500 dark:text-stone-500 line-through">
                               {origPrice > 0 ? `${origPrice.toLocaleString('vi-VN')} ₫` : '---'}
                             </td>
-                            <td className="py-3 px-3 text-right font-mono font-bold text-[#d4af37]">
+                            <td className="py-3 px-3 text-right font-mono font-bold text-[#9a741e] dark:text-[#d4af37]">
                               {resalePrice.toLocaleString('vi-VN')} ₫
                             </td>
                             <td className="py-3 px-3 text-center">
@@ -2005,7 +2086,7 @@ export default function InventoryWarehousePage() {
                                   ))}
                                 </div>
                               ) : (
-                                <span className="text-stone-500 italic">Trống</span>
+                                <span className="text-slate-500 dark:text-stone-500 italic">Trống</span>
                               )}
                             </td>
                             {isAdmin && (
@@ -2019,7 +2100,7 @@ export default function InventoryWarehousePage() {
                                       conditionGrade: rv.conditionGrade || '',
                                     });
                                   }}
-                                  className="px-2.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-[#d4af37]/20 text-stone-200 hover:text-[#d4af37] border border-white/[0.08] hover:border-[#d4af37]/40 text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-[#d4af37]/20 text-slate-900 dark:text-stone-200 hover:text-[#d4af37] border border-slate-200 dark:border-white/[0.08] hover:border-[#d4af37]/40 text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                                 >
                                   <FontAwesomeIcon icon={faPenToSquare} className="text-[10px]" />
                                   <span>Chỉnh Giá</span>
@@ -2070,17 +2151,17 @@ export default function InventoryWarehousePage() {
 
           return (
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-              <div className="luxury-card rounded-2xl w-full max-w-lg border border-[#d4af37]/30 bg-[#070e0a] shadow-2xl p-6 text-stone-200 max-h-[90vh] overflow-y-auto">
-                <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+              <div className="luxury-card rounded-2xl w-full max-w-lg border border-[#d4af37]/30 bg-[#F3F0E9] dark:bg-[#070e0a] shadow-2xl p-6 text-slate-900 dark:text-stone-200 max-h-[90vh] overflow-y-auto">
+                <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/[0.08]">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37]">
+                    <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37]">
                       <FontAwesomeIcon icon={faTags} className="text-base" />
                     </div>
                     <div>
-                      <h3 className="text-base font-semibold text-white">
+                      <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                         Phân Loại & Mở Bán Hàng Đổi Trả
                       </h3>
-                      <p className="text-xs text-stone-400">
+                      <p className="text-xs text-slate-600 dark:text-stone-400">
                         Tạo nút lựa chọn Hàng 99% / 98% / 90% dưới phiên bản {baseSku}
                       </p>
                     </div>
@@ -2088,7 +2169,7 @@ export default function InventoryWarehousePage() {
                   <button
                     type="button"
                     onClick={() => setResaleTargetSerials([])}
-                    className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    className="p-2 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                   >
                     <FontAwesomeIcon icon={faXmark} className="text-sm" />
                   </button>
@@ -2096,25 +2177,25 @@ export default function InventoryWarehousePage() {
 
                 <form onSubmit={handleSubmitResaleAssign} className="py-4 space-y-4">
                   {/* Thông tin Serial đang chọn */}
-                  <div className="p-3.5 rounded-xl bg-[#030604] border border-white/[0.06] space-y-2 text-xs">
+                  <div className="p-3.5 rounded-xl bg-[#030604] border border-slate-200 dark:border-white/[0.06] space-y-2 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-stone-400">Sản phẩm:</span>
-                      <span className="text-white font-medium text-right">
+                      <span className="text-slate-600 dark:text-stone-400">Sản phẩm:</span>
+                      <span className="text-slate-900 dark:text-white font-medium text-right">
                         {sample.variant?.product?.name || 'Đồng hồ cao cấp'}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-stone-400">Phiên bản gốc:</span>
-                      <span className="font-mono text-emerald-400 font-semibold">{baseSku}</span>
+                      <span className="text-slate-600 dark:text-stone-400">Phiên bản gốc:</span>
+                      <span className="font-mono text-emerald-700 dark:text-emerald-400 font-semibold">{baseSku}</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-stone-400">Giá niêm yết mới 100%:</span>
-                      <span className="font-mono text-stone-300">
+                      <span className="text-slate-600 dark:text-stone-400">Giá niêm yết mới 100%:</span>
+                      <span className="font-mono text-slate-600 dark:text-stone-300">
                         {basePrice.toLocaleString('vi-VN')} ₫
                       </span>
                     </div>
-                    <div className="pt-1.5 border-t border-white/[0.05] flex flex-wrap gap-1.5 items-center">
-                      <span className="text-stone-400 text-[11px] mr-1">
+                    <div className="pt-1.5 border-t border-slate-200 dark:border-white/[0.05] flex flex-wrap gap-1.5 items-center">
+                      <span className="text-slate-600 dark:text-stone-400 text-[11px] mr-1">
                         Serial ({resaleTargetSerials.length}):
                       </span>
                       {resaleTargetSerials.map((sn) => (
@@ -2130,7 +2211,7 @@ export default function InventoryWarehousePage() {
 
                   {/* Chọn phân hạng 99% / 98% / 90% hoặc tự nhập */}
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-2">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-2">
                       1. Chọn Phân Hạng Hàng Đổi Trả (Sẽ hiển thị nút cho khách chọn)
                     </label>
                     <div className="grid grid-cols-5 gap-2">
@@ -2171,14 +2252,14 @@ export default function InventoryWarehousePage() {
                           setResaleForm((prev) => ({ ...prev, customGrade: e.target.value }))
                         }
                         placeholder="Nhập mức độ mới (VD: 97%, 96%, Lướt 99%...)"
-                        className="mt-2 w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-200 focus:outline-none focus:border-[#d4af37]"
+                        className="mt-2 w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]"
                       />
                     )}
                   </div>
 
                   {/* Giá bán lại Admin set */}
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1.5">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1.5">
                       2. Giá Bán Cho Mục Hàng {activeGrade || 'Cũ'} (VNĐ) <span className="text-red-400">*</span>
                     </label>
                     <input
@@ -2190,11 +2271,11 @@ export default function InventoryWarehousePage() {
                         setResaleForm((prev) => ({ ...prev, resalePrice: e.target.value }))
                       }
                       placeholder="Nhập giá bán (VD: 7500000)"
-                      className="w-full px-3 py-2.5 bg-[#030604] rounded-lg border border-white/[0.12] text-sm font-mono font-semibold text-[#d4af37] focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2.5 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.12] text-sm font-mono font-semibold text-[#9a741e] dark:text-[#d4af37] focus:outline-none focus:border-[#d4af37]"
                     />
                     {basePrice > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                        <span className="text-[10px] text-stone-400 mr-1">Gợi ý giảm nhanh:</span>
+                        <span className="text-[10px] text-slate-600 dark:text-stone-400 mr-1">Gợi ý giảm nhanh:</span>
                         {[5, 10, 15, 20, 30].map((pct) => (
                           <button
                             key={pct}
@@ -2205,7 +2286,7 @@ export default function InventoryWarehousePage() {
                                 resalePrice: String(Math.round(basePrice * (1 - pct / 100))),
                               }))
                             }
-                            className="px-2 py-1 rounded bg-white/[0.04] hover:bg-[#d4af37]/15 text-[10px] font-mono text-stone-300 hover:text-[#d4af37] border border-white/[0.08] cursor-pointer"
+                            className="px-2 py-1 rounded bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-[#d4af37]/15 text-[10px] font-mono text-slate-600 dark:text-stone-300 hover:text-[#d4af37] border border-slate-200 dark:border-white/[0.08] cursor-pointer"
                           >
                             -{pct}% ({Math.round(basePrice * (1 - pct / 100)).toLocaleString('vi-VN')}đ)
                           </button>
@@ -2216,7 +2297,7 @@ export default function InventoryWarehousePage() {
 
                   {/* Phân loại itemCondition trên Serial */}
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1.5">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1.5">
                       3. Tình Trạng Serial Lưu Kho
                     </label>
                     <select
@@ -2227,18 +2308,18 @@ export default function InventoryWarehousePage() {
                           itemCondition: e.target.value as 'like_new' | 'pre_owned',
                         }))
                       }
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-200 focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]"
                     >
                       <option value="like_new">Like New (Hàng lướt đẹp như mới - VD 99%)</option>
                       <option value="pre_owned">Pre-owned (Hàng đã qua sử dụng - VD 98% / 90%)</option>
                     </select>
                   </div>
 
-                  <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                  <div className="pt-3 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                     <button
                       type="button"
                       onClick={() => setResaleTargetSerials([])}
-                      className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors cursor-pointer"
+                      className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs transition-colors cursor-pointer"
                     >
                       Hủy Bỏ
                     </button>
@@ -2269,42 +2350,42 @@ export default function InventoryWarehousePage() {
         {/* MODAL: Admin Chỉnh Giá Cho Mục Hàng Cũ / Đổi Trả */}
         {editingResaleVariant && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-            <div className="luxury-card rounded-2xl w-full max-w-md border border-[#d4af37]/30 bg-[#070e0a] shadow-2xl p-6 text-stone-200">
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+            <div className="luxury-card rounded-2xl w-full max-w-md border border-[#d4af37]/30 bg-[#F3F0E9] dark:bg-[#070e0a] shadow-2xl p-6 text-slate-900 dark:text-stone-200">
+              <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/[0.08]">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37]">
+                  <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37]">
                     <FontAwesomeIcon icon={faPenToSquare} className="text-base" />
                   </div>
                   <div>
-                    <h3 className="text-base font-semibold text-white">Chỉnh Giá Hàng Đổi Trả</h3>
+                    <h3 className="text-base font-semibold text-slate-900 dark:text-white">Chỉnh Giá Hàng Đổi Trả</h3>
                     <p className="text-xs font-mono text-orange-300">{editingResaleVariant.sku}</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setEditingResaleVariant(null)}
-                  className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  className="p-2 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
                   <FontAwesomeIcon icon={faXmark} className="text-sm" />
                 </button>
               </div>
 
               <form onSubmit={handleSubmitEditResalePrice} className="py-4 space-y-4">
-                <div className="p-3 rounded-xl bg-[#030604] border border-white/[0.06] text-xs space-y-1">
+                <div className="p-3 rounded-xl bg-[#030604] border border-slate-200 dark:border-white/[0.06] text-xs space-y-1">
                   <div className="flex justify-between">
-                    <span className="text-stone-400">Sản phẩm:</span>
-                    <span className="text-white font-medium">{editingResaleVariant.product?.name}</span>
+                    <span className="text-slate-600 dark:text-stone-400">Sản phẩm:</span>
+                    <span className="text-slate-900 dark:text-white font-medium">{editingResaleVariant.product?.name}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-stone-400">SKU gốc:</span>
-                    <span className="font-mono text-emerald-400">
+                    <span className="text-slate-600 dark:text-stone-400">SKU gốc:</span>
+                    <span className="font-mono text-emerald-700 dark:text-emerald-400">
                       {editingResaleVariant.parentVariant?.sku || '---'}
                     </span>
                   </div>
                   {editingResaleVariant.parentVariant?.price && (
                     <div className="flex justify-between">
-                      <span className="text-stone-400">Giá mới 100%:</span>
-                      <span className="font-mono text-stone-300">
+                      <span className="text-slate-600 dark:text-stone-400">Giá mới 100%:</span>
+                      <span className="font-mono text-slate-600 dark:text-stone-300">
                         {Number(editingResaleVariant.parentVariant.price).toLocaleString('vi-VN')} ₫
                       </span>
                     </div>
@@ -2312,7 +2393,7 @@ export default function InventoryWarehousePage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-stone-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Nhãn Phân Hạng (VD: 99%, 98%, 90%)
                   </label>
                   <input
@@ -2324,12 +2405,12 @@ export default function InventoryWarehousePage() {
                         conditionGrade: e.target.value,
                       }))
                     }
-                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-200 focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-stone-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Giá Bán Mới (VNĐ) <span className="text-red-400">*</span>
                   </label>
                   <input
@@ -2340,15 +2421,15 @@ export default function InventoryWarehousePage() {
                     onChange={(e) =>
                       setEditResalePriceForm((prev) => ({ ...prev, price: e.target.value }))
                     }
-                    className="w-full px-3 py-2.5 bg-[#030604] rounded-lg border border-white/[0.12] text-sm font-mono font-semibold text-[#d4af37] focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2.5 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.12] text-sm font-mono font-semibold text-[#9a741e] dark:text-[#d4af37] focus:outline-none focus:border-[#d4af37]"
                   />
                 </div>
 
-                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                <div className="pt-3 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setEditingResaleVariant(null)}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs transition-colors cursor-pointer"
                   >
                     Hủy Bỏ
                   </button>
@@ -2378,45 +2459,45 @@ export default function InventoryWarehousePage() {
         {/* MODAL: Báo Cáo Sai Lệch / Hàng Hỏng (Discrepancy) */}
         {reportingSerial && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-            <div className="luxury-card rounded-2xl w-full max-w-md border border-red-500/40 bg-[#070e0a] shadow-2xl p-6 text-stone-200">
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+            <div className="luxury-card rounded-2xl w-full max-w-md border border-red-500/40 bg-[#F3F0E9] dark:bg-[#070e0a] shadow-2xl p-6 text-slate-900 dark:text-stone-200">
+              <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/[0.08]">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400">
                     <FontAwesomeIcon icon={faTriangleExclamation} className="text-base" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-white">Báo Cáo Sai Lệch Hàng Hóa</h3>
-                    <p className="text-xs text-stone-400">Ghi nhận tình trạng thực tế tại kho</p>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">Báo Cáo Sai Lệch Hàng Hóa</h3>
+                    <p className="text-xs text-slate-600 dark:text-stone-400">Ghi nhận tình trạng thực tế tại kho</p>
                   </div>
                 </div>
                 <button
                   onClick={() => setReportingSerial(null)}
-                  className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+                  className="p-2 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
                 >
                   <FontAwesomeIcon icon={faXmark} className="text-sm" />
                 </button>
               </div>
 
               <form onSubmit={handleSubmitDiscrepancy} className="py-4 space-y-4">
-                <div className="p-3 rounded-lg bg-[#030604] border border-white/[0.06] text-xs space-y-1">
+                <div className="p-3 rounded-lg bg-[#030604] border border-slate-200 dark:border-white/[0.06] text-xs space-y-1">
                   <div>
                     Số Serial:{' '}
                     <strong className="font-mono text-amber-200">{reportingSerial.serialNumber}</strong>
                   </div>
                   <div>
                     Mã SKU:{' '}
-                    <strong className="font-mono text-emerald-400">
+                    <strong className="font-mono text-emerald-700 dark:text-emerald-400">
                       {reportingSerial.variant?.sku}
                     </strong>
                   </div>
                   <div>
                     Mẫu đồng hồ:{' '}
-                    <span className="text-white">{reportingSerial.variant?.product?.name}</span>
+                    <span className="text-slate-900 dark:text-white">{reportingSerial.variant?.product?.name}</span>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-stone-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Trạng Thái Sai Lệch Phát Hiện <span className="text-red-400">*</span>
                   </label>
                   <select
@@ -2427,7 +2508,7 @@ export default function InventoryWarehousePage() {
                         status: e.target.value as any,
                       }))
                     }
-                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-200 focus:outline-none focus:border-red-400"
+                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-900 dark:text-stone-200 focus:outline-none focus:border-red-400"
                   >
                     <option value="missing_on_import">
                       Thiếu Hàng Khi Nhập (Trong file có nhưng thực tế không thấy chiếc này)
@@ -2439,7 +2520,7 @@ export default function InventoryWarehousePage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-stone-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Ghi Chú Chi Tiết Lý Do / Tình Trạng Lô Hàng
                   </label>
                   <textarea
@@ -2449,15 +2530,15 @@ export default function InventoryWarehousePage() {
                       setDiscrepancyForm((prev) => ({ ...prev, note: e.target.value }))
                     }
                     placeholder="VD: Mở kiện hàng thấy thiếu 1 hộp; hoặc phát hiện mặt kính sapphire bị xước dăm khi soi kính lúp..."
-                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-200 focus:outline-none focus:border-red-400 resize-none"
+                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-900 dark:text-stone-200 focus:outline-none focus:border-red-400 resize-none"
                   />
                 </div>
 
-                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                <div className="pt-3 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setReportingSerial(null)}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs transition-colors cursor-pointer"
                   >
                     Hủy Bỏ
                   </button>
@@ -2487,15 +2568,15 @@ export default function InventoryWarehousePage() {
         {/* MODAL: Nhập Serial Bằng File Excel (Dành Riêng Cho Quản Trị Viên) */}
         {isAdmin && showSerialImportModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-            <div className="luxury-card rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto border border-[#d4af37]/40 bg-[#070e0a] shadow-2xl p-6 text-stone-200">
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+            <div className="luxury-card rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto border border-[#d4af37]/40 bg-[#F3F0E9] dark:bg-[#070e0a] shadow-2xl p-6 text-slate-900 dark:text-stone-200">
+              <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/[0.08]">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-emerald-400">
                     <FontAwesomeIcon icon={faFileExcel} className="text-base" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-white">Nhập Serial Bằng File Excel</h3>
-                    <p className="text-xs text-stone-400">Luồng đồng bộ: Admin đẩy file -&gt; Chuyển giao kho kiểm tra</p>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">Nhập Serial Bằng File Excel</h3>
+                    <p className="text-xs text-slate-600 dark:text-stone-400">Luồng đồng bộ: Admin đẩy file -&gt; Chuyển giao kho kiểm tra</p>
                   </div>
                 </div>
                 <button
@@ -2504,28 +2585,28 @@ export default function InventoryWarehousePage() {
                     setExcelFile(null);
                     setImportResult(null);
                   }}
-                  className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+                  className="p-2 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
                 >
                   <FontAwesomeIcon icon={faXmark} className="text-sm" />
                 </button>
               </div>
 
               {/* Hướng dẫn quy trình 3 bước */}
-              <div className="mt-4 p-3.5 rounded-xl bg-[#030604] border border-white/[0.06] space-y-2">
-                <span className="text-[11px] font-semibold text-[#d4af37] uppercase tracking-wider flex items-center gap-1.5">
+              <div className="mt-4 p-3.5 rounded-xl bg-[#030604] border border-slate-200 dark:border-white/[0.06] space-y-2">
+                <span className="text-[11px] font-semibold text-[#9a741e] dark:text-[#d4af37] uppercase tracking-wider flex items-center gap-1.5">
                   <FontAwesomeIcon icon={faCircleInfo} className="text-xs" />
                   Quy Trình Quản Lý Serial Hàng Mới
                 </span>
-                <div className="grid grid-cols-3 gap-2 text-[10px] text-stone-400">
-                  <div className="p-2 rounded bg-white/[0.03] border border-white/[0.04]">
-                    <strong className="text-stone-300 block mb-0.5">1. Admin tạo SKU</strong>
+                <div className="grid grid-cols-3 gap-2 text-[10px] text-slate-600 dark:text-stone-400">
+                  <div className="p-2 rounded bg-[#F3F0E9] dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.04]">
+                    <strong className="text-slate-600 dark:text-stone-300 block mb-0.5">1. Admin tạo SKU</strong>
                     Tạo mẫu và các mã biến thể SKU đồng hồ trước trên hệ thống.
                   </div>
-                  <div className="p-2 rounded bg-[#d4af37]/10 border border-[#d4af37]/25 text-[#d4af37]">
+                  <div className="p-2 rounded bg-[#d4af37]/10 border border-[#d4af37]/25 text-[#9a741e] dark:text-[#d4af37]">
                     <strong className="text-amber-200 block mb-0.5">2. Tải File Excel</strong>
                     Admin upload file ghép SKU và số Serial. Trạng thái: Chờ kiểm kho.
                   </div>
-                  <div className="p-2 rounded bg-emerald-500/10 border border-emerald-500/25 text-emerald-300">
+                  <div className="p-2 rounded bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300">
                     <strong className="text-emerald-200 block mb-0.5">3. Kho Xác Nhận</strong>
                     Nhân viên kho đối chiếu hàng thực tế &amp; xác nhận mở bán (Available).
                   </div>
@@ -2533,17 +2614,17 @@ export default function InventoryWarehousePage() {
               </div>
 
               {/* Tải file mẫu */}
-              <div className="mt-4 p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-between">
+              <div className="mt-4 p-3.5 rounded-xl bg-[#F3F0E9] dark:bg-white/[0.02] border border-slate-200 dark:border-white/[0.06] flex items-center justify-between">
                 <div>
-                  <h4 className="text-xs font-semibold text-white">Chưa có file mẫu Excel?</h4>
-                  <p className="text-[11px] text-stone-400 mt-0.5">
+                  <h4 className="text-xs font-semibold text-slate-900 dark:text-white">Chưa có file mẫu Excel?</h4>
+                  <p className="text-[11px] text-slate-600 dark:text-stone-400 mt-0.5">
                     Tải file mẫu chuẩn đã điền sẵn danh sách SKU đang có trong hệ thống
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={handleDownloadTemplate}
-                  className="px-3 py-2 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#d4af37] border border-[#d4af37]/35 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  className="px-3 py-2 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/35 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                 >
                   <FontAwesomeIcon icon={faDownload} className="text-xs" />
                   Tải File Mẫu (.xlsx)
@@ -2553,7 +2634,7 @@ export default function InventoryWarehousePage() {
               {/* Form Upload */}
               <form onSubmit={handleImportSerialsExcel} className="mt-4 space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-stone-300 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1.5">
                     Chọn File Excel Danh Sách Serial (.xlsx, .xls, .csv) <span className="text-red-400">*</span>
                   </label>
                   <div
@@ -2580,15 +2661,15 @@ export default function InventoryWarehousePage() {
                     />
                     {excelFile ? (
                       <div>
-                        <p className="text-xs font-semibold text-emerald-300">{excelFile.name}</p>
-                        <p className="text-[10px] text-stone-400 mt-0.5">
+                        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">{excelFile.name}</p>
+                        <p className="text-[10px] text-slate-600 dark:text-stone-400 mt-0.5">
                           Kích thước: {(excelFile.size / 1024).toFixed(1)} KB • Bấm để chọn file khác
                         </p>
                       </div>
                     ) : (
                       <div>
                         <p className="text-xs font-medium">Bấm vào đây để chọn file Excel từ máy tính</p>
-                        <p className="text-[10px] text-stone-500 mt-1">Định dạng hỗ trợ: .xlsx, .xls, .csv</p>
+                        <p className="text-[10px] text-slate-500 dark:text-stone-500 mt-1">Định dạng hỗ trợ: .xlsx, .xls, .csv</p>
                       </div>
                     )}
                   </div>
@@ -2597,25 +2678,25 @@ export default function InventoryWarehousePage() {
                 {/* Kết quả sau khi upload */}
                 {importResult && (
                   <div className="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-xs space-y-2 animate-fadeIn">
-                    <div className="flex items-center gap-2 text-emerald-400 font-semibold">
+                    <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-semibold">
                       <FontAwesomeIcon icon={faCheckDouble} className="text-sm" />
                       <span>Nhập Dữ Liệu Thành Công!</span>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] pt-1">
-                      <div className="p-2 rounded bg-black/30 border border-white/[0.04]">
-                        <span className="text-stone-400 block text-[10px]">Tổng đọc được:</span>
-                        <span className="font-mono font-bold text-white text-sm">{importResult.totalRows || 0}</span>
+                      <div className="p-2 rounded bg-black/30 border border-slate-200 dark:border-white/[0.04]">
+                        <span className="text-slate-600 dark:text-stone-400 block text-[10px]">Tổng đọc được:</span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white text-sm">{importResult.totalRows || 0}</span>
                       </div>
-                      <div className="p-2 rounded bg-black/30 border border-white/[0.04]">
-                        <span className="text-stone-400 block text-[10px]">Thành công (Chờ kho):</span>
-                        <span className="font-mono font-bold text-emerald-400 text-sm">+{importResult.successCount || 0}</span>
+                      <div className="p-2 rounded bg-black/30 border border-slate-200 dark:border-white/[0.04]">
+                        <span className="text-slate-600 dark:text-stone-400 block text-[10px]">Thành công (Chờ kho):</span>
+                        <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 text-sm">+{importResult.successCount || 0}</span>
                       </div>
-                      <div className="p-2 rounded bg-black/30 border border-white/[0.04]">
-                        <span className="text-stone-400 block text-[10px]">Bỏ qua / Lỗi:</span>
-                        <span className="font-mono font-bold text-amber-300 text-sm">{importResult.failedCount || 0}</span>
+                      <div className="p-2 rounded bg-black/30 border border-slate-200 dark:border-white/[0.04]">
+                        <span className="text-slate-600 dark:text-stone-400 block text-[10px]">Bỏ qua / Lỗi:</span>
+                        <span className="font-mono font-bold text-amber-700 dark:text-amber-300 text-sm">{importResult.failedCount || 0}</span>
                       </div>
-                      <div className="p-2 rounded bg-black/30 border border-white/[0.04]">
-                        <span className="text-stone-400 block text-[10px]">Trạng thái:</span>
+                      <div className="p-2 rounded bg-black/30 border border-slate-200 dark:border-white/[0.04]">
+                        <span className="text-slate-600 dark:text-stone-400 block text-[10px]">Trạng thái:</span>
                         <span className="font-mono font-bold text-sky-400 text-xs">Chờ kiểm tra</span>
                       </div>
                     </div>
@@ -2626,9 +2707,9 @@ export default function InventoryWarehousePage() {
                         ))}
                       </div>
                     )}
-                    <p className="text-[11px] text-stone-300 pt-1 leading-relaxed">
+                    <p className="text-[11px] text-slate-600 dark:text-stone-300 pt-1 leading-relaxed">
                       Toàn bộ số Serial trên đã được chuyển sang trạng thái{' '}
-                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono font-semibold">
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 font-mono font-semibold">
                         pending_warehouse_check (Chờ kiểm kho)
                       </span>
                       . Nhân viên kho tiến hành mở hộp đối chiếu tại tab <strong>1. Chờ Kiểm Tra</strong> để duyệt mở bán.
@@ -2636,7 +2717,7 @@ export default function InventoryWarehousePage() {
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                <div className="pt-3 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => {
@@ -2644,7 +2725,7 @@ export default function InventoryWarehousePage() {
                       setExcelFile(null);
                       setImportResult(null);
                     }}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs transition-colors cursor-pointer"
                   >
                     Đóng
                   </button>

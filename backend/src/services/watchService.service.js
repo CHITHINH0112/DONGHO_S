@@ -1,10 +1,9 @@
 import {
   WatchService,
-  RepairTicket,
-  SerialNumber,
   ServiceBooking,
+  ServiceTicketItem,
+  SerialNumber,
   User,
-  Admin,
 } from '../models/index.js';
 import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/phoneValidator.js';
 import { emitAdminEvent } from './realtime.service.js';
@@ -38,7 +37,7 @@ export const deleteService = async (id) => {
   const service = await WatchService.findByPk(id);
   if (!service) return null;
 
-  const usedTickets = await RepairTicket.count({ where: { serviceId: id } });
+  const usedTickets = await ServiceTicketItem.count({ where: { serviceId: id } });
   const usedBookings = await ServiceBooking.count({ where: { serviceId: id } });
   if (usedTickets > 0 || usedBookings > 0) {
     const error = new Error(`Dịch vụ này đã được liên kết với phiếu sửa chữa hoặc lịch hẹn, không thể xóa vĩnh viễn. Vui lòng chuyển sang trạng thái ngưng hoạt động.`);
@@ -49,62 +48,6 @@ export const deleteService = async (id) => {
   await service.destroy();
   emitAdminEvent({ topic: 'services', action: 'deleted', entityId: id });
   return true;
-};
-
-export const createRepairTicket = async (data) => {
-  return await RepairTicket.create(data);
-};
-
-export const getRepairTickets = async (query = {}, reqUser = null) => {
-  const where = {};
-  if (query.status) {
-    where.status = query.status;
-  }
-  if (query.serialNumberId) {
-    where.serialNumberId = query.serialNumberId;
-  }
-  if (reqUser && reqUser.role === 'customer') {
-    where.customerId = reqUser.id;
-  }
-
-  return await RepairTicket.findAll({
-    where,
-    order: [['id', 'DESC']],
-    include: [
-      {
-        model: WatchService,
-        as: 'service',
-      },
-      {
-        model: SerialNumber,
-        as: 'serialNumber',
-      },
-      {
-        model: User,
-        as: 'customer',
-        attributes: ['id', 'name', 'phone'],
-      },
-      {
-        model: Admin,
-        as: 'staff',
-        attributes: ['id', 'staffCode', 'name'],
-      },
-    ],
-  });
-};
-
-export const updateRepairTicketStatus = async (id, { status, note, cost, paymentStatus, appointmentDate }) => {
-  const ticket = await RepairTicket.findByPk(id);
-  if (!ticket) return null;
-
-  if (status) ticket.status = status;
-  if (note !== undefined) ticket.note = note;
-  if (cost !== undefined) ticket.cost = cost;
-  if (paymentStatus !== undefined) ticket.paymentStatus = paymentStatus;
-  if (appointmentDate !== undefined) ticket.appointmentDate = appointmentDate;
-  await ticket.save();
-
-  return ticket;
 };
 
 /**
@@ -124,6 +67,14 @@ export const createServiceBooking = async (data) => {
     throw error;
   }
   payload.customerPhone = cleanPhone;
+
+  const todayD = new Date();
+  const todayLocal = `${todayD.getFullYear()}-${String(todayD.getMonth() + 1).padStart(2, '0')}-${String(todayD.getDate()).padStart(2, '0')}`;
+  if (!payload.preferredDate || String(payload.preferredDate) < todayLocal) {
+    const error = new Error('Ngày hẹn phải từ hôm nay trở đi.');
+    error.statusCode = 400;
+    throw error;
+  }
 
   const created = await ServiceBooking.create(payload);
   emitAdminEvent({
@@ -176,7 +127,14 @@ export const getServiceBookings = async (query = {}, reqUser = null) => {
 /**
  * Cập nhật trạng thái lịch hẹn (Xác nhận, Hoàn tất, Hủy)
  */
+const ALLOWED_BOOKING_STATUSES = ['pending', 'confirmed', 'completed', 'cancelled'];
+
 export const updateServiceBookingStatus = async (id, { status, note }) => {
+  if (status && !ALLOWED_BOOKING_STATUSES.includes(status)) {
+    const error = new Error('Trạng thái lịch hẹn không hợp lệ.');
+    error.statusCode = 400;
+    throw error;
+  }
   const booking = await ServiceBooking.findByPk(id);
   if (!booking) return null;
 
@@ -199,9 +157,6 @@ export default {
   createService,
   updateService,
   deleteService,
-  createRepairTicket,
-  getRepairTickets,
-  updateRepairTicketStatus,
   createServiceBooking,
   getServiceBookings,
   updateServiceBookingStatus,

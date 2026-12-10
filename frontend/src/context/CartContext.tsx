@@ -58,6 +58,9 @@ interface CartContextType {
   discountRate: number;
   applyPromoCode: (code: string) => boolean;
   appliedVoucher: AppliedVoucher | null;
+  tierName: string;
+  tierDiscountPercent: number;
+  tierDiscountVND: number;
   voucherDiscountVND: number;
   finalSubtotalVND: number;
   finalSubtotalUSD: number;
@@ -307,12 +310,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   };
 
-  const showToast = (msg: string) => {
+  const showToast = React.useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 3200);
-  };
+  }, []);
 
   const formatPrice = (priceUSD: number, priceVND: number) => {
     if (currency === "VND") {
@@ -322,19 +325,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         maximumFractionDigits: 0,
       }).format(priceVND);
     }
+    const effectiveUSD = priceUSD > 0 ? priceUSD : (priceVND > 0 ? priceVND / 25400 : 0);
     if (currency === "USD") {
       return new Intl.NumberFormat("en-US", {
         style: "currency",
         currency: "USD",
         maximumFractionDigits: 0,
-      }).format(priceUSD);
+      }).format(effectiveUSD);
     }
     // EUR (~0.92 USD)
     return new Intl.NumberFormat("de-DE", {
       style: "currency",
       currency: "EUR",
       maximumFractionDigits: 0,
-    }).format(priceUSD * 0.92);
+    }).format(effectiveUSD * 0.92);
   };
 
   const addToCart = async (watch: WatchItem, qty = 1, variant?: WatchVariant | null) => {
@@ -389,8 +393,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           saveCart(mappedCart);
         }
       } catch (err: any) {
-        // Hoàn lại giỏ hàng trước đó nếu backend từ chối
-        saveCart(cart);
+        // Đồng bộ lại giỏ hàng từ server nếu backend từ chối
+        await fetchBackendCart();
         const msg = err.response?.data?.message || "Không thể thêm sản phẩm vào giỏ hàng.";
         showToast(msg);
         return false;
@@ -425,8 +429,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
     // Kiểm tra tồn kho
     const availableStock = targetItem.selectedVariant?.stockCount ?? 99;
-    if (delta > 0 && availableStock > 0 && newQty > availableStock) {
-      showToast(`Kho chỉ còn ${availableStock} sản phẩm khả dụng cho phiên bản này.`);
+    if (delta > 0 && newQty > availableStock) {
+      showToast(
+        availableStock <= 0
+          ? "Phiên bản này hiện đã tạm hết hàng."
+          : `Kho chỉ còn ${availableStock} sản phẩm khả dụng cho phiên bản này.`
+      );
       return;
     }
 
@@ -460,8 +468,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
     const validQty = Math.max(1, Math.floor(quantity));
     const availableStock = targetItem.selectedVariant?.stockCount ?? 99;
-    if (availableStock > 0 && validQty > availableStock) {
-      showToast(`Kho chỉ còn ${availableStock} sản phẩm khả dụng cho phiên bản này.`);
+    if (validQty > availableStock) {
+      showToast(
+        availableStock <= 0
+          ? "Phiên bản này hiện đã tạm hết hàng."
+          : `Kho chỉ còn ${availableStock} sản phẩm khả dụng cho phiên bản này.`
+      );
       return;
     }
 
@@ -598,23 +610,33 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     0
   );
 
-  // Tính tiền giảm giá
+  // Tính ưu đãi tự động theo Hạng thành viên (khớp Backend order.service.js)
+  const tierName = user?.tier?.name || user?.tierName || "";
+  const tierDiscountPercent =
+    isAuthenticated && user
+      ? Math.min(100, Math.max(0, Number(user.tier?.discountPercent ?? user.discountPercent ?? 0)))
+      : 0;
+  const tierDiscountVND =
+    tierDiscountPercent > 0 ? Math.round((subtotalVND * tierDiscountPercent) / 100) : 0;
+  const amountAfterTierVND = Math.max(0, subtotalVND - tierDiscountVND);
+
+  // Tính tiền giảm giá Voucher (trên phần tiền sau ưu đãi hạng)
   let voucherDiscountVND = 0;
   if (appliedVoucher) {
     if (appliedVoucher.discountType === "percent") {
-      let disc = (subtotalVND * appliedVoucher.discountValue) / 100;
+      let disc = (amountAfterTierVND * appliedVoucher.discountValue) / 100;
       if (appliedVoucher.maxDiscountAmount && appliedVoucher.maxDiscountAmount > 0) {
         disc = Math.min(disc, appliedVoucher.maxDiscountAmount);
       }
       voucherDiscountVND = Math.round(disc);
     } else {
-      voucherDiscountVND = Math.round(Math.min(subtotalVND, appliedVoucher.discountValue));
+      voucherDiscountVND = Math.round(Math.min(amountAfterTierVND, appliedVoucher.discountValue));
     }
   } else if (discountRate > 0) {
-    voucherDiscountVND = Math.round(subtotalVND * discountRate);
+    voucherDiscountVND = Math.round(amountAfterTierVND * discountRate);
   }
 
-  const finalSubtotalVND = Math.max(0, subtotalVND - voucherDiscountVND);
+  const finalSubtotalVND = Math.max(0, amountAfterTierVND - voucherDiscountVND);
   const finalSubtotalUSD = Math.round(finalSubtotalVND / 25000);
 
   // Tự động kiểm tra điều kiện áp dụng nếu giá trị giỏ hàng thay đổi
@@ -659,6 +681,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         discountRate,
         applyPromoCode,
         appliedVoucher,
+        tierName,
+        tierDiscountPercent,
+        tierDiscountVND,
         voucherDiscountVND,
         finalSubtotalVND,
         finalSubtotalUSD,

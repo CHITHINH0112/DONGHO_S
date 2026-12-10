@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
 import { apiClient } from "@/lib/axios";
 import { useAuth } from "@/context/AuthContext";
@@ -75,6 +75,8 @@ export default function ProductReviewsSection({
 
   const [reviewModalTarget, setReviewModalTarget] = useState<ReviewTargetItem | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const hasAutoOpenedReviewRef = useRef(false);
 
   const fetchReviews = useCallback(async () => {
     try {
@@ -126,6 +128,41 @@ export default function ProductReviewsSection({
     fetchEligible();
   }, [fetchEligible]);
 
+  // Tự động cuộn tới khu vực đánh giá và mở popup đánh giá khi đi từ thông báo (?reviewItem=...)
+  useEffect(() => {
+    if (typeof window === "undefined" || hasAutoOpenedReviewRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const reviewItemParam = params.get("reviewItem");
+    const isReviewsHash = window.location.hash === "#reviews";
+
+    if (isReviewsHash || reviewItemParam) {
+      sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    if (reviewItemParam && eligibleUnreviewed.length > 0) {
+      const targetId = Number(reviewItemParam);
+      const matched =
+        eligibleUnreviewed.find((item: any) => Number(item.id) === targetId) ||
+        eligibleUnreviewed[0];
+      if (matched) {
+        hasAutoOpenedReviewRef.current = true;
+        setReviewModalTarget({
+          orderId: matched.orderId,
+          orderCode: matched.order?.orderCode || String(matched.orderId),
+          orderItemId: matched.id,
+          productId: Number(productId),
+          productName,
+          variantSku: matched.variant?.sku,
+          variantLabel: matched.variant?.mauMatSo,
+          imageUrl:
+            matched.variant?.images?.[0]?.imageUrl ||
+            matched.variant?.product?.imageUrl ||
+            productImage,
+        });
+      }
+    }
+  }, [eligibleUnreviewed, productId, productName, productImage]);
+
   const renderStars = (count: number, sizeClass = "text-xs") => (
     <div className="inline-flex items-center gap-0.5">
       {[1, 2, 3, 4, 5].map((s) => (
@@ -139,7 +176,11 @@ export default function ProductReviewsSection({
   );
 
   return (
-    <section className="max-w-7xl mx-auto px-6 sm:px-12 mt-20 pt-14 border-t border-border/60">
+    <section
+      id="reviews"
+      ref={sectionRef}
+      className="max-w-7xl mx-auto px-6 sm:px-12 mt-20 pt-14 border-t border-border/60 scroll-mt-24"
+    >
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
         <div>
@@ -215,7 +256,7 @@ export default function ProductReviewsSection({
                   <span className="w-12 text-left text-muted-foreground group-hover:text-[#d4af37] flex items-center gap-1">
                     {star} <FontAwesomeIcon icon={faStar} className="text-[10px] text-[#d4af37]" />
                   </span>
-                  <div className="flex-1 h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                  <div className="flex-1 h-2 rounded-full bg-black/[0.08] dark:bg-white/[0.06] overflow-hidden">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-[#d4af37] to-[#b38f28] transition-all duration-500"
                       style={{ width: `${pct}%` }}
@@ -237,8 +278,8 @@ export default function ProductReviewsSection({
                 onClick={() => setFilterRating("all")}
                 className={`px-3 py-1.5 rounded-xl text-xs font-mono border transition-colors cursor-pointer ${
                   filterRating === "all"
-                    ? "bg-[#d4af37]/15 text-[#d4af37] border-[#d4af37]/40"
-                    : "bg-white/[0.03] text-muted-foreground border-border/60 hover:text-foreground"
+                    ? "bg-[#d4af37]/15 text-[#9a761c] dark:text-[#d4af37] border-[#d4af37]/40"
+                    : "bg-black/[0.04] dark:bg-white/[0.03] text-muted-foreground border-border/60 hover:text-foreground"
                 }`}
               >
                 Tất Cả ({summary.totalReviews})
@@ -248,8 +289,8 @@ export default function ProductReviewsSection({
                 onClick={() => setFilterHasImages((prev) => !prev)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-colors cursor-pointer ${
                   filterHasImages
-                    ? "bg-[#d4af37]/15 text-[#d4af37] border-[#d4af37]/40"
-                    : "bg-white/[0.03] text-muted-foreground border-border/60 hover:text-foreground"
+                    ? "bg-[#d4af37]/15 text-[#9a761c] dark:text-[#d4af37] border-[#d4af37]/40"
+                    : "bg-black/[0.04] dark:bg-white/[0.03] text-muted-foreground border-border/60 hover:text-foreground"
                 }`}
               >
                 <FontAwesomeIcon icon={faCamera} className="text-[10px]" />
@@ -264,8 +305,8 @@ export default function ProductReviewsSection({
                   }
                   className={`px-3 py-1.5 rounded-xl text-xs font-mono border transition-colors cursor-pointer ${
                     filterRating === s
-                      ? "bg-[#d4af37]/15 text-[#d4af37] border-[#d4af37]/40"
-                      : "bg-white/[0.03] text-muted-foreground border-border/60 hover:text-foreground"
+                      ? "bg-[#d4af37]/15 text-[#9a761c] dark:text-[#d4af37] border-[#d4af37]/40"
+                      : "bg-black/[0.04] dark:bg-white/[0.03] text-muted-foreground border-border/60 hover:text-foreground"
                   }`}
                 >
                   {s} Sao ({summary.breakdown[s] || 0})
@@ -276,7 +317,7 @@ export default function ProductReviewsSection({
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="px-3 py-1.5 rounded-xl bg-black/40 border border-border/70 text-xs font-mono text-foreground focus:outline-none focus:border-[#d4af37]"
+              className="px-3 py-1.5 rounded-xl bg-[#f7f4ec] dark:bg-black/40 border border-border/70 text-xs font-mono text-foreground focus:outline-none focus:border-[#d4af37]"
             >
               <option value="newest">Mới Nhất</option>
               <option value="highest">Điểm Cao Nhất</option>
@@ -358,7 +399,7 @@ export default function ProductReviewsSection({
           {reviews.map((rev) => (
             <div
               key={rev.id}
-              className="p-5 sm:p-6 rounded-3xl bg-card border border-border/70 space-y-3"
+              className="p-5 sm:p-6 rounded-3xl bg-black/[0.02] dark:bg-white/[0.02] border border-[#d4af37]/25 shadow-sm space-y-3"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
@@ -371,13 +412,13 @@ export default function ProductReviewsSection({
                         {rev.user?.name || "Quý Khách Hàng"}
                       </span>
                       {rev.isVerifiedPurchase && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
                           <FontAwesomeIcon icon={faCircleCheck} className="text-[9px]" />
                           <span>Đã Mua Chính Hãng</span>
                         </span>
                       )}
                       {rev.variant?.conditionGrade && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/25">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25">
                           Hàng {rev.variant.conditionGrade}
                         </span>
                       )}
@@ -408,7 +449,7 @@ export default function ProductReviewsSection({
                           existingReview: rev,
                         })
                       }
-                      className="px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-[10px] font-mono text-stone-300 inline-flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg bg-black/[0.05] dark:bg-white/[0.05] hover:bg-black/[0.1] dark:hover:bg-white/[0.1] border border-black/[0.08] dark:border-white/[0.08] text-[10px] font-mono text-foreground dark:text-stone-300 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <FontAwesomeIcon icon={faPenToSquare} className="text-[#d4af37]" />
                       <span>Sửa</span>
@@ -440,7 +481,7 @@ export default function ProductReviewsSection({
                         key={i}
                         type="button"
                         onClick={() => setLightboxImage(url)}
-                        className="relative w-20 h-20 rounded-xl bg-black/50 border border-white/[0.08] hover:border-[#d4af37]/50 overflow-hidden transition-colors cursor-zoom-in"
+                        className="relative w-20 h-20 rounded-xl bg-[#f7f4ec] dark:bg-black/50 border border-black/[0.08] dark:border-white/[0.08] hover:border-[#d4af37]/50 overflow-hidden transition-colors cursor-zoom-in"
                       >
                         <Image
                           src={url}
@@ -457,19 +498,19 @@ export default function ProductReviewsSection({
 
               {/* Official Concierge Reply */}
               {rev.adminReply && (
-                <div className="mt-3 p-4 rounded-2xl bg-[#0a1610] border border-[#d4af37]/20 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#d4af37]">
+                <div className="mt-3 p-4 rounded-2xl bg-[#f7f4ec] dark:bg-[#0a1610] border border-[#d4af37]/25 dark:border-[#d4af37]/20 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#9a761c] dark:text-[#d4af37]">
                     <span className="flex items-center gap-1.5 font-semibold">
                       <FontAwesomeIcon icon={faReply} className="text-[10px]" />
                       <span>Phản Hồi Từ Luxury Watch Concierge</span>
                     </span>
                     {rev.adminRepliedAt && (
-                      <span className="text-stone-500">
+                      <span className="text-[#5a665e] dark:text-stone-500">
                         {new Date(rev.adminRepliedAt).toLocaleDateString("vi-VN")}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-stone-300 font-light leading-relaxed">
+                  <p className="text-xs text-[#16201a] dark:text-stone-300 font-light leading-relaxed">
                     {rev.adminReply}
                   </p>
                 </div>

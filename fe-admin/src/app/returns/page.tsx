@@ -429,7 +429,7 @@ function ReturnsManagementContent() {
     switch (status) {
       case 'pending_inspection':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
             <FontAwesomeIcon icon={faWrench} className="w-3 h-3 animate-pulse" />
             Chờ Thẩm Định
           </span>
@@ -443,21 +443,21 @@ function ReturnsManagementContent() {
         );
       case 'approved':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
             <FontAwesomeIcon icon={faReceipt} className="w-3 h-3" />
             Đã Duyệt (Chờ Sale Lên Đơn POS)
           </span>
         );
       case 'completed':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
             <FontAwesomeIcon icon={faCheckCircle} className="w-3 h-3" />
             Hoàn Tất
           </span>
         );
       case 'rejected':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-500/10 text-rose-400 border border-rose-500/20">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20">
             <FontAwesomeIcon icon={faXmark} className="w-3 h-3" />
             Từ Chối
           </span>
@@ -806,7 +806,8 @@ function ReturnsManagementContent() {
       if (res.data?.success) {
         showToast('success', 'Đã lập phiếu thẩm định và gửi Quản lý duyệt định giá thành công!');
         const bId = searchParams.get('bookingId');
-        if (bId) {
+        const canUpdateBooking = admin?.role === 'admin' || admin?.position === 'manager' || admin?.position === 'technician';
+        if (bId && canUpdateBooking) {
           apiClient.put(`/services/bookings/${bId}/status`, { status: 'completed' }).catch(() => {});
         }
         setIsCreateModalOpen(false);
@@ -849,27 +850,27 @@ function ReturnsManagementContent() {
 
       {/* KPI Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div className="bg-[#121824]/90 border border-white/[0.06] rounded-xl p-4 shadow-lg flex items-center justify-between">
+        <div className="bg-white/95 dark:bg-[#121824]/90 border border-slate-200 dark:border-white/[0.06] rounded-xl p-4 shadow-lg flex items-center justify-between">
           <div>
             <p className="text-xs uppercase tracking-wider text-slate-400 font-medium">Tổng Phiếu Đổi/Trả</p>
-            <h4 className="text-2xl font-semibold text-white mt-1">{totalCount}</h4>
+            <h4 className="text-2xl font-semibold text-slate-900 dark:text-white mt-1">{totalCount}</h4>
           </div>
-          <div className="w-12 h-12 rounded-lg bg-[#d4af37]/10 border border-[#d4af37]/20 flex items-center justify-center text-[#d4af37]">
+          <div className="w-12 h-12 rounded-lg bg-[#d4af37]/10 border border-[#b38f28]/25 dark:border-[#d4af37]/20 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37]">
             <FontAwesomeIcon icon={faRotateLeft} className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-[#121824]/90 border border-amber-500/20 rounded-xl p-4 shadow-lg flex items-center justify-between">
+        <div className="bg-white/95 dark:bg-[#121824]/90 border border-amber-500/20 rounded-xl p-4 shadow-lg flex items-center justify-between">
           <div>
             <p className="text-xs uppercase tracking-wider text-amber-400/90 font-medium">Chờ Thẩm Định Kỹ Thuật</p>
-            <h4 className="text-2xl font-semibold text-amber-300 mt-1">{stats.pendingInspect}</h4>
+            <h4 className="text-2xl font-semibold text-amber-700 dark:text-amber-300 mt-1">{stats.pendingInspect}</h4>
           </div>
-          <div className="w-12 h-12 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
+          <div className="w-12 h-12 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-700 dark:text-amber-400">
             <FontAwesomeIcon icon={faWrench} className="w-5 h-5 animate-pulse" />
           </div>
         </div>
 
-        <div className="bg-[#121824]/90 border border-blue-500/20 rounded-xl p-4 shadow-lg flex items-center justify-between">
+        <div className="bg-white/95 dark:bg-[#121824]/90 border border-blue-500/20 rounded-xl p-4 shadow-lg flex items-center justify-between">
           <div>
             <p className="text-xs uppercase tracking-wider text-blue-400/90 font-medium">Chờ Quản Lý Duyệt</p>
             <h4 className="text-2xl font-semibold text-blue-300 mt-1">{stats.pendingApprove}</h4>
@@ -879,19 +880,19 @@ function ReturnsManagementContent() {
           </div>
         </div>
 
-        <div className="bg-[#121824]/90 border border-emerald-500/20 rounded-xl p-4 shadow-lg flex items-center justify-between">
+        <div className="bg-white/95 dark:bg-[#121824]/90 border border-emerald-500/20 rounded-xl p-4 shadow-lg flex items-center justify-between">
           <div>
             <p className="text-xs uppercase tracking-wider text-emerald-400/90 font-medium">Đã Hoàn Tất Kho & Quỹ</p>
-            <h4 className="text-2xl font-semibold text-emerald-300 mt-1">{stats.completed}</h4>
+            <h4 className="text-2xl font-semibold text-emerald-700 dark:text-emerald-300 mt-1">{stats.completed}</h4>
           </div>
-          <div className="w-12 h-12 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <div className="w-12 h-12 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-emerald-400">
             <FontAwesomeIcon icon={faCheckCircle} className="w-5 h-5" />
           </div>
         </div>
       </div>
 
       {/* Filter Bar & Action Button */}
-      <div className="bg-[#121824]/80 border border-white/[0.06] rounded-xl p-4 mb-6 shadow-md flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-[#121824]/80 border border-slate-200 dark:border-white/[0.06] rounded-xl p-4 mb-6 shadow-md flex flex-wrap items-center justify-between gap-4">
         <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 flex-1 min-w-[280px]">
           <div className="relative flex-1">
             <FontAwesomeIcon icon={faSearch} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-sm" />
@@ -900,12 +901,12 @@ function ReturnsManagementContent() {
               placeholder="Tìm theo Mã đơn hàng, ID phiếu..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-[#0b0f17] border border-white/[0.08] rounded-lg pl-9 pr-4 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/50"
+              className="w-full bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] rounded-lg pl-9 pr-4 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/50"
             />
           </div>
           <button
             type="submit"
-            className="px-4 py-2 bg-[#d4af37]/20 border border-[#d4af37]/40 text-[#d4af37] hover:bg-[#d4af37]/30 rounded-lg text-sm font-medium transition"
+            className="px-4 py-2 bg-[#d4af37]/20 border border-[#d4af37]/40 text-[#9a741e] dark:text-[#d4af37] hover:bg-[#d4af37]/30 rounded-lg text-sm font-medium transition"
           >
             Tìm
           </button>
@@ -919,7 +920,7 @@ function ReturnsManagementContent() {
               setFilterStatus(e.target.value);
               setPage(1);
             }}
-            className="bg-[#0b0f17] border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-[#d4af37]/50"
+            className="bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-[#d4af37]/50"
           >
             <option value="ALL">Mọi Trạng Thái</option>
             <option value="pending_inspection">Chờ Thẩm Định</option>
@@ -936,7 +937,7 @@ function ReturnsManagementContent() {
               setFilterType(e.target.value);
               setPage(1);
             }}
-            className="bg-[#0b0f17] border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-[#d4af37]/50"
+            className="bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-[#d4af37]/50"
           >
             <option value="ALL">Mọi Loại Giao Dịch</option>
             <option value="exchange">Đổi Mẫu Mới</option>
@@ -958,11 +959,11 @@ function ReturnsManagementContent() {
       </div>
 
       {/* Main Table */}
-      <div className="bg-[#121824]/90 border border-white/[0.06] rounded-xl shadow-xl overflow-hidden">
+      <div className="bg-white/95 dark:bg-[#121824]/90 border border-slate-200 dark:border-white/[0.06] rounded-xl shadow-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-white/[0.06] bg-[#0b0f17]/60 text-slate-400 text-xs uppercase tracking-wider font-medium">
+              <tr className="border-b border-slate-200 dark:border-white/[0.06] bg-[#F7F4EC] dark:bg-[#0b0f17]/60 text-slate-400 text-xs uppercase tracking-wider font-medium">
                 <th className="py-3 px-4">Mã Phiếu</th>
                 <th className="py-3 px-4">Đơn Hàng & Khách</th>
                 <th className="py-3 px-4">Loại Đổi/Trả</th>
@@ -973,11 +974,11 @@ function ReturnsManagementContent() {
                 <th className="py-3 px-4 text-right whitespace-nowrap">Thao Tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.04] text-sm text-slate-200">
+            <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04] text-sm text-slate-200">
               {loading ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-slate-400">
-                    <FontAwesomeIcon icon={faSpinner} spin className="text-xl text-[#d4af37] mr-2" />
+                    <FontAwesomeIcon icon={faSpinner} spin className="text-xl text-[#9a741e] dark:text-[#d4af37] mr-2" />
                     Đang tải danh sách phiếu đổi trả...
                   </td>
                 </tr>
@@ -992,10 +993,10 @@ function ReturnsManagementContent() {
                   const buThem = Number(item.soTienBuThemNeuCan);
                   const sauTru = Number(item.soTienSauTruPhi);
                   return (
-                    <tr key={item.id} className="hover:bg-white/[0.02] transition">
+                    <tr key={item.id} className="hover:bg-slate-100 dark:hover:bg-white/[0.02] transition">
                       {/* ID & Date */}
                       <td className="py-3.5 px-4 font-mono text-xs">
-                        <span className="text-[#d4af37] font-semibold">#{item.id}</span>
+                        <span className="text-[#9a741e] dark:text-[#d4af37] font-semibold">#{item.id}</span>
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           {new Date(item.createdAt).toLocaleDateString('vi-VN')}
                         </div>
@@ -1003,7 +1004,7 @@ function ReturnsManagementContent() {
 
                       {/* Order & User */}
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-white">Đơn #{item.order?.orderCode || item.orderId}</div>
+                        <div className="font-semibold text-slate-900 dark:text-white">Đơn #{item.order?.orderCode || item.orderId}</div>
                         <div className="text-xs text-slate-400">
                           {item.order?.user?.name || 'Khách vãng lai'} ({item.order?.user?.phone || 'N/A'})
                         </div>
@@ -1012,7 +1013,7 @@ function ReturnsManagementContent() {
                       {/* Return Type */}
                       <td className="py-3.5 px-4">
                         {item.returnType === 'exchange' ? (
-                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-medium bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/30">
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-medium bg-[#d4af37]/15 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/30">
                             <FontAwesomeIcon icon={faRightLeft} className="text-[10px]" />
                             Đổi Mẫu Mới
                           </span>
@@ -1028,7 +1029,7 @@ function ReturnsManagementContent() {
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2">
                           <div>
-                            <span className="text-xs text-rose-300 bg-rose-950/40 px-1.5 py-0.5 rounded border border-rose-800/40 font-mono">
+                            <span className="text-xs text-rose-700 dark:text-rose-300 bg-rose-950/40 px-1.5 py-0.5 rounded border border-rose-800/40 font-mono">
                               {item.oldSerial?.serialNumber || 'N/A'}
                             </span>
                             <div className="text-[11px] text-slate-400 truncate max-w-[150px]">
@@ -1042,7 +1043,7 @@ function ReturnsManagementContent() {
                               <div>
                                 {item.newSerials && item.newSerials.length > 1 ? (
                                   <div>
-                                    <span className="text-xs text-emerald-300 bg-emerald-950/40 px-1.5 py-0.5 rounded border border-emerald-800/40 font-mono">
+                                    <span className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-950/40 px-1.5 py-0.5 rounded border border-emerald-800/40 font-mono">
                                       {item.newSerials.length} máy đổi
                                     </span>
                                     <div className="text-[11px] text-slate-400 truncate max-w-[150px]" title={item.newSerials.map((s) => s.serialNumber).join(', ')}>
@@ -1051,7 +1052,7 @@ function ReturnsManagementContent() {
                                   </div>
                                 ) : (
                                   <div>
-                                    <span className="text-xs text-emerald-300 bg-emerald-950/40 px-1.5 py-0.5 rounded border border-emerald-800/40 font-mono">
+                                    <span className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-950/40 px-1.5 py-0.5 rounded border border-emerald-800/40 font-mono">
                                       {item.newSerial?.serialNumber || 'Chưa chọn'}
                                     </span>
                                     <div className="text-[11px] text-slate-400 truncate max-w-[150px]">
@@ -1067,7 +1068,7 @@ function ReturnsManagementContent() {
 
                       {/* Khấu Trừ */}
                       <td className="py-3.5 px-4 text-right">
-                        <span className="text-xs font-medium text-amber-400">-{item.phanTramKhauTru}%</span>
+                        <span className="text-xs font-medium text-amber-700 dark:text-amber-400">-{item.phanTramKhauTru}%</span>
                         <div className="text-xs text-slate-400">{formatVND(item.soTienKhauTruMayCu)}</div>
                       </td>
 
@@ -1076,12 +1077,12 @@ function ReturnsManagementContent() {
                         {item.returnType === 'exchange' ? (
                           buThem > 0 ? (
                             <div>
-                              <span className="text-xs font-semibold text-emerald-400">+{formatVND(buThem)}</span>
+                              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">+{formatVND(buThem)}</span>
                               <div className="text-[11px] text-slate-400">Khách bù thêm</div>
                             </div>
                           ) : buThem < 0 ? (
                             <div>
-                              <span className="text-xs font-semibold text-amber-400">-{formatVND(Math.abs(buThem))}</span>
+                              <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">-{formatVND(Math.abs(buThem))}</span>
                               <div className="text-[11px] text-slate-400">Shop hoàn lại</div>
                             </div>
                           ) : (
@@ -1113,7 +1114,7 @@ function ReturnsManagementContent() {
                             canTechnicianAction ? (
                               <button
                                 onClick={() => handleOpenInspect(item)}
-                                className="px-2.5 py-1 text-xs bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/40 rounded transition flex items-center gap-1 cursor-pointer"
+                                className="px-2.5 py-1 text-xs bg-amber-500/20 text-amber-700 dark:text-amber-300 hover:bg-amber-500/30 border border-amber-500/40 rounded transition flex items-center gap-1 cursor-pointer"
                                 title="Thẩm định kỹ thuật máy cũ"
                               >
                                 <FontAwesomeIcon icon={faWrench} />
@@ -1156,7 +1157,7 @@ function ReturnsManagementContent() {
                                     <span>Tạo Đơn Đổi POS</span>
                                   </button>
                                 ) : (
-                                  <span className="text-[11px] text-[#d4af37]/80 italic px-2 py-0.5 bg-[#d4af37]/10 border border-[#d4af37]/20 rounded">
+                                  <span className="text-[11px] text-[#d4af37]/80 italic px-2 py-0.5 bg-[#d4af37]/10 border border-[#b38f28]/25 dark:border-[#d4af37]/20 rounded">
                                     Chờ Sale lên đơn POS
                                   </span>
                                 )
@@ -1180,7 +1181,7 @@ function ReturnsManagementContent() {
                               {(canWarehouseAction || isManagerOrAdmin) && (
                                 <button
                                   onClick={() => handleOpenComplete(item)}
-                                  className="px-2.5 py-1 text-xs bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/40 rounded transition flex items-center gap-1 cursor-pointer"
+                                  className="px-2.5 py-1 text-xs bg-amber-500/20 text-amber-700 dark:text-amber-300 hover:bg-amber-500/30 border border-amber-500/40 rounded transition flex items-center gap-1 cursor-pointer"
                                   title="Thủ kho đối chiếu bàn giao và thu hồi Serial"
                                 >
                                   <FontAwesomeIcon icon={faBoxesStacked} />
@@ -1196,7 +1197,7 @@ function ReturnsManagementContent() {
                               setSelectedReturn(item);
                               setIsDetailModalOpen(true);
                             }}
-                            className="px-2.5 py-1 text-xs bg-slate-800 text-slate-300 hover:bg-slate-700 border border-white/10 rounded transition flex items-center justify-center"
+                            className="px-2.5 py-1 text-xs bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-200 dark:border-white/10 rounded transition flex items-center justify-center"
                             title="Xem chi tiết phiếu"
                           >
                             <FontAwesomeIcon icon={faEye} />
@@ -1213,21 +1214,21 @@ function ReturnsManagementContent() {
 
         {/* Pagination */}
         {totalCount > 10 && (
-          <div className="py-3 px-4 border-t border-white/[0.06] flex items-center justify-between text-xs text-slate-400">
+          <div className="py-3 px-4 border-t border-slate-200 dark:border-white/[0.06] flex items-center justify-between text-xs text-slate-400">
             <span>Tổng cộng: {totalCount} phiếu đổi trả</span>
             <div className="flex gap-2">
               <button
                 disabled={page <= 1}
                 onClick={() => setPage((p) => p - 1)}
-                className="px-3 py-1 rounded bg-[#0b0f17] border border-white/[0.08] disabled:opacity-40 hover:bg-white/[0.05]"
+                className="px-3 py-1 rounded bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
               >
                 Trang Trước
               </button>
-              <span className="py-1 px-2 text-white">Trang {page}</span>
+              <span className="py-1 px-2 text-slate-900 dark:text-white">Trang {page}</span>
               <button
                 disabled={page * 10 >= totalCount}
                 onClick={() => setPage((p) => p + 1)}
-                className="px-3 py-1 rounded bg-[#0b0f17] border border-white/[0.08] disabled:opacity-40 hover:bg-white/[0.05]"
+                className="px-3 py-1 rounded bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
               >
                 Trang Sau
               </button>
@@ -1239,32 +1240,32 @@ function ReturnsManagementContent() {
       {/* MODAL 1: THẨM ĐỊNH KỸ THUẬT (TECHNICIAN INSPECTION) */}
       {isInspectModalOpen && selectedReturn && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#121824] border border-[#d4af37]/30 rounded-2xl w-full max-w-lg p-6 shadow-2xl relative text-slate-200">
+          <div className="bg-white dark:bg-[#121824] border border-[#d4af37]/30 rounded-2xl w-full max-w-lg p-6 shadow-2xl relative text-slate-200">
             <button
               onClick={() => setIsInspectModalOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-900 dark:hover:text-white"
             >
               <FontAwesomeIcon icon={faXmark} className="text-lg" />
             </button>
 
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
+              <div className="w-10 h-10 rounded-lg bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-700 dark:text-amber-400">
                 <FontAwesomeIcon icon={faWrench} />
               </div>
               <div>
-                <h3 className="text-lg font-semibold text-white">Thẩm Định Kỹ Thuật Đồng Hồ Cũ</h3>
+                <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Thẩm Định Kỹ Thuật Đồng Hồ Cũ</h3>
                 <p className="text-xs text-slate-400">Phiếu #{selectedReturn.id} - Đơn hàng #{selectedReturn.order?.orderCode || selectedReturn.orderId}</p>
               </div>
             </div>
 
-            <div className="bg-[#0b0f17] p-3.5 rounded-lg border border-white/[0.06] mb-4 space-y-1.5 text-xs">
+            <div className="bg-[#F7F4EC] dark:bg-[#0b0f17] p-3.5 rounded-lg border border-slate-200 dark:border-white/[0.06] mb-4 space-y-1.5 text-xs">
               <div className="flex justify-between">
                 <span className="text-slate-400">Mã Serial mang trả:</span>
-                <span className="font-mono text-rose-300 font-semibold">{selectedReturn.oldSerial?.serialNumber}</span>
+                <span className="font-mono text-rose-700 dark:text-rose-300 font-semibold">{selectedReturn.oldSerial?.serialNumber}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-400">Mẫu sản phẩm:</span>
-                <span className="text-white">{selectedReturn.oldSerial?.variant?.product?.name}</span>
+                <span className="text-slate-900 dark:text-white">{selectedReturn.oldSerial?.variant?.product?.name}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-400">Lý do khách đưa ra:</span>
@@ -1275,7 +1276,7 @@ function ReturnsManagementContent() {
             {/* Thông báo nếu Quản lý yêu cầu thẩm định lại */}
             {selectedReturn.inspectionNote?.includes('[YÊU CẦU THẨM ĐỊNH LẠI BỞI QUẢN LÝ]') && (
               <div className="p-3 bg-amber-500/15 border border-amber-500/30 rounded-lg text-xs text-amber-200 space-y-1.5 mb-4">
-                <div className="font-semibold flex items-center gap-1.5 text-amber-300">
+                <div className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
                   <FontAwesomeIcon icon={faTriangleExclamation} />
                   <span>Ý Kiến Chỉ Đạo Của Quản Lý (Yêu cầu điều chỉnh %):</span>
                 </div>
@@ -1291,7 +1292,7 @@ function ReturnsManagementContent() {
                 <label className="text-xs font-medium text-slate-300">
                   Tỷ lệ khấu trừ hao mòn (Trầy xước, mở seal, hộp sổ):
                 </label>
-                <span className="text-sm font-bold text-amber-400">{inspectPct}%</span>
+                <span className="text-sm font-bold text-amber-700 dark:text-amber-400">{inspectPct}%</span>
               </div>
               <input
                 type="range"
@@ -1331,22 +1332,22 @@ function ReturnsManagementContent() {
               const buThem = selectedReturn.returnType === 'exchange' ? newPrice - sauTru : 0;
 
               return (
-                <div className="bg-[#0b0f17]/90 border border-amber-500/20 rounded-xl p-3 mb-4 space-y-1 text-xs">
+                <div className="bg-[#F7F4EC] dark:bg-[#0b0f17]/90 border border-amber-500/20 rounded-xl p-3 mb-4 space-y-1 text-xs">
                   <div className="flex justify-between text-slate-400">
                     <span>Giá trị máy cũ:</span>
                     <span>{formatVND(oldPrice)}</span>
                   </div>
-                  <div className="flex justify-between text-amber-400">
+                  <div className="flex justify-between text-amber-700 dark:text-amber-400">
                     <span>Tiền khấu trừ ({inspectPct}%):</span>
                     <span>-{formatVND(khauTru)}</span>
                   </div>
-                  <div className="flex justify-between font-semibold text-white border-t border-white/[0.06] pt-1 mt-1">
+                  <div className="flex justify-between font-semibold text-slate-900 dark:text-white border-t border-slate-200 dark:border-white/[0.06] pt-1 mt-1">
                     <span>Giá trị máy cũ còn lại:</span>
-                    <span className="text-emerald-400">{formatVND(sauTru)}</span>
+                    <span className="text-emerald-700 dark:text-emerald-400">{formatVND(sauTru)}</span>
                   </div>
 
                   {selectedReturn.returnType === 'exchange' && (
-                    <div className="pt-2 border-t border-dashed border-white/10 mt-2 space-y-1">
+                    <div className="pt-2 border-t border-dashed border-slate-200 dark:border-white/10 mt-2 space-y-1">
                       <div className="flex justify-between text-slate-400">
                         <span>
                           Giá máy mới ({newSerialList.map((ns: any) => ns?.serialNumber).filter(Boolean).join(', ') || 'Chưa chọn'}):
@@ -1355,7 +1356,7 @@ function ReturnsManagementContent() {
                       </div>
                       <div className="flex justify-between font-bold text-sm">
                         <span>Số tiền khách bù thêm:</span>
-                        <span className={buThem >= 0 ? 'text-emerald-400' : 'text-amber-400'}>
+                        <span className={buThem >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
                           {buThem >= 0 ? `+${formatVND(buThem)}` : `Hoàn lại ${formatVND(Math.abs(buThem))}`}
                         </span>
                       </div>
@@ -1375,7 +1376,7 @@ function ReturnsManagementContent() {
                 value={inspectNote}
                 onChange={(e) => setInspectNote(e.target.value)}
                 placeholder="Nhập ghi chú chi tiết về tình trạng máy cũ..."
-                className="w-full bg-[#0b0f17] border border-white/[0.08] rounded-lg p-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/50"
+                className="w-full bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] rounded-lg p-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/50"
               />
             </div>
 
@@ -1404,10 +1405,10 @@ function ReturnsManagementContent() {
       {/* MODAL 2: QUẢN LÝ PHÊ DUYỆT (MANAGER APPROVAL) */}
       {isApproveModalOpen && selectedReturn && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#121824] border border-blue-500/30 rounded-2xl w-full max-w-lg p-6 shadow-2xl relative text-slate-200">
+          <div className="bg-white dark:bg-[#121824] border border-blue-500/30 rounded-2xl w-full max-w-lg p-6 shadow-2xl relative text-slate-200">
             <button
               onClick={() => setIsApproveModalOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-900 dark:hover:text-white"
             >
               <FontAwesomeIcon icon={faXmark} className="text-lg" />
             </button>
@@ -1417,38 +1418,38 @@ function ReturnsManagementContent() {
                 <FontAwesomeIcon icon={faShieldHalved} />
               </div>
               <div>
-                <h3 className="text-lg font-semibold text-white">Quản Lý Phê Duyệt Phương Án Đổi Trả</h3>
+                <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Quản Lý Phê Duyệt Phương Án Đổi Trả</h3>
                 <p className="text-xs text-slate-400">Phiếu #{selectedReturn.id} - Thẩm định bởi: {selectedReturn.technician?.name || 'Kỹ thuật viên'}</p>
               </div>
             </div>
 
             {/* Tóm tắt thẩm định */}
-            <div className="bg-[#0b0f17] p-3.5 rounded-lg border border-white/[0.06] mb-4 space-y-2 text-xs">
+            <div className="bg-[#F7F4EC] dark:bg-[#0b0f17] p-3.5 rounded-lg border border-slate-200 dark:border-white/[0.06] mb-4 space-y-2 text-xs">
               <div className="flex justify-between">
                 <span className="text-slate-400">Hình thức:</span>
-                <span className="text-white font-medium">
+                <span className="text-slate-900 dark:text-white font-medium">
                   {selectedReturn.returnType === 'exchange' ? 'Đổi Mẫu Mới' : 'Trả Hàng Hoàn Tiền'}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-400">Khấu trừ hao mòn đề xuất:</span>
-                <span className="text-amber-400 font-bold">{selectedReturn.phanTramKhauTru}% ({formatVND(selectedReturn.soTienKhauTruMayCu)})</span>
+                <span className="text-amber-700 dark:text-amber-400 font-bold">{selectedReturn.phanTramKhauTru}% ({formatVND(selectedReturn.soTienKhauTruMayCu)})</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-400">Giá trị còn lại của máy cũ:</span>
-                <span className="text-emerald-400 font-semibold">{formatVND(selectedReturn.soTienSauTruPhi)}</span>
+                <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{formatVND(selectedReturn.soTienSauTruPhi)}</span>
               </div>
               {selectedReturn.returnType === 'exchange' ? (
-                <div className="flex justify-between border-t border-white/[0.06] pt-1.5 font-bold">
+                <div className="flex justify-between border-t border-slate-200 dark:border-white/[0.06] pt-1.5 font-bold">
                   <span className="text-slate-300">Khách bù thêm (hoặc Shop hoàn):</span>
-                  <span className={Number(selectedReturn.soTienBuThemNeuCan) >= 0 ? 'text-emerald-400' : 'text-amber-400'}>
+                  <span className={Number(selectedReturn.soTienBuThemNeuCan) >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
                     {Number(selectedReturn.soTienBuThemNeuCan) >= 0
                       ? `+${formatVND(selectedReturn.soTienBuThemNeuCan)} (Thu thêm)`
                       : `-${formatVND(Math.abs(Number(selectedReturn.soTienBuThemNeuCan)))} (Hoàn khách)`}
                   </span>
                 </div>
               ) : (
-                <div className="flex justify-between border-t border-white/[0.06] pt-1.5 font-bold">
+                <div className="flex justify-between border-t border-slate-200 dark:border-white/[0.06] pt-1.5 font-bold">
                   <span className="text-slate-300">Số tiền hoàn trả khách:</span>
                   <span className="text-cyan-400">{formatVND(selectedReturn.soTienSauTruPhi)}</span>
                 </div>
@@ -1468,10 +1469,10 @@ function ReturnsManagementContent() {
                   className={`p-2.5 rounded-lg text-xs font-semibold border flex flex-col items-center justify-center gap-1.5 transition ${
                     approveAction === 'approve'
                       ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 shadow-md ring-1 ring-emerald-500/50'
-                      : 'bg-[#0b0f17] border-white/10 text-slate-400 hover:text-white'
+                      : 'bg-[#F7F4EC] dark:bg-[#0b0f17] border-white/10 text-slate-400 hover:text-white'
                   }`}
                 >
-                  <FontAwesomeIcon icon={faCheck} className="text-sm text-emerald-400" />
+                  <FontAwesomeIcon icon={faCheck} className="text-sm text-emerald-700 dark:text-emerald-400" />
                   <span className="text-center leading-tight">Phê Duyệt (% Đề Xuất)</span>
                 </button>
 
@@ -1481,10 +1482,10 @@ function ReturnsManagementContent() {
                   className={`p-2.5 rounded-lg text-xs font-semibold border flex flex-col items-center justify-center gap-1.5 transition ${
                     approveAction === 'request_reinspect'
                       ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-md ring-1 ring-amber-500/50'
-                      : 'bg-[#0b0f17] border-white/10 text-slate-400 hover:text-white'
+                      : 'bg-[#F7F4EC] dark:bg-[#0b0f17] border-white/10 text-slate-400 hover:text-white'
                   }`}
                 >
-                  <FontAwesomeIcon icon={faRotateLeft} className="text-sm text-amber-400" />
+                  <FontAwesomeIcon icon={faRotateLeft} className="text-sm text-amber-700 dark:text-amber-400" />
                   <span className="text-center leading-tight">Yêu Cầu KTV Sửa %</span>
                 </button>
 
@@ -1494,10 +1495,10 @@ function ReturnsManagementContent() {
                   className={`p-2.5 rounded-lg text-xs font-semibold border flex flex-col items-center justify-center gap-1.5 transition ${
                     approveAction === 'reject'
                       ? 'bg-rose-500/20 border-rose-500 text-rose-300 shadow-md ring-1 ring-rose-500/50'
-                      : 'bg-[#0b0f17] border-white/10 text-slate-400 hover:text-white'
+                      : 'bg-[#F7F4EC] dark:bg-[#0b0f17] border-white/10 text-slate-400 hover:text-white'
                   }`}
                 >
-                  <FontAwesomeIcon icon={faXmark} className="text-sm text-rose-400" />
+                  <FontAwesomeIcon icon={faXmark} className="text-sm text-rose-700 dark:text-rose-400" />
                   <span className="text-center leading-tight">Từ Chối Hủy Phiếu</span>
                 </button>
               </div>
@@ -1514,15 +1515,15 @@ function ReturnsManagementContent() {
                   value={adminDecisionNote}
                   onChange={(e) => setAdminDecisionNote(e.target.value)}
                   placeholder="Nhập căn dặn thêm cho thủ kho xuất serial hoặc thu ngân hạch toán..."
-                  className="w-full bg-[#0b0f17] border border-white/[0.08] rounded-lg p-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                  className="w-full bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] rounded-lg p-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
                 />
               </div>
             )}
 
             {approveAction === 'request_reinspect' && (
               <div className="mb-4 p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg space-y-2">
-                <label className="block text-xs font-medium text-amber-300">
-                  Lý do & Tỷ lệ % mong muốn gửi Kỹ thuật viên: <span className="text-rose-400">*</span>
+                <label className="block text-xs font-medium text-amber-700 dark:text-amber-300">
+                  Lý do & Tỷ lệ % mong muốn gửi Kỹ thuật viên: <span className="text-rose-700 dark:text-rose-400">*</span>
                 </label>
                 <textarea
                   rows={2}
@@ -1530,7 +1531,7 @@ function ReturnsManagementContent() {
                   value={adminDecisionNote}
                   onChange={(e) => setAdminDecisionNote(e.target.value)}
                   placeholder="Ví dụ: Đổi lại 30% do có cấn viền máy / hoặc hạ xuống 10% hỗ trợ khách VIP..."
-                  className="w-full bg-[#0b0f17] border border-amber-500/30 rounded-lg p-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                  className="w-full bg-[#F7F4EC] dark:bg-[#0b0f17] border border-amber-500/30 rounded-lg p-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                 />
                 <p className="text-[11px] text-amber-200/80">
                   ℹ️ Phiếu sẽ được chuyển trả về trạng thái &quot;Chờ Thẩm Định&quot;. Kỹ thuật viên sẽ thấy lời nhắn này để cập nhật lại % và gửi duyệt lại mà không cần tạo phiếu mới.
@@ -1540,8 +1541,8 @@ function ReturnsManagementContent() {
 
             {approveAction === 'reject' && (
               <div className="mb-4 p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg space-y-2">
-                <label className="block text-xs font-medium text-rose-300">
-                  Lý do từ chối yêu cầu đổi trả: <span className="text-rose-400">*</span>
+                <label className="block text-xs font-medium text-rose-700 dark:text-rose-300">
+                  Lý do từ chối yêu cầu đổi trả: <span className="text-rose-700 dark:text-rose-400">*</span>
                 </label>
                 <textarea
                   rows={2}
@@ -1549,7 +1550,7 @@ function ReturnsManagementContent() {
                   value={adminDecisionNote}
                   onChange={(e) => setAdminDecisionNote(e.target.value)}
                   placeholder="Ví dụ: Máy bị mở can thiệp linh kiện bên ngoài, không đáp ứng chính sách bảo hành/đổi trả..."
-                  className="w-full bg-[#0b0f17] border border-rose-500/30 rounded-lg p-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-rose-400"
+                  className="w-full bg-[#F7F4EC] dark:bg-[#0b0f17] border border-rose-500/30 rounded-lg p-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-rose-400"
                 />
               </div>
             )}
@@ -1602,31 +1603,31 @@ function ReturnsManagementContent() {
       {/* MODAL 3: BÀN GIAO SERIAL & HẠCH TOÁN THANH TOÁN (HANDOVER & SETTLEMENT) */}
       {isCompleteModalOpen && selectedReturn && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#121824] border border-[#d4af37]/40 rounded-2xl w-full max-w-2xl p-6 shadow-2xl relative text-slate-200 max-h-[92vh] overflow-y-auto">
+          <div className="bg-white dark:bg-[#121824] border border-[#d4af37]/40 rounded-2xl w-full max-w-2xl p-6 shadow-2xl relative text-slate-200 max-h-[92vh] overflow-y-auto">
             <button
               onClick={() => setIsCompleteModalOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white transition cursor-pointer"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
             >
               <FontAwesomeIcon icon={faXmark} className="text-lg" />
             </button>
 
-            <div className="flex items-center gap-3.5 mb-5 pb-3 border-b border-white/[0.08]">
-              <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#d4af37]/25 to-[#b8972e]/10 border border-[#d4af37]/40 flex items-center justify-center text-[#d4af37] shadow-lg">
+            <div className="flex items-center gap-3.5 mb-5 pb-3 border-b border-slate-200 dark:border-white/[0.08]">
+              <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#d4af37]/25 to-[#b8972e]/10 border border-[#d4af37]/40 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37] shadow-lg">
                 <FontAwesomeIcon icon={faBoxesStacked} className="text-lg" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/30 font-semibold">
+                  <span className="text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded bg-[#d4af37]/15 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/30 font-semibold">
                     {selectedReturn.returnType === 'exchange' ? 'Quy Trình Đổi Hàng 5 Bước' : 'Quy Trình Hoàn Tiền'}
                   </span>
                   <span className="text-xs text-slate-400 font-mono">Phiếu #{selectedReturn.id}</span>
                 </div>
-                <h3 className="text-lg font-serif font-semibold text-white mt-0.5">
+                <h3 className="text-lg font-serif font-semibold text-slate-900 dark:text-white mt-0.5">
                   Điều Phối Bàn Giao Serial & Hạch Toán Quỹ
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Đơn gốc: <span className="text-white font-mono font-medium">#{selectedReturn.order?.orderCode || selectedReturn.orderId}</span>
-                  {' '}• Khách hàng: <span className="text-white font-medium">{selectedReturn.order?.user?.name || selectedReturn.order?.customerName || 'Khách Vãng Lai'}</span>
+                  Đơn gốc: <span className="text-slate-900 dark:text-white font-mono font-medium">#{selectedReturn.order?.orderCode || selectedReturn.orderId}</span>
+                  {' '}• Khách hàng: <span className="text-slate-900 dark:text-white font-medium">{selectedReturn.order?.user?.name || selectedReturn.order?.customerName || 'Khách Vãng Lai'}</span>
                   {selectedReturn.approvedAt && (
                     <span className="text-slate-500">
                       {' '}• {selectedReturn.approver?.name ? `${selectedReturn.approver.name} duyệt` : 'Tự động duyệt'} lúc{' '}
@@ -1639,13 +1640,13 @@ function ReturnsManagementContent() {
 
             {/* Banner Hoàn tất toàn bộ quy trình nếu đã xong */}
             {selectedReturn.status === 'completed' && (
-              <div className="p-3.5 mb-4 bg-emerald-950/30 border border-emerald-500/40 rounded-xl flex items-center gap-3 text-emerald-300 text-xs">
-                <FontAwesomeIcon icon={faCheckCircle} className="text-xl text-emerald-400 shrink-0" />
+              <div className="p-3.5 mb-4 bg-emerald-950/30 border border-emerald-500/40 rounded-xl flex items-center gap-3 text-emerald-700 dark:text-emerald-300 text-xs">
+                <FontAwesomeIcon icon={faCheckCircle} className="text-xl text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <div>
-                  <div className="font-semibold text-white">Toàn bộ quy trình đổi trả & bàn giao đã hoàn tất thành công!</div>
+                  <div className="font-semibold text-slate-900 dark:text-white">Toàn bộ quy trình đổi trả & bàn giao đã hoàn tất thành công!</div>
                   <div className="text-[11px] text-emerald-300/80 mt-0.5">
                     {selectedReturn.exchangeOrder ? (
-                      <>Đơn hàng mới tạo: <strong className="font-mono text-amber-300">#{selectedReturn.exchangeOrder.orderCode}</strong> • Thẻ bảo hành điện tử mới đã được kích hoạt.</>
+                      <>Đơn hàng mới tạo: <strong className="font-mono text-amber-700 dark:text-amber-300">#{selectedReturn.exchangeOrder.orderCode}</strong> • Thẻ bảo hành điện tử mới đã được kích hoạt.</>
                     ) : (
                       <>Thủ kho và Thu ngân đã hoàn tất đối chiếu và chốt sổ quỹ.</>
                     )}
@@ -1661,7 +1662,7 @@ function ReturnsManagementContent() {
                   <div className={`p-4 rounded-xl border transition ${
                     selectedReturn.saleRequestedWarehouseAt
                       ? 'bg-emerald-950/20 border-emerald-500/30'
-                      : 'bg-[#0b0f17] border-white/[0.08]'
+                      : 'bg-[#F7F4EC] dark:bg-[#0b0f17] border-white/[0.08]'
                   }`}>
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
@@ -1670,24 +1671,24 @@ function ReturnsManagementContent() {
                         }`}>
                           {selectedReturn.saleRequestedWarehouseAt ? '✓' : '1'}
                         </span>
-                        <span className="text-xs font-semibold text-white uppercase tracking-wider">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
                           Bước 1: [Sale] Yêu Cầu Kho Đem Serial Mới Ra Quầy
                         </span>
                       </div>
                       {selectedReturn.saleRequestedWarehouseAt ? (
-                        <span className="text-[11px] text-emerald-400 font-mono font-medium flex items-center gap-1">
+                        <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono font-medium flex items-center gap-1">
                           <FontAwesomeIcon icon={faCheck} />
                           Đã yêu cầu ({new Date(selectedReturn.saleRequestedWarehouseAt).toLocaleTimeString('vi-VN')})
                         </span>
                       ) : (
-                        <span className="text-[11px] text-amber-400 font-mono font-medium">Chờ Sale yêu cầu</span>
+                        <span className="text-[11px] text-amber-700 dark:text-amber-400 font-mono font-medium">Chờ Sale yêu cầu</span>
                       )}
                     </div>
 
-                    <div className="bg-[#121824] p-3 rounded-lg border border-white/[0.06] text-xs space-y-1.5">
+                    <div className="bg-white dark:bg-[#121824] p-3 rounded-lg border border-slate-200 dark:border-white/[0.06] text-xs space-y-1.5">
                       <div className="flex justify-between items-center">
                         <span className="text-slate-400">Danh sách Serial mới chọn đổi:</span>
-                        <span className="font-mono text-emerald-400 font-bold">
+                        <span className="font-mono text-emerald-700 dark:text-emerald-400 font-bold">
                           {selectedReturn.newSerials && selectedReturn.newSerials.length > 0
                             ? selectedReturn.newSerials.map((s) => s.serialNumber).join(', ')
                             : (selectedReturn.newSerial?.serialNumber || 'Chưa gán Serial')}
@@ -1709,13 +1710,13 @@ function ReturnsManagementContent() {
                             onClick={() => handleHandoverAction('sale_request_warehouse', {
                               newSerialIds: selectedReturn.newSerialNumberIds || (selectedReturn.newSerialNumberId ? [selectedReturn.newSerialNumberId] : undefined)
                             })}
-                            className="w-full py-2 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                            className="w-full py-2 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-slate-900 dark:text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
                           >
                             {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faBoxesStacked} />}
                             <span>Yêu Cầu Kho Đem Serial Mới Ra Quầy</span>
                           </button>
                         ) : (
-                          <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-center gap-2">
+                          <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2">
                             <FontAwesomeIcon icon={faLock} className="text-xs shrink-0" />
                             <span>Chỉ <strong>Nhân viên Bán hàng (Sale)</strong> hoặc <strong>Quản lý</strong> mới có quyền gửi yêu cầu xuất kho.</span>
                           </div>
@@ -1728,7 +1729,7 @@ function ReturnsManagementContent() {
                   <div className={`p-4 rounded-xl border transition ${
                     selectedReturn.warehouseNewConfirmedAt
                       ? 'bg-emerald-950/20 border-emerald-500/30'
-                      : 'bg-[#0b0f17] border-white/[0.08]'
+                      : 'bg-[#F7F4EC] dark:bg-[#0b0f17] border-white/[0.08]'
                   }`}>
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
@@ -1737,25 +1738,25 @@ function ReturnsManagementContent() {
                         }`}>
                           {selectedReturn.warehouseNewConfirmedAt ? '✓' : '2'}
                         </span>
-                        <span className="text-xs font-semibold text-white uppercase tracking-wider">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
                           Bước 2: [Kho] Xác Nhận Đã Đem Đúng Serial Mới Ra Quầy
                         </span>
                       </div>
                       {selectedReturn.warehouseNewConfirmedAt ? (
-                        <span className="text-[11px] text-emerald-400 font-mono font-medium flex items-center gap-1">
+                        <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono font-medium flex items-center gap-1">
                           <FontAwesomeIcon icon={faCheck} />
                           Kho đã bàn giao ({new Date(selectedReturn.warehouseNewConfirmedAt).toLocaleTimeString('vi-VN')})
                         </span>
                       ) : (
-                        <span className="text-[11px] text-amber-400 font-mono font-medium">Chờ Kho đem máy ra</span>
+                        <span className="text-[11px] text-amber-700 dark:text-amber-400 font-mono font-medium">Chờ Kho đem máy ra</span>
                       )}
                     </div>
 
                     {!selectedReturn.warehouseNewConfirmedAt && (
                       <div className="space-y-2.5 text-xs">
                         {!selectedReturn.saleRequestedWarehouseAt ? (
-                          <div className="p-2.5 rounded-lg bg-slate-800/60 border border-white/[0.06] text-[11px] text-slate-400 italic flex items-center gap-2">
-                            <FontAwesomeIcon icon={faClock} className="text-xs text-amber-400" />
+                          <div className="p-2.5 rounded-lg bg-slate-800/60 border border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-400 italic flex items-center gap-2">
+                            <FontAwesomeIcon icon={faClock} className="text-xs text-amber-700 dark:text-amber-400" />
                             <span>Đang chờ Bước 1: Nhân viên Sale gửi yêu cầu đem Serial mới ra quầy.</span>
                           </div>
                         ) : canWarehouseAction ? (
@@ -1769,7 +1770,7 @@ function ReturnsManagementContent() {
                             <span>Kho Xác Nhận Đã Đem Đúng Serial Mới Ra Quầy</span>
                           </button>
                         ) : (
-                          <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-center gap-2">
+                          <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2">
                             <FontAwesomeIcon icon={faLock} className="text-xs shrink-0" />
                             <span>Chỉ <strong>Thủ Kho</strong> hoặc <strong>Quản Lý</strong> mới có quyền xác nhận đem Serial mới ra quầy.</span>
                           </div>
@@ -1782,7 +1783,7 @@ function ReturnsManagementContent() {
                   <div className={`p-4 rounded-xl border transition ${
                     selectedReturn.saleReceivedSerialAt
                       ? 'bg-emerald-950/20 border-emerald-500/30'
-                      : 'bg-[#0b0f17] border-white/[0.08]'
+                      : 'bg-[#F7F4EC] dark:bg-[#0b0f17] border-white/[0.08]'
                   }`}>
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
@@ -1791,25 +1792,25 @@ function ReturnsManagementContent() {
                         }`}>
                           {selectedReturn.saleReceivedSerialAt ? '✓' : '3'}
                         </span>
-                        <span className="text-xs font-semibold text-white uppercase tracking-wider">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
                           Bước 3: [Sale] Xác Nhận Đã Nhận Đúng Serial Mới Từ Kho
                         </span>
                       </div>
                       {selectedReturn.saleReceivedSerialAt ? (
-                        <span className="text-[11px] text-emerald-400 font-mono font-medium flex items-center gap-1">
+                        <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono font-medium flex items-center gap-1">
                           <FontAwesomeIcon icon={faCheck} />
                           Sale đã nhận ({new Date(selectedReturn.saleReceivedSerialAt).toLocaleTimeString('vi-VN')})
                         </span>
                       ) : (
-                        <span className="text-[11px] text-amber-400 font-mono font-medium">Chờ Sale đối chiếu</span>
+                        <span className="text-[11px] text-amber-700 dark:text-amber-400 font-mono font-medium">Chờ Sale đối chiếu</span>
                       )}
                     </div>
 
                     {!selectedReturn.saleReceivedSerialAt && (
                       <div className="space-y-2 text-xs">
                         {!selectedReturn.warehouseNewConfirmedAt ? (
-                          <div className="p-2.5 rounded-lg bg-slate-800/60 border border-white/[0.06] text-[11px] text-slate-400 italic flex items-center gap-2">
-                            <FontAwesomeIcon icon={faClock} className="text-xs text-amber-400" />
+                          <div className="p-2.5 rounded-lg bg-slate-800/60 border border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-400 italic flex items-center gap-2">
+                            <FontAwesomeIcon icon={faClock} className="text-xs text-amber-700 dark:text-amber-400" />
                             <span>Đang chờ Bước 2: Nhân viên Kho kiểm tra và đem Serial mới ra quầy.</span>
                           </div>
                         ) : canCashierAction ? (
@@ -1817,13 +1818,13 @@ function ReturnsManagementContent() {
                             type="button"
                             disabled={submittingComplete}
                             onClick={() => handleHandoverAction('sale_receive_new_serials')}
-                            className="w-full py-2 bg-gradient-to-r from-cyan-600 via-blue-600 to-indigo-600 text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                            className="w-full py-2 bg-gradient-to-r from-cyan-600 via-blue-600 to-indigo-600 text-slate-900 dark:text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
                           >
                             {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faCheck} />}
                             <span>Sale Xác Nhận Đã Nhận Đúng Serial Mới Từ Kho</span>
                           </button>
                         ) : (
-                          <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-center gap-2">
+                          <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2">
                             <FontAwesomeIcon icon={faLock} className="text-xs shrink-0" />
                             <span>Chỉ <strong>Nhân viên Bán hàng (Sale)</strong> hoặc <strong>Quản Lý</strong> mới có quyền xác nhận nhận máy từ kho.</span>
                           </div>
@@ -1836,7 +1837,7 @@ function ReturnsManagementContent() {
                   <div className={`p-4 rounded-xl border transition ${
                     selectedReturn.warehouseOldConfirmedAt
                       ? 'bg-emerald-950/20 border-emerald-500/30'
-                      : 'bg-[#0b0f17] border-white/[0.08]'
+                      : 'bg-[#F7F4EC] dark:bg-[#0b0f17] border-white/[0.08]'
                   }`}>
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
@@ -1845,24 +1846,24 @@ function ReturnsManagementContent() {
                         }`}>
                           {selectedReturn.warehouseOldConfirmedAt ? '✓' : '4'}
                         </span>
-                        <span className="text-xs font-semibold text-white uppercase tracking-wider">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
                           Bước 4: [Kho] Xác Nhận Đã Nhận Serial Máy Cũ Vào Kho
                         </span>
                       </div>
                       {selectedReturn.warehouseOldConfirmedAt ? (
-                        <span className="text-[11px] text-emerald-400 font-mono font-medium flex items-center gap-1">
+                        <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono font-medium flex items-center gap-1">
                           <FontAwesomeIcon icon={faCheck} />
                           Kho đã nhận máy cũ ({new Date(selectedReturn.warehouseOldConfirmedAt).toLocaleTimeString('vi-VN')})
                         </span>
                       ) : (
-                        <span className="text-[11px] text-amber-400 font-mono font-medium">Chờ nhập kho máy cũ</span>
+                        <span className="text-[11px] text-amber-700 dark:text-amber-400 font-mono font-medium">Chờ nhập kho máy cũ</span>
                       )}
                     </div>
 
-                    <div className="p-2.5 bg-[#121824] border border-white/[0.06] rounded-lg text-xs space-y-1 mb-2.5">
+                    <div className="p-2.5 bg-white dark:bg-[#121824] border border-slate-200 dark:border-white/[0.06] rounded-lg text-xs space-y-1 mb-2.5">
                       <div className="flex justify-between items-center">
                         <span className="text-slate-400">Serial máy cũ khách mang trả:</span>
-                        <span className="font-mono text-rose-400 font-bold text-sm">
+                        <span className="font-mono text-rose-700 dark:text-rose-400 font-bold text-sm">
                           {selectedReturn.oldSerial?.serialNumber || selectedReturn.oldSerialNumberId}
                         </span>
                       </div>
@@ -1874,8 +1875,8 @@ function ReturnsManagementContent() {
                     {!selectedReturn.warehouseOldConfirmedAt && (
                       <div className="space-y-2.5 text-xs">
                         {!selectedReturn.saleReceivedSerialAt ? (
-                          <div className="p-2.5 rounded-lg bg-slate-800/60 border border-white/[0.06] text-[11px] text-slate-400 italic flex items-center gap-2">
-                            <FontAwesomeIcon icon={faClock} className="text-xs text-amber-400" />
+                          <div className="p-2.5 rounded-lg bg-slate-800/60 border border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-400 italic flex items-center gap-2">
+                            <FontAwesomeIcon icon={faClock} className="text-xs text-amber-700 dark:text-amber-400" />
                             <span>Đang chờ Bước 3: Nhân viên Sale nhận và kiểm tra Serial mới từ kho trước khi nhập máy cũ.</span>
                           </div>
                         ) : (
@@ -1886,7 +1887,7 @@ function ReturnsManagementContent() {
                                 value={completeItemCondition}
                                 onChange={(e) => setCompleteItemCondition(e.target.value)}
                                 disabled={!canWarehouseAction}
-                                className={`bg-[#0b0f17] border border-white/10 rounded px-2 py-1 text-[11px] text-white ${!canWarehouseAction ? 'opacity-60 cursor-not-allowed' : ''}`}
+                                className={`bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/10 rounded px-2 py-1 text-[11px] text-slate-900 dark:text-white ${!canWarehouseAction ? 'opacity-60 cursor-not-allowed' : ''}`}
                               >
                                 <option value="returned_to_warehouse">Nhập kho hoàn trả (Bình thường)</option>
                                 <option value="defective">Hàng lỗi / Cần sửa chữa</option>
@@ -1898,13 +1899,13 @@ function ReturnsManagementContent() {
                                 type="button"
                                 disabled={submittingComplete}
                                 onClick={() => handleHandoverAction('warehouse_receive_old_serial')}
-                                className="w-full py-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                                className="w-full py-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-slate-900 dark:text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 cursor-pointer shadow-md"
                               >
                                 {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faBoxesStacked} />}
                                 <span>Kho Đã Nhận Serial Sản Phẩm Cũ Vào Kho</span>
                               </button>
                             ) : (
-                              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-center gap-2">
+                              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2">
                                 <FontAwesomeIcon icon={faLock} className="text-xs shrink-0" />
                                 <span>Chỉ <strong>Thủ Kho</strong> hoặc <strong>Quản Lý</strong> mới có quyền xác nhận nhận Serial cũ vào kho.</span>
                               </div>
@@ -1919,7 +1920,7 @@ function ReturnsManagementContent() {
                   <div className={`p-4 rounded-xl border transition ${
                     selectedReturn.paymentSettledAt
                       ? 'bg-emerald-950/20 border-emerald-500/30'
-                      : 'bg-[#0b0f17] border-white/[0.08]'
+                      : 'bg-[#F7F4EC] dark:bg-[#0b0f17] border-white/[0.08]'
                   }`}>
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
@@ -1928,21 +1929,21 @@ function ReturnsManagementContent() {
                         }`}>
                           {selectedReturn.paymentSettledAt ? '✓' : '5'}
                         </span>
-                        <span className="text-xs font-semibold text-white uppercase tracking-wider">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
                           Bước 5: [Thu Ngân] Xác Nhận Thanh Toán Chênh Lệch & Xuất Đơn
                         </span>
                       </div>
                       {selectedReturn.paymentSettledAt ? (
-                        <span className="text-[11px] text-emerald-400 font-mono font-medium flex items-center gap-1">
+                        <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono font-medium flex items-center gap-1">
                           <FontAwesomeIcon icon={faCheck} />
                           Đã thanh toán ({new Date(selectedReturn.paymentSettledAt).toLocaleTimeString('vi-VN')})
                         </span>
                       ) : (
-                        <span className="text-[11px] text-amber-400 font-mono font-medium">Chờ Thu ngân thu tiền</span>
+                        <span className="text-[11px] text-amber-700 dark:text-amber-400 font-mono font-medium">Chờ Thu ngân thu tiền</span>
                       )}
                     </div>
 
-                    <div className="bg-[#121824] p-3 rounded-lg border border-white/[0.06] mb-3 space-y-1.5 text-xs">
+                    <div className="bg-white dark:bg-[#121824] p-3 rounded-lg border border-slate-200 dark:border-white/[0.06] mb-3 space-y-1.5 text-xs">
                       <div className="flex justify-between items-center">
                         <span className="text-slate-400">Tài chính khoản chênh lệch:</span>
                         <span className={`font-mono font-bold text-sm ${
@@ -1956,8 +1957,8 @@ function ReturnsManagementContent() {
 
                       {/* Chi tiết thanh toán nếu đã xong */}
                       {selectedReturn.paymentSettledAt && (
-                        <div className="pt-2 border-t border-white/[0.06] text-[11px] text-slate-300">
-                          Hình thức thanh toán: <strong className="text-amber-300 font-mono">
+                        <div className="pt-2 border-t border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-300">
+                          Hình thức thanh toán: <strong className="text-amber-700 dark:text-amber-300 font-mono">
                             {selectedReturn.paymentMethodUsed === 'split'
                               ? `Tiền mặt + Chuyển khoản (Tiền mặt: ${formatVND(selectedReturn.splitCashAmount)} | CK: ${formatVND(selectedReturn.splitBankAmount)})`
                               : selectedReturn.paymentMethodUsed === 'bank_transfer'
@@ -1969,12 +1970,12 @@ function ReturnsManagementContent() {
 
                       {/* Form chọn phương thức thanh toán nếu chưa thanh toán */}
                       {!selectedReturn.paymentSettledAt && (
-                        <div className="pt-2 border-t border-white/[0.06] space-y-2">
+                        <div className="pt-2 border-t border-slate-200 dark:border-white/[0.06] space-y-2">
                           <label className="block text-[11px] text-slate-400 font-medium">
                             Chọn hình thức thanh toán khoản chênh lệch:
                           </label>
                           <div className="grid grid-cols-3 gap-2">
-                            <label className={`flex items-center gap-2 bg-[#0b0f17] p-2 rounded border transition ${
+                            <label className={`flex items-center gap-2 bg-[#F7F4EC] dark:bg-[#0b0f17] p-2 rounded border transition ${
                               completePaymentMethod === 'cash' ? 'border-[#d4af37] bg-[#d4af37]/10 text-white' : 'border-white/10 text-slate-300'
                             } ${canCashierAction ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'} text-xs`}>
                               <input
@@ -1986,11 +1987,11 @@ function ReturnsManagementContent() {
                                 disabled={!canCashierAction}
                                 className="accent-[#d4af37]"
                               />
-                              <FontAwesomeIcon icon={faMoneyBillWave} className="text-amber-400 text-xs" />
+                              <FontAwesomeIcon icon={faMoneyBillWave} className="text-amber-700 dark:text-amber-400 text-xs" />
                               <span>Tiền mặt (Két ca)</span>
                             </label>
 
-                            <label className={`flex items-center gap-2 bg-[#0b0f17] p-2 rounded border transition ${
+                            <label className={`flex items-center gap-2 bg-[#F7F4EC] dark:bg-[#0b0f17] p-2 rounded border transition ${
                               completePaymentMethod === 'bank_transfer' ? 'border-blue-400 bg-blue-500/10 text-white' : 'border-white/10 text-slate-300'
                             } ${canCashierAction ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'} text-xs`}>
                               <input
@@ -2006,39 +2007,41 @@ function ReturnsManagementContent() {
                               <span>Chuyển khoản</span>
                             </label>
 
-                            <label className={`flex items-center gap-2 bg-[#0b0f17] p-2 rounded border transition ${
-                              completePaymentMethod === 'split' ? 'border-[#d4af37] bg-[#d4af37]/15 text-white' : 'border-white/10 text-slate-300'
-                            } ${canCashierAction ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'} text-xs`}>
-                              <input
-                                type="radio"
-                                name="complete_pm"
-                                value="split"
-                                checked={completePaymentMethod === 'split'}
-                                onChange={() => {
-                                  if (canCashierAction) {
-                                    setCompletePaymentMethod('split');
-                                    const diff = Number(selectedReturn.soTienBuThemNeuCan || 0);
-                                    if (diff > 0 && !completeSplitCash && !completeSplitBank) {
-                                      setCompleteSplitCash(Math.floor(diff / 2));
-                                      setCompleteSplitBank(diff - Math.floor(diff / 2));
+                            {Number(selectedReturn.soTienBuThemNeuCan || 0) > 0 && (
+                              <label className={`flex items-center gap-2 bg-[#F7F4EC] dark:bg-[#0b0f17] p-2 rounded border transition ${
+                                completePaymentMethod === 'split' ? 'border-[#d4af37] bg-[#d4af37]/15 text-white' : 'border-white/10 text-slate-300'
+                              } ${canCashierAction ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'} text-xs`}>
+                                <input
+                                  type="radio"
+                                  name="complete_pm"
+                                  value="split"
+                                  checked={completePaymentMethod === 'split'}
+                                  onChange={() => {
+                                    if (canCashierAction) {
+                                      setCompletePaymentMethod('split');
+                                      const diff = Number(selectedReturn.soTienBuThemNeuCan || 0);
+                                      if (diff > 0 && !completeSplitCash && !completeSplitBank) {
+                                        setCompleteSplitCash(Math.floor(diff / 2));
+                                        setCompleteSplitBank(diff - Math.floor(diff / 2));
+                                      }
                                     }
-                                  }
-                                }}
-                                disabled={!canCashierAction}
-                                className="accent-[#d4af37]"
-                              />
-                              <FontAwesomeIcon icon={faRightLeft} className="text-[#d4af37] text-xs" />
-                              <span>Tiền mặt + CK</span>
-                            </label>
+                                  }}
+                                  disabled={!canCashierAction}
+                                  className="accent-[#d4af37]"
+                                />
+                                <FontAwesomeIcon icon={faRightLeft} className="text-[#9a741e] dark:text-[#d4af37] text-xs" />
+                                <span>Tiền mặt + CK</span>
+                              </label>
+                            )}
                           </div>
 
                           {/* Nhập phân bổ Tiền mặt + Chuyển khoản nếu chọn split */}
                           {completePaymentMethod === 'split' && (
-                            <div className="p-3 bg-[#0b0f17] rounded-lg border border-[#d4af37]/30 space-y-2 mt-2">
+                            <div className="p-3 bg-[#F7F4EC] dark:bg-[#0b0f17] rounded-lg border border-[#d4af37]/30 space-y-2 mt-2">
                               <div className="flex items-center justify-between text-[11px]">
-                                <span className="font-semibold text-amber-300">Nhập số tiền mặt và chuyển khoản:</span>
+                                <span className="font-semibold text-amber-700 dark:text-amber-300">Nhập số tiền mặt và chuyển khoản:</span>
                                 <span className="text-slate-400">
-                                  Tổng cần thu: <strong className="text-amber-400 font-mono">{formatVND(selectedReturn.soTienBuThemNeuCan)}</strong>
+                                  Tổng cần thu: <strong className="text-amber-700 dark:text-amber-400 font-mono">{formatVND(selectedReturn.soTienBuThemNeuCan)}</strong>
                                 </span>
                               </div>
 
@@ -2051,7 +2054,7 @@ function ReturnsManagementContent() {
                                     step="1000"
                                     value={completeSplitCash}
                                     onChange={(e) => setCompleteSplitCash(Number(e.target.value) || 0)}
-                                    className="w-full bg-[#121824] border border-white/10 rounded p-1.5 text-xs font-mono text-amber-400 focus:outline-none focus:border-[#d4af37]"
+                                    className="w-full bg-white dark:bg-[#121824] border border-slate-200 dark:border-white/10 rounded p-1.5 text-xs font-mono text-amber-700 dark:text-amber-400 focus:outline-none focus:border-[#d4af37]"
                                     placeholder="0"
                                   />
                                 </div>
@@ -2063,7 +2066,7 @@ function ReturnsManagementContent() {
                                     step="1000"
                                     value={completeSplitBank}
                                     onChange={(e) => setCompleteSplitBank(Number(e.target.value) || 0)}
-                                    className="w-full bg-[#121824] border border-white/10 rounded p-1.5 text-xs font-mono text-cyan-400 focus:outline-none focus:border-cyan-400"
+                                    className="w-full bg-white dark:bg-[#121824] border border-slate-200 dark:border-white/10 rounded p-1.5 text-xs font-mono text-cyan-400 focus:outline-none focus:border-cyan-400"
                                     placeholder="0"
                                   />
                                 </div>
@@ -2076,14 +2079,14 @@ function ReturnsManagementContent() {
                                 const diffSplit = diff - (cashVal + bankVal);
 
                                 return (
-                                  <div className="flex items-center justify-between pt-1 border-t border-white/[0.04] text-[11px]">
+                                  <div className="flex items-center justify-between pt-1 border-t border-slate-200 dark:border-white/[0.04] text-[11px]">
                                     {Math.abs(diffSplit) === 0 ? (
-                                      <span className="text-emerald-400 font-medium flex items-center gap-1">
+                                      <span className="text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1">
                                         <FontAwesomeIcon icon={faCheck} />
                                         Đã khớp chuẩn số tiền cần thu
                                       </span>
                                     ) : (
-                                      <span className="text-rose-400 font-medium">
+                                      <span className="text-rose-700 dark:text-rose-400 font-medium">
                                         {diffSplit > 0 ? `Còn thiếu ${formatVND(diffSplit)}` : `Vượt quá ${formatVND(Math.abs(diffSplit))}`}
                                       </span>
                                     )}
@@ -2109,8 +2112,8 @@ function ReturnsManagementContent() {
                     {!selectedReturn.paymentSettledAt && (
                       <div className="space-y-2 text-xs">
                         {!selectedReturn.warehouseOldConfirmedAt ? (
-                          <div className="p-2.5 rounded-lg bg-slate-800/60 border border-white/[0.06] text-[11px] text-slate-400 italic flex items-center gap-2">
-                            <FontAwesomeIcon icon={faClock} className="text-xs text-amber-400" />
+                          <div className="p-2.5 rounded-lg bg-slate-800/60 border border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-400 italic flex items-center gap-2">
+                            <FontAwesomeIcon icon={faClock} className="text-xs text-amber-700 dark:text-amber-400" />
                             <span>Đang chờ Bước 4: Thủ kho xác nhận đã thu hồi cỗ máy cũ vào kho trước khi thanh toán xuất đơn đổi.</span>
                           </div>
                         ) : canCashierAction ? (
@@ -2128,7 +2131,9 @@ function ReturnsManagementContent() {
                                 submittingComplete ||
                                 (completePaymentMethod === 'split' &&
                                   Number(selectedReturn.soTienBuThemNeuCan) > 0 &&
-                                  Math.abs(Number(completeSplitCash || 0) + Number(completeSplitBank || 0) - Number(selectedReturn.soTienBuThemNeuCan)) > 100)
+                                  (Number(completeSplitCash || 0) < 0 ||
+                                    Number(completeSplitBank || 0) < 0 ||
+                                    Math.abs(Number(completeSplitCash || 0) + Number(completeSplitBank || 0) - Number(selectedReturn.soTienBuThemNeuCan)) > 100))
                               }
                               onClick={() => handleHandoverAction('cashier_settle_payment', {
                                 paymentMethod: completePaymentMethod,
@@ -2142,7 +2147,7 @@ function ReturnsManagementContent() {
                             </button>
                           </>
                         ) : (
-                          <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-center gap-2">
+                          <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2">
                             <FontAwesomeIcon icon={faLock} className="text-xs shrink-0" />
                             <span>Chỉ <strong>Thu Ngân / Bán Hàng</strong> hoặc <strong>Quản Lý</strong> mới có quyền xác nhận thanh toán/hoàn tiền.</span>
                           </div>
@@ -2158,7 +2163,7 @@ function ReturnsManagementContent() {
                   <div className={`p-4 rounded-xl border transition ${
                     selectedReturn.paymentSettledAt
                       ? 'bg-emerald-950/20 border-emerald-500/30'
-                      : 'bg-[#0b0f17] border-white/[0.08]'
+                      : 'bg-[#F7F4EC] dark:bg-[#0b0f17] border-white/[0.08]'
                   }`}>
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
@@ -2167,21 +2172,21 @@ function ReturnsManagementContent() {
                         }`}>
                           {selectedReturn.paymentSettledAt ? '✓' : '1'}
                         </span>
-                        <span className="text-xs font-semibold text-white uppercase tracking-wider">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
                           Bước 1: [Thu Ngân] Chi Tiền Hoàn Trả Cho Khách & Gọi Kho
                         </span>
                       </div>
                       {selectedReturn.paymentSettledAt ? (
-                        <span className="text-[11px] text-emerald-400 font-mono font-medium flex items-center gap-1">
+                        <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono font-medium flex items-center gap-1">
                           <FontAwesomeIcon icon={faCheck} />
                           Đã chi tiền ({new Date(selectedReturn.paymentSettledAt).toLocaleTimeString('vi-VN')})
                         </span>
                       ) : (
-                        <span className="text-[11px] text-amber-400 font-mono font-medium">Chờ chi tiền</span>
+                        <span className="text-[11px] text-amber-700 dark:text-amber-400 font-mono font-medium">Chờ chi tiền</span>
                       )}
                     </div>
 
-                    <div className="bg-[#121824] p-3 rounded-lg border border-white/[0.06] text-xs space-y-2 mb-3">
+                    <div className="bg-white dark:bg-[#121824] p-3 rounded-lg border border-slate-200 dark:border-white/[0.06] text-xs space-y-2 mb-3">
                       <div className="flex justify-between">
                         <span className="text-slate-400">Số tiền hoàn trả khách (sau khấu trừ):</span>
                         <span className="font-mono text-cyan-400 font-bold text-sm">
@@ -2190,7 +2195,7 @@ function ReturnsManagementContent() {
                       </div>
 
                       {!selectedReturn.paymentSettledAt && (
-                        <div className="pt-2 border-t border-white/[0.06] flex items-center gap-3">
+                        <div className="pt-2 border-t border-slate-200 dark:border-white/[0.06] flex items-center gap-3">
                           <label className="text-[11px] text-slate-400">Hình thức hoàn:</label>
                           <label className={`flex items-center gap-1.5 text-xs text-slate-200 ${canCashierAction ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}>
                             <input
@@ -2221,11 +2226,11 @@ function ReturnsManagementContent() {
 
                       {/* Trạng thái phát tín hiệu gọi kho khi đã chi tiền */}
                       {selectedReturn.paymentSettledAt && (
-                        <div className="pt-2 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-[11px] text-emerald-300 flex items-center gap-1.5">
+                        <div className="pt-2 border-t border-slate-200 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-[11px] text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                             <span>
-                              Đã hoàn tiền cho khách! Đã phát thông báo gọi Thủ kho ra quầy tiếp nhận cỗ máy cũ (Serial: <strong className="font-mono text-white">{selectedReturn.oldSerial?.serialNumber || selectedReturn.oldSerialNumberId}</strong>).
+                              Đã hoàn tiền cho khách! Đã phát thông báo gọi Thủ kho ra quầy tiếp nhận cỗ máy cũ (Serial: <strong className="font-mono text-slate-900 dark:text-white">{selectedReturn.oldSerial?.serialNumber || selectedReturn.oldSerialNumberId}</strong>).
                             </span>
                           </div>
                           {!selectedReturn.warehouseOldConfirmedAt && canCashierAction && (
@@ -2233,7 +2238,7 @@ function ReturnsManagementContent() {
                               type="button"
                               disabled={submittingComplete}
                               onClick={() => handleHandoverAction('cashier_call_warehouse_for_refund')}
-                              className="px-2.5 py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 text-[11px] font-medium transition flex items-center gap-1 cursor-pointer"
+                              className="px-2.5 py-1 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 text-[11px] font-medium transition flex items-center gap-1 cursor-pointer"
                               title="Bấm để phát lại tín hiệu nhắc Thủ kho ra quầy nhận máy"
                             >
                               <FontAwesomeIcon icon={faClock} />
@@ -2257,15 +2262,15 @@ function ReturnsManagementContent() {
                             type="button"
                             disabled={!isShiftReady || submittingComplete}
                             onClick={() => handleHandoverAction('cashier_settle_payment', { paymentMethod: completePaymentMethod })}
-                            className="w-full py-2 bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 cursor-pointer shadow-md disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="w-full py-2 bg-gradient-to-r from-cyan-600 to-blue-600 text-slate-900 dark:text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 cursor-pointer shadow-md disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faMoneyBillWave} />}
                             <span>Thu Ngân Xác Nhận Chi Tiền Hoàn Trả & Gọi Kho</span>
                           </button>
                         </div>
                       ) : (
-                        <div className="p-3 rounded-xl bg-rose-950/25 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2.5">
-                          <FontAwesomeIcon icon={faLock} className="text-rose-400 text-sm shrink-0" />
+                        <div className="p-3 rounded-xl bg-rose-950/25 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2.5">
+                          <FontAwesomeIcon icon={faLock} className="text-rose-700 dark:text-rose-400 text-sm shrink-0" />
                           <span>
                             <strong>Không có thẩm quyền chi tiền:</strong> Kỹ thuật viên và Thủ kho tuyệt đối không có quyền chi tiền hoàn trả cho khách. Thao tác này chỉ dành riêng cho <strong>Thu Ngân / Bán Hàng</strong> hoặc <strong>Quản Lý</strong>.
                           </span>
@@ -2280,7 +2285,7 @@ function ReturnsManagementContent() {
                       ? 'bg-emerald-950/20 border-emerald-500/30'
                       : selectedReturn.paymentSettledAt
                       ? 'bg-amber-950/20 border-amber-500/40'
-                      : 'bg-[#0b0f17] border-white/[0.08]'
+                      : 'bg-[#F7F4EC] dark:bg-[#0b0f17] border-white/[0.08]'
                   }`}>
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
@@ -2289,17 +2294,17 @@ function ReturnsManagementContent() {
                         }`}>
                           {selectedReturn.warehouseOldConfirmedAt ? '✓' : '2'}
                         </span>
-                        <span className="text-xs font-semibold text-white uppercase tracking-wider">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
                           Bước 2: [Kho] Đối Chiếu Đúng Serial Cũ & Đặt Vào Kho
                         </span>
                       </div>
                       {selectedReturn.warehouseOldConfirmedAt ? (
-                        <span className="text-[11px] text-emerald-400 font-mono font-medium flex items-center gap-1">
+                        <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono font-medium flex items-center gap-1">
                           <FontAwesomeIcon icon={faCheck} />
                           Đã cất vào kho ({new Date(selectedReturn.warehouseOldConfirmedAt).toLocaleTimeString('vi-VN')})
                         </span>
                       ) : selectedReturn.paymentSettledAt ? (
-                        <span className="text-[11px] text-amber-300 font-mono font-medium flex items-center gap-1">
+                        <span className="text-[11px] text-amber-700 dark:text-amber-300 font-mono font-medium flex items-center gap-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
                           Chờ Thủ kho lấy máy & cất kho
                         </span>
@@ -2308,10 +2313,10 @@ function ReturnsManagementContent() {
                       )}
                     </div>
 
-                    <div className="p-2.5 bg-[#121824] border border-white/[0.06] rounded-lg text-xs space-y-1 mb-2.5">
+                    <div className="p-2.5 bg-white dark:bg-[#121824] border border-slate-200 dark:border-white/[0.06] rounded-lg text-xs space-y-1 mb-2.5">
                       <div className="flex justify-between items-center">
                         <span className="text-slate-400">Mã Số Serial Khách Trả Về:</span>
-                        <span className="font-mono text-rose-400 font-bold text-sm">
+                        <span className="font-mono text-rose-700 dark:text-rose-400 font-bold text-sm">
                           {selectedReturn.oldSerial?.serialNumber || selectedReturn.oldSerialNumberId}
                         </span>
                       </div>
@@ -2323,14 +2328,14 @@ function ReturnsManagementContent() {
                     {!selectedReturn.warehouseOldConfirmedAt && (
                       <div className="space-y-2.5 text-xs">
                         {!selectedReturn.paymentSettledAt ? (
-                          <div className="p-2.5 rounded-lg bg-slate-800/60 border border-white/[0.06] text-[11px] text-slate-400 italic flex items-center gap-2">
-                            <FontAwesomeIcon icon={faClock} className="text-xs text-amber-400" />
+                          <div className="p-2.5 rounded-lg bg-slate-800/60 border border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-400 italic flex items-center gap-2">
+                            <FontAwesomeIcon icon={faClock} className="text-xs text-amber-700 dark:text-amber-400" />
                             <span>Đang chờ Bước 1: Thu ngân phải xác nhận hoàn tiền cho khách xong thì mới gọi Thủ kho ra nhận máy.</span>
                           </div>
                         ) : (
                           <>
                             <div className="p-2.5 rounded-lg bg-amber-950/30 border border-amber-500/30 text-[11px] text-amber-200 flex items-center gap-2">
-                              <FontAwesomeIcon icon={faCircleInfo} className="text-xs text-amber-400 shrink-0" />
+                              <FontAwesomeIcon icon={faCircleInfo} className="text-xs text-amber-700 dark:text-amber-400 shrink-0" />
                               <span>
                                 Thu ngân đã hoàn tiền và gọi Kho ra quầy! Thủ kho vui lòng kiểm tra thực tế nắp đáy cỗ máy, chọn phân loại và bấm xác nhận:
                               </span>
@@ -2342,7 +2347,7 @@ function ReturnsManagementContent() {
                                 value={completeItemCondition}
                                 onChange={(e) => setCompleteItemCondition(e.target.value)}
                                 disabled={!canWarehouseAction}
-                                className={`bg-[#0b0f17] border border-white/10 rounded px-2 py-1 text-[11px] text-white ${!canWarehouseAction ? 'opacity-60 cursor-not-allowed' : ''}`}
+                                className={`bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/10 rounded px-2 py-1 text-[11px] text-slate-900 dark:text-white ${!canWarehouseAction ? 'opacity-60 cursor-not-allowed' : ''}`}
                               >
                                 <option value="returned_to_warehouse">Nhập kho hoàn trả (Bình thường)</option>
                                 <option value="defective">Hàng lỗi / Cần sửa chữa</option>
@@ -2354,13 +2359,13 @@ function ReturnsManagementContent() {
                                 type="button"
                                 disabled={submittingComplete}
                                 onClick={() => handleHandoverAction('warehouse_receive_old_serial')}
-                                className="w-full py-2 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 cursor-pointer shadow-md shadow-emerald-500/20"
+                                className="w-full py-2 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-slate-900 dark:text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 cursor-pointer shadow-md shadow-emerald-500/20"
                               >
                                 {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faBoxesStacked} />}
                                 <span>Thủ Kho Xác Nhận Đã Nhận Đúng Serial & Đặt Vào Kho</span>
                               </button>
                             ) : (
-                              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-center gap-2">
+                              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2">
                                 <FontAwesomeIcon icon={faLock} className="text-xs shrink-0" />
                                 <span>Chỉ <strong>Thủ Kho</strong> hoặc <strong>Quản Lý</strong> mới có quyền xác nhận nhận Serial cũ vào kho.</span>
                               </div>
@@ -2381,19 +2386,19 @@ function ReturnsManagementContent() {
                   value={completeNote}
                   onChange={(e) => setCompleteNote(e.target.value)}
                   placeholder="Mã chuẩn chi, ghi chú bàn giao phụ kiện..."
-                  className="w-full bg-[#0b0f17] border border-white/[0.08] rounded-lg p-2 text-xs text-white placeholder-slate-500 focus:outline-none"
+                  className="w-full bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] rounded-lg p-2 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="flex justify-between items-center pt-4 mt-4 border-t border-white/[0.06]">
+            <div className="flex justify-between items-center pt-4 mt-4 border-t border-slate-200 dark:border-white/[0.06]">
               {/* Nút hoàn tất trọn gói nhanh cho Quản lý / Admin */}
               {isManagerOrAdmin && selectedReturn.status !== 'completed' && (
                 <button
                   type="button"
                   disabled={submittingComplete}
                   onClick={() => handleHandoverAction('complete_all')}
-                  className="px-3 py-1.5 bg-purple-500/20 text-purple-300 border border-purple-500/40 rounded-lg text-xs hover:bg-purple-500/30 transition flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-500/40 rounded-lg text-xs hover:bg-purple-500/30 transition flex items-center gap-1.5 cursor-pointer"
                   title="Quản lý xác nhận gộp toàn bộ các bước"
                 >
                   <FontAwesomeIcon icon={faShieldHalved} />
@@ -2416,20 +2421,20 @@ function ReturnsManagementContent() {
       {/* MODAL 4: TẠO PHIẾU ĐỔI TRẢ MỚI (CREATE NEW RETURN) */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#121824] border border-[#d4af37]/40 rounded-2xl w-full max-w-xl p-6 shadow-2xl relative text-slate-200 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-[#121824] border border-[#d4af37]/40 rounded-2xl w-full max-w-xl p-6 shadow-2xl relative text-slate-200 max-h-[90vh] overflow-y-auto">
             <button
               onClick={() => setIsCreateModalOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-900 dark:hover:text-white"
             >
               <FontAwesomeIcon icon={faXmark} className="text-lg" />
             </button>
 
             <div className="flex items-center gap-3 mb-5">
-              <div className="w-10 h-10 rounded-lg bg-[#d4af37]/20 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37]">
+              <div className="w-10 h-10 rounded-lg bg-[#d4af37]/20 border border-[#d4af37]/30 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37]">
                 <FontAwesomeIcon icon={faPlus} />
               </div>
               <div>
-                <h3 className="text-lg font-semibold text-white">Khởi Tạo Phiếu Đổi / Trả Đồng Hồ</h3>
+                <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Khởi Tạo Phiếu Đổi / Trả Đồng Hồ</h3>
                 <p className="text-xs text-slate-400">Áp dụng cho đơn hàng đã hoàn tất (Completed)</p>
               </div>
             </div>
@@ -2457,13 +2462,13 @@ function ReturnsManagementContent() {
                       }
                     }}
                     placeholder="Nhập mã đơn (ORD-...), hoặc số Serial (SN-...), hoặc SĐT khách"
-                    className="flex-1 bg-[#0b0f17] border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/50 font-mono"
+                    className="flex-1 bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/50 font-mono"
                   />
                   <button
                     type="button"
                     onClick={handleLoadOrderSerials}
                     disabled={loadingEligible || !createOrderId.trim()}
-                    className="px-4 py-2 bg-[#d4af37]/20 border border-[#d4af37]/40 text-[#d4af37] rounded-lg text-xs font-semibold hover:bg-[#d4af37]/30 transition disabled:opacity-40 cursor-pointer flex items-center gap-1.5"
+                    className="px-4 py-2 bg-[#d4af37]/20 border border-[#d4af37]/40 text-[#9a741e] dark:text-[#d4af37] rounded-lg text-xs font-semibold hover:bg-[#d4af37]/30 transition disabled:opacity-40 cursor-pointer flex items-center gap-1.5"
                   >
                     {loadingEligible ? (
                       <>
@@ -2479,9 +2484,9 @@ function ReturnsManagementContent() {
                   </button>
                 </div>
                 {eligibleSerials.length > 0 && eligibleSerials[0]?.orderCode && (
-                  <div className="mt-2 p-2 rounded bg-emerald-950/40 border border-emerald-500/30 text-[11px] text-emerald-300 font-mono flex items-center justify-between">
+                  <div className="mt-2 p-2 rounded bg-emerald-950/40 border border-emerald-500/30 text-[11px] text-emerald-700 dark:text-emerald-300 font-mono flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
-                      <FontAwesomeIcon icon={faCheck} className="text-emerald-400 text-xs" />
+                      <FontAwesomeIcon icon={faCheck} className="text-emerald-700 dark:text-emerald-400 text-xs" />
                       <span>Đã nạp thành công đơn hàng gốc: <strong className="text-emerald-200">#{eligibleSerials[0].orderCode}</strong></span>
                     </div>
                     <span className="text-emerald-400/80">({eligibleSerials.length} chiếc đủ điều kiện đổi trả)</span>
@@ -2498,7 +2503,7 @@ function ReturnsManagementContent() {
                   <select
                     value={selectedOldSerialId}
                     onChange={(e) => setSelectedOldSerialId(e.target.value)}
-                    className="w-full bg-[#0b0f17] border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#d4af37]/50"
+                    className="w-full bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#d4af37]/50"
                   >
                     {eligibleSerials.map((s) => (
                       <option key={s.serialId} value={s.serialId}>
@@ -2513,7 +2518,7 @@ function ReturnsManagementContent() {
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">3. Loại Yêu Cầu:</label>
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="flex items-center gap-2 bg-[#0b0f17] p-2.5 rounded-lg border border-white/10 cursor-pointer text-xs">
+                  <label className="flex items-center gap-2 bg-[#F7F4EC] dark:bg-[#0b0f17] p-2.5 rounded-lg border border-slate-200 dark:border-white/10 cursor-pointer text-xs">
                     <input
                       type="radio"
                       name="createType"
@@ -2522,10 +2527,10 @@ function ReturnsManagementContent() {
                       onChange={() => setCreateReturnType('exchange')}
                       className="accent-[#d4af37]"
                     />
-                    <FontAwesomeIcon icon={faRightLeft} className="text-[#d4af37]" />
+                    <FontAwesomeIcon icon={faRightLeft} className="text-[#9a741e] dark:text-[#d4af37]" />
                     <span>Đổi Mẫu Mới (Exchange)</span>
                   </label>
-                  <label className="flex items-center gap-2 bg-[#0b0f17] p-2.5 rounded-lg border border-white/10 cursor-pointer text-xs">
+                  <label className="flex items-center gap-2 bg-[#F7F4EC] dark:bg-[#0b0f17] p-2.5 rounded-lg border border-slate-200 dark:border-white/10 cursor-pointer text-xs">
                     <input
                       type="radio"
                       name="createType"
@@ -2549,7 +2554,7 @@ function ReturnsManagementContent() {
                   value={createReason}
                   onChange={(e) => setCreateReason(e.target.value)}
                   placeholder="Khách muốn lên đời mẫu đắt hơn, hoặc mặt số không vừa cổ tay..."
-                  className="w-full bg-[#0b0f17] border border-white/[0.08] rounded-lg p-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/50"
+                  className="w-full bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] rounded-lg p-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/50"
                 />
               </div>
 
@@ -2561,15 +2566,15 @@ function ReturnsManagementContent() {
                 const sauTruPhi = oldPrice - khauTruAmount;
 
                 return (
-                  <div className="space-y-3.5 pt-3 border-t border-white/[0.08]">
+                  <div className="space-y-3.5 pt-3 border-t border-slate-200 dark:border-white/[0.08]">
                     {/* Khấu Trừ Hao Mòn */}
                     <div>
                       <div className="flex justify-between items-center mb-1.5">
-                        <label className="text-xs font-medium text-[#d4af37] flex items-center gap-1.5">
+                        <label className="text-xs font-medium text-[#9a741e] dark:text-[#d4af37] flex items-center gap-1.5">
                           <FontAwesomeIcon icon={faWrench} className="text-xs" />
                           <span>5. Thẩm Định Kỹ Thuật - Tỷ Lệ Khấu Trừ Hao Mòn:</span>
                         </label>
-                        <span className="text-xs font-bold text-[#d4af37] font-mono px-2 py-0.5 bg-[#d4af37]/15 rounded border border-[#d4af37]/30">
+                        <span className="text-xs font-bold text-[#9a741e] dark:text-[#d4af37] font-mono px-2 py-0.5 bg-[#d4af37]/15 rounded border border-[#d4af37]/30">
                           {createInspectPct}% Khấu trừ
                         </span>
                       </div>
@@ -2592,7 +2597,7 @@ function ReturnsManagementContent() {
                             max={100}
                             value={createInspectPct}
                             onChange={(e) => setCreateInspectPct(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
-                            className="w-full bg-[#0b0f17] border border-white/[0.08] rounded px-2 py-1 text-xs text-white text-right font-mono focus:outline-none focus:border-[#d4af37]/50"
+                            className="w-full bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] rounded px-2 py-1 text-xs text-slate-900 dark:text-white text-right font-mono focus:outline-none focus:border-[#d4af37]/50"
                           />
                           <span className="text-xs text-slate-400">%</span>
                         </div>
@@ -2633,7 +2638,7 @@ function ReturnsManagementContent() {
                         value={createInspectNote}
                         onChange={(e) => setCreateInspectNote(e.target.value)}
                         placeholder="Ví dụ: Vỏ xước dăm nhẹ, kính sapphire không trầy, máy chạy chuẩn sai số +2s/ngày, đầy đủ hộp sổ thẻ..."
-                        className="w-full bg-[#0b0f17] border border-white/[0.08] rounded-lg p-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/50"
+                        className="w-full bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] rounded-lg p-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/50"
                       />
                     </div>
 
@@ -2642,24 +2647,24 @@ function ReturnsManagementContent() {
                       <div className="p-3 bg-gradient-to-br from-[#0b0f17] to-[#121824] border border-[#d4af37]/30 rounded-xl space-y-2 text-xs">
                         <div className="flex items-center justify-between text-slate-300">
                           <span className="flex items-center gap-1.5">
-                            <FontAwesomeIcon icon={faReceipt} className="text-[#d4af37] text-[11px]" />
+                            <FontAwesomeIcon icon={faReceipt} className="text-[#9a741e] dark:text-[#d4af37] text-[11px]" />
                             Giá mua cỗ máy ban đầu:
                           </span>
-                          <span className="font-mono text-white font-medium">{formatVND(oldPrice)}</span>
+                          <span className="font-mono text-slate-900 dark:text-white font-medium">{formatVND(oldPrice)}</span>
                         </div>
 
-                        <div className="flex items-center justify-between text-rose-400">
+                        <div className="flex items-center justify-between text-rose-700 dark:text-rose-400">
                           <span>Khấu trừ hao mòn ({createInspectPct}%):</span>
                           <span className="font-mono font-medium">- {formatVND(khauTruAmount)}</span>
                         </div>
 
-                        <div className="flex items-center justify-between text-emerald-400 pt-1 border-t border-white/[0.06]">
+                        <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400 pt-1 border-t border-slate-200 dark:border-white/[0.06]">
                           <span className="font-semibold">Hạn mức thu hồi cấn trừ máy cũ:</span>
                           <span className="font-mono font-bold text-base">{formatVND(sauTruPhi)}</span>
                         </div>
 
                         <div className="p-2 rounded bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300/90 flex items-start gap-1.5">
-                          <FontAwesomeIcon icon={faCircleInfo} className="text-amber-400 text-xs mt-0.5" />
+                          <FontAwesomeIcon icon={faCircleInfo} className="text-amber-700 dark:text-amber-400 text-xs mt-0.5" />
                           <span>
                             Sau khi Quản lý duyệt định giá, thông tin hạn mức cấn trừ này sẽ tự động chuyển sang cho Nhân viên Sale tại quầy để tư vấn khách chọn mẫu mới và lên đơn tại quầy POS.
                           </span>
@@ -2670,7 +2675,7 @@ function ReturnsManagementContent() {
                 );
               })()}
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-white/[0.06]">
+              <div className="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}
@@ -2704,40 +2709,40 @@ function ReturnsManagementContent() {
       {/* MODAL 5: XEM CHI TIẾT PHIẾU ĐỔI TRẢ (DETAIL MODAL) */}
       {isDetailModalOpen && selectedReturn && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#121824] border border-[#d4af37]/30 rounded-2xl w-full max-w-xl p-6 shadow-2xl relative text-slate-200 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-[#121824] border border-[#d4af37]/30 rounded-2xl w-full max-w-xl p-6 shadow-2xl relative text-slate-200 max-h-[90vh] overflow-y-auto">
             <button
               onClick={() => setIsDetailModalOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-900 dark:hover:text-white"
             >
               <FontAwesomeIcon icon={faXmark} className="text-lg" />
             </button>
 
             <div className="flex items-center gap-3 mb-5">
-              <div className="w-10 h-10 rounded-lg bg-[#d4af37]/20 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37]">
+              <div className="w-10 h-10 rounded-lg bg-[#d4af37]/20 border border-[#d4af37]/30 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37]">
                 <FontAwesomeIcon icon={faRotateLeft} />
               </div>
               <div>
-                <h3 className="text-lg font-semibold text-white">Chi Tiết Hồ Sơ Đổi Trả #{selectedReturn.id}</h3>
+                <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Chi Tiết Hồ Sơ Đổi Trả #{selectedReturn.id}</h3>
                 <p className="text-xs text-slate-400">Đơn hàng #{selectedReturn.order?.orderCode || selectedReturn.orderId} - Khởi tạo ngày {new Date(selectedReturn.createdAt).toLocaleString('vi-VN')}</p>
               </div>
             </div>
 
             {/* Trạng thái hiện tại */}
-            <div className="flex items-center justify-between p-3 bg-[#0b0f17] rounded-xl border border-white/[0.06] mb-4">
+            <div className="flex items-center justify-between p-3 bg-[#F7F4EC] dark:bg-[#0b0f17] rounded-xl border border-slate-200 dark:border-white/[0.06] mb-4">
               <span className="text-xs text-slate-400">Trạng thái hồ sơ:</span>
               <div>{renderStatusBadge(selectedReturn.status)}</div>
             </div>
 
             {/* 4-Step Visual Tracker */}
             <div className="grid grid-cols-4 gap-2 text-center text-[11px] mb-5">
-              <div className="p-2 rounded bg-emerald-950/40 border border-emerald-500/40 text-emerald-300">
+              <div className="p-2 rounded bg-emerald-950/40 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300">
                 <FontAwesomeIcon icon={faCheck} className="block mx-auto mb-1" />
                 1. Khởi Tạo
               </div>
               <div className={`p-2 rounded border ${
                 selectedReturn.inspectedAt
                   ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
-                  : 'bg-[#0b0f17] border-white/10 text-slate-500'
+                  : 'bg-[#F7F4EC] dark:bg-[#0b0f17] border-white/10 text-slate-500'
               }`}>
                 <FontAwesomeIcon icon={selectedReturn.inspectedAt ? faCheck : faClock} className="block mx-auto mb-1" />
                 2. Thẩm Định
@@ -2745,7 +2750,7 @@ function ReturnsManagementContent() {
               <div className={`p-2 rounded border ${
                 selectedReturn.approvedAt
                   ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
-                  : 'bg-[#0b0f17] border-white/10 text-slate-500'
+                  : 'bg-[#F7F4EC] dark:bg-[#0b0f17] border-white/10 text-slate-500'
               }`}>
                 <FontAwesomeIcon icon={selectedReturn.approvedAt ? faCheck : faClock} className="block mx-auto mb-1" />
                 3. Quản Lý Duyệt
@@ -2753,7 +2758,7 @@ function ReturnsManagementContent() {
               <div className={`p-2 rounded border ${
                 selectedReturn.warehouseConfirmedAt
                   ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
-                  : 'bg-[#0b0f17] border-white/10 text-slate-500'
+                  : 'bg-[#F7F4EC] dark:bg-[#0b0f17] border-white/10 text-slate-500'
               }`}>
                 <FontAwesomeIcon icon={selectedReturn.warehouseConfirmedAt ? faCheck : faClock} className="block mx-auto mb-1" />
                 4. Hoàn Tất Kho
@@ -2762,13 +2767,13 @@ function ReturnsManagementContent() {
 
             {/* Thông tin Máy Cũ & Mới */}
             <div className="space-y-3 mb-5 text-xs">
-              <div className="p-3 bg-[#0b0f17] rounded-lg border border-white/[0.06]">
-                <div className="text-[11px] uppercase tracking-wider text-rose-400 font-semibold mb-1">
+              <div className="p-3 bg-[#F7F4EC] dark:bg-[#0b0f17] rounded-lg border border-slate-200 dark:border-white/[0.06]">
+                <div className="text-[11px] uppercase tracking-wider text-rose-700 dark:text-rose-400 font-semibold mb-1">
                   Đồng hồ mang trả
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Mã Serial:</span>
-                  <span className="font-mono text-white font-bold">{selectedReturn.oldSerial?.serialNumber}</span>
+                  <span className="font-mono text-slate-900 dark:text-white font-bold">{selectedReturn.oldSerial?.serialNumber}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Mẫu:</span>
@@ -2781,11 +2786,11 @@ function ReturnsManagementContent() {
               </div>
 
               {selectedReturn.returnType === 'exchange' && (
-                <div className="p-3 bg-[#0b0f17] rounded-lg border border-white/[0.06] space-y-2">
-                  <div className="text-[11px] uppercase tracking-wider text-emerald-400 font-semibold mb-1 flex justify-between items-center">
+                <div className="p-3 bg-[#F7F4EC] dark:bg-[#0b0f17] rounded-lg border border-slate-200 dark:border-white/[0.06] space-y-2">
+                  <div className="text-[11px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-semibold mb-1 flex justify-between items-center">
                     <span>Đồng hồ mới đổi sang {selectedReturn.newSerials && selectedReturn.newSerials.length > 1 ? `(${selectedReturn.newSerials.length} cỗ máy)` : ''}</span>
                     {selectedReturn.exchangeOrder && (
-                      <span className="text-[11px] font-mono text-amber-300 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-600/30">
+                      <span className="text-[11px] font-mono text-amber-700 dark:text-amber-300 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-600/30">
                         Đơn mới: #{selectedReturn.exchangeOrder.orderCode}
                       </span>
                     )}
@@ -2794,10 +2799,10 @@ function ReturnsManagementContent() {
                     ? selectedReturn.newSerials
                     : [selectedReturn.newSerial]
                   ).filter(Boolean).map((ns: any, idx: number) => (
-                    <div key={idx} className="p-2 bg-[#121824] rounded border border-white/[0.04] space-y-1 text-xs">
+                    <div key={idx} className="p-2 bg-white dark:bg-[#121824] rounded border border-slate-200 dark:border-white/[0.04] space-y-1 text-xs">
                       <div className="flex justify-between">
                         <span className="text-slate-400">Mã Serial {idx + 1}:</span>
-                        <span className="font-mono text-emerald-300 font-bold">{ns?.serialNumber}</span>
+                        <span className="font-mono text-emerald-700 dark:text-emerald-300 font-bold">{ns?.serialNumber}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-400">Mẫu:</span>
@@ -2805,7 +2810,7 @@ function ReturnsManagementContent() {
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-400">Giá bán:</span>
-                        <span className="text-white font-medium">{formatVND(ns?.variant?.price)}</span>
+                        <span className="text-slate-900 dark:text-white font-medium">{formatVND(ns?.variant?.price)}</span>
                       </div>
                     </div>
                   ))}
@@ -2814,13 +2819,13 @@ function ReturnsManagementContent() {
             </div>
 
             {/* Bảng hạch toán tài chính */}
-            <div className="p-3 bg-[#0b0f17] rounded-lg border border-amber-500/20 mb-5 space-y-1.5 text-xs">
-              <div className="text-[11px] uppercase tracking-wider text-[#d4af37] font-semibold mb-1">
+            <div className="p-3 bg-[#F7F4EC] dark:bg-[#0b0f17] rounded-lg border border-amber-500/20 mb-5 space-y-1.5 text-xs">
+              <div className="text-[11px] uppercase tracking-wider text-[#9a741e] dark:text-[#d4af37] font-semibold mb-1">
                 Chi Tiết Hạch Toán Tài Chính
               </div>
               <div className="flex justify-between text-slate-400">
                 <span>Tỷ lệ khấu trừ hao mòn máy cũ:</span>
-                <span className="text-amber-400 font-bold">{selectedReturn.phanTramKhauTru}%</span>
+                <span className="text-amber-700 dark:text-amber-400 font-bold">{selectedReturn.phanTramKhauTru}%</span>
               </div>
               <div className="flex justify-between text-slate-400">
                 <span>Số tiền khấu trừ:</span>
@@ -2828,11 +2833,11 @@ function ReturnsManagementContent() {
               </div>
               <div className="flex justify-between text-slate-400">
                 <span>Giá trị máy cũ sau trừ phí:</span>
-                <span className="text-white font-medium">{formatVND(selectedReturn.soTienSauTruPhi)}</span>
+                <span className="text-slate-900 dark:text-white font-medium">{formatVND(selectedReturn.soTienSauTruPhi)}</span>
               </div>
-              <div className="flex justify-between border-t border-white/10 pt-1.5 font-bold text-sm">
+              <div className="flex justify-between border-t border-slate-200 dark:border-white/10 pt-1.5 font-bold text-sm">
                 <span>Số tiền bù thêm / Hoàn tiền:</span>
-                <span className={Number(selectedReturn.soTienBuThemNeuCan) >= 0 ? 'text-emerald-400' : 'text-amber-400'}>
+                <span className={Number(selectedReturn.soTienBuThemNeuCan) >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
                   {selectedReturn.returnType === 'exchange'
                     ? Number(selectedReturn.soTienBuThemNeuCan) >= 0
                       ? `+${formatVND(selectedReturn.soTienBuThemNeuCan)} (Khách bù)`
@@ -2843,21 +2848,21 @@ function ReturnsManagementContent() {
             </div>
 
             {/* Nhân sự thực hiện */}
-            <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-400 mb-4 p-3 bg-[#0b0f17] rounded-lg border border-white/[0.06]">
+            <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-400 mb-4 p-3 bg-[#F7F4EC] dark:bg-[#0b0f17] rounded-lg border border-slate-200 dark:border-white/[0.06]">
               <div>
                 <span className="block text-slate-500 font-medium">Thẩm định viên:</span>
-                <span className="text-white">{selectedReturn.technician?.name || 'Chưa thẩm định'}</span>
+                <span className="text-slate-900 dark:text-white">{selectedReturn.technician?.name || 'Chưa thẩm định'}</span>
               </div>
               <div>
                 <span className="block text-slate-500 font-medium">Quản lý duyệt:</span>
-                <span className="text-white">
+                <span className="text-slate-900 dark:text-white">
                   {selectedReturn.approver?.name ||
                     (selectedReturn.approvedAt ? 'Hệ thống tự duyệt (Min–Max)' : 'Chưa duyệt')}
                 </span>
               </div>
               <div>
                 <span className="block text-slate-500 font-medium">Thủ kho/Thu ngân:</span>
-                <span className="text-white">{selectedReturn.warehouseStaff?.name || 'Chưa nhận kho'}</span>
+                <span className="text-slate-900 dark:text-white">{selectedReturn.warehouseStaff?.name || 'Chưa nhận kho'}</span>
               </div>
             </div>
 
@@ -2877,40 +2882,40 @@ function ReturnsManagementContent() {
       {/* MODAL 6: QUẦY POS SHOWROOM - LÊN ĐƠN ĐỔI SẢN PHẨM MỚI (SALES / CASHIER POS EXCHANGE) */}
       {isPosExchangeModalOpen && selectedReturn && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#101622] border border-[#d4af37]/30 rounded-2xl w-full max-w-5xl max-h-[92vh] overflow-y-auto shadow-2xl relative text-slate-200 p-6">
+          <div className="bg-white dark:bg-[#101622] border border-[#d4af37]/30 rounded-2xl w-full max-w-5xl max-h-[92vh] overflow-y-auto shadow-2xl relative text-slate-200 p-6">
             {/* Close button */}
             <button
               onClick={handleClosePosExchangeModal}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white transition cursor-pointer"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
             >
               <FontAwesomeIcon icon={faXmark} className="text-xl" />
             </button>
 
             {/* Modal Header */}
-            <div className="flex items-center gap-3.5 pb-4 mb-5 border-b border-white/[0.08]">
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#d4af37]/20 to-[#b8972e]/10 border border-[#d4af37]/40 flex items-center justify-center text-[#d4af37] text-lg shadow-lg">
+            <div className="flex items-center gap-3.5 pb-4 mb-5 border-b border-slate-200 dark:border-white/[0.08]">
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#d4af37]/20 to-[#b8972e]/10 border border-[#d4af37]/40 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37] text-lg shadow-lg">
                 <FontAwesomeIcon icon={faCartShopping} />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/30 font-semibold">
+                  <span className="text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded bg-[#d4af37]/15 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/30 font-semibold">
                     Quầy Giao Dịch POS Showroom
                   </span>
                   <span className="text-xs text-slate-400 font-mono">Phiếu Đổi Trả #{selectedReturn.id}</span>
                 </div>
-                <h3 className="font-serif text-lg font-semibold text-white mt-0.5">
+                <h3 className="font-serif text-lg font-semibold text-slate-900 dark:text-white mt-0.5">
                   Lên Đơn Đổi Đồng Hồ Mới & Bàn Giao Quầy POS
                 </h3>
                 <p className="text-xs text-slate-400">
                   Khách hàng:{' '}
-                  <span className="text-white font-medium">
+                  <span className="text-slate-900 dark:text-white font-medium">
                     {selectedReturn.order?.user?.name || selectedReturn.order?.customerName || 'Khách Vãng Lai'}
                   </span>{' '}
                   • SĐT:{' '}
-                  <span className="text-white font-mono font-medium">
+                  <span className="text-slate-900 dark:text-white font-mono font-medium">
                     {selectedReturn.order?.customerPhone || selectedReturn.order?.user?.phone || 'N/A'}
                   </span>{' '}
-                  • Đơn gốc: <span className="text-white font-mono">{selectedReturn.order?.orderCode}</span>
+                  • Đơn gốc: <span className="text-slate-900 dark:text-white font-mono">{selectedReturn.order?.orderCode}</span>
                 </p>
               </div>
             </div>
@@ -2941,19 +2946,19 @@ function ReturnsManagementContent() {
                   {/* CỘT TRÁI: THẨM ĐỊNH MÁY CŨ & HẠN MỨC CẤN TRỪ (5 COLS) */}
                   <div className="lg:col-span-5 space-y-4">
                     {/* Hộp Thông tin máy mang trả */}
-                    <div className="p-4 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-2.5">
-                      <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
+                    <div className="p-4 rounded-xl bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] space-y-2.5">
+                      <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.06] pb-2">
                         <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                          <FontAwesomeIcon icon={faRotateLeft} className="text-[#d4af37]" />
+                          <FontAwesomeIcon icon={faRotateLeft} className="text-[#9a741e] dark:text-[#d4af37]" />
                           Cỗ Máy Thu Hồi Mang Đổi:
                         </span>
-                        <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white/[0.05] text-slate-300">
+                        <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[#F3F0E9] dark:bg-white/[0.05] text-slate-300">
                           {selectedReturn.oldSerial?.serialNumber || selectedReturn.oldSerialNumberId}
                         </span>
                       </div>
 
                       <div className="text-xs space-y-1.5">
-                        <div className="text-white font-serif font-medium">
+                        <div className="text-slate-900 dark:text-white font-serif font-medium">
                           {selectedReturn.oldSerial?.variant?.product?.name || 'Đồng hồ cao cấp'}
                         </div>
                         <div className="text-[11px] text-slate-400">
@@ -2961,7 +2966,7 @@ function ReturnsManagementContent() {
                         </div>
                         <div className="flex justify-between text-slate-400 pt-1">
                           <span>Giá mua ban đầu:</span>
-                          <span className="font-mono text-white font-medium">
+                          <span className="font-mono text-slate-900 dark:text-white font-medium">
                             {formatVND(
                               selectedReturn.giaTriBanDau ||
                                 (Number(selectedReturn.soTienSauTruPhi || 0) +
@@ -2969,7 +2974,7 @@ function ReturnsManagementContent() {
                             )}
                           </span>
                         </div>
-                        <div className="flex justify-between text-rose-400">
+                        <div className="flex justify-between text-rose-700 dark:text-rose-400">
                           <span>Khấu trừ hao mòn ({selectedReturn.phanTramKhauTru}%):</span>
                           <span className="font-mono font-medium">
                             - {formatVND(selectedReturn.giaTriKhauTru || selectedReturn.soTienKhauTruMayCu)}
@@ -2978,26 +2983,26 @@ function ReturnsManagementContent() {
                       </div>
 
                       {/* Ghi chú thẩm định */}
-                      <div className="pt-2 border-t border-white/[0.06] text-[11px] text-slate-400">
+                      <div className="pt-2 border-t border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-400">
                         <span className="font-medium text-slate-300 block mb-0.5">Biên bản kiểm định máy cũ:</span>
-                        <p className="italic bg-black/40 p-2 rounded border border-white/[0.04] text-slate-300">
+                        <p className="italic bg-slate-50 dark:bg-black/40 p-2 rounded border border-slate-200 dark:border-white/[0.04] text-slate-300">
                           "{selectedReturn.inspectionNote || 'Tình trạng máy đạt chuẩn thu hồi theo quy định.'}"
                         </p>
                       </div>
 
                       <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
-                        <span>Kỹ thuật viên: <strong className="text-white">{selectedReturn.technician?.name || 'KTV'}</strong></span>
-                        <span>Phê duyệt: <strong className="text-emerald-400">{selectedReturn.approver?.name || 'Tự động duyệt (Min–Max)'}</strong></span>
+                        <span>Kỹ thuật viên: <strong className="text-slate-900 dark:text-white">{selectedReturn.technician?.name || 'KTV'}</strong></span>
+                        <span>Phê duyệt: <strong className="text-emerald-700 dark:text-emerald-400">{selectedReturn.approver?.name || 'Tự động duyệt (Min–Max)'}</strong></span>
                       </div>
                     </div>
 
                     {/* Hộp Hạn Mức Cấn Trừ Trực Tiếp */}
                     <div className="p-4 rounded-xl bg-gradient-to-br from-emerald-950/30 via-[#0b0f17] to-amber-950/20 border border-emerald-500/30 space-y-2">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                         <FontAwesomeIcon icon={faShieldHalved} />
                         <span>Hạn Mức Thu Hồi Cấn Trừ Máy Cũ (Credit)</span>
                       </div>
-                      <div className="font-mono text-2xl font-bold text-emerald-400 tracking-wide">
+                      <div className="font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-400 tracking-wide">
                         {formatVND(creditAmount)}
                       </div>
                       <p className="text-[11px] text-slate-400 leading-relaxed">
@@ -3009,14 +3014,14 @@ function ReturnsManagementContent() {
                   {/* CỘT PHẢI: QUẦY POS - CHỌN MÁY MỚI & TÍNH TIỀN (7 COLS) */}
                   <div className="lg:col-span-7 space-y-4">
                     {/* Thanh tìm kiếm và chọn máy mới trên showroom */}
-                    <div className="p-4 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-3">
+                    <div className="p-4 rounded-xl bg-[#F7F4EC] dark:bg-[#0b0f17] border border-slate-200 dark:border-white/[0.08] space-y-3">
                       <div className="flex items-center justify-between">
                         <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                          <FontAwesomeIcon icon={faBarcode} className="text-[#d4af37]" />
+                          <FontAwesomeIcon icon={faBarcode} className="text-[#9a741e] dark:text-[#d4af37]" />
                           1. Chọn Cỗ Máy Mới Tại Showroom (Đổi 1 hoặc nhiều):
                         </label>
                         <span className="text-[11px] text-slate-400">
-                          Kho showroom sẵn có: <strong className="text-white">{posExchangeSerials.length}</strong> máy
+                          Kho showroom sẵn có: <strong className="text-slate-900 dark:text-white">{posExchangeSerials.length}</strong> máy
                         </span>
                       </div>
 
@@ -3031,12 +3036,12 @@ function ReturnsManagementContent() {
                           value={posSearchKeyword}
                           onChange={(e) => setPosSearchKeyword(e.target.value)}
                           placeholder="Tìm nhanh theo Số Serial, tên mẫu đồng hồ, mã SKU..."
-                          className="w-full bg-[#121824] border border-white/[0.08] rounded-lg pl-8 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/60"
+                          className="w-full bg-white dark:bg-[#121824] border border-slate-200 dark:border-white/[0.08] rounded-lg pl-8 pr-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/60"
                         />
                       </div>
 
                       {/* Danh sách máy showroom cuộn chọn */}
-                      <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1 border border-white/[0.04] rounded-lg p-1.5 bg-black/30">
+                      <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1 border border-slate-200 dark:border-white/[0.04] rounded-lg p-1.5 bg-black/30">
                         {filteredSerials.length === 0 ? (
                           <div className="py-6 text-center text-xs text-slate-500 italic">
                             Không tìm thấy cỗ máy mới khả dụng nào phù hợp với từ khóa
@@ -3045,6 +3050,18 @@ function ReturnsManagementContent() {
                           filteredSerials.map((s: any) => {
                             const isChosen = posSelectedSerialIds.includes(String(s.id));
                             const sPrice = Number(s.variant?.price || 0);
+                            const isPreOwned =
+                              Boolean(s.variant?.parentVariantId) ||
+                              Boolean(s.variant?.conditionGrade) ||
+                              s.itemCondition === 'pre_owned' ||
+                              s.itemCondition === 'like_new';
+                            const conditionBadgeText = s.variant?.conditionGrade
+                              ? `Hàng Cũ · ${s.variant.conditionGrade}`
+                              : s.itemCondition === 'like_new'
+                              ? 'Like New (99%)'
+                              : s.itemCondition === 'pre_owned' || s.variant?.parentVariantId
+                              ? 'Hàng Đổi Trả / Cũ'
+                              : 'Mới 100%';
 
                             return (
                               <div
@@ -3059,14 +3076,23 @@ function ReturnsManagementContent() {
                                 className={`p-2.5 rounded-lg border transition-all flex items-center justify-between text-xs cursor-pointer ${
                                   isChosen
                                     ? 'bg-[#d4af37]/15 border-[#d4af37]/60 text-white shadow-md'
-                                    : 'bg-[#121824] border-white/[0.06] text-slate-300 hover:border-white/20'
+                                    : 'bg-white dark:bg-[#121824] border-white/[0.06] text-slate-300 hover:border-white/20'
                                 }`}
                               >
                                 <div className="space-y-0.5">
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-mono font-bold text-[#d4af37]">{s.serialNumber}</span>
-                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-white/[0.08] text-slate-300 font-mono">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-mono font-bold text-[#9a741e] dark:text-[#d4af37]">{s.serialNumber}</span>
+                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#F3F0E9] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 font-mono">
                                       {s.variant?.sku}
+                                    </span>
+                                    <span
+                                      className={`text-[10px] px-1.5 py-0.5 rounded font-semibold border ${
+                                        isPreOwned
+                                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
+                                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+                                      }`}
+                                    >
+                                      {conditionBadgeText}
                                     </span>
                                   </div>
                                   <div className="text-[11px] text-slate-300">
@@ -3075,7 +3101,7 @@ function ReturnsManagementContent() {
                                 </div>
 
                                 <div className="flex items-center gap-3">
-                                  <span className="font-mono font-semibold text-emerald-400">
+                                  <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                                     {formatVND(sPrice)}
                                   </span>
                                   <button
@@ -3098,67 +3124,91 @@ function ReturnsManagementContent() {
 
                     {/* Danh sách máy đã chọn trong giỏ đổi */}
                     {selectedSerials.length > 0 && (
-                      <div className="p-3 bg-[#0b0f17] border border-[#d4af37]/20 rounded-xl space-y-2">
-                        <div className="text-xs font-semibold text-white flex items-center justify-between">
+                      <div className="p-3 bg-[#F7F4EC] dark:bg-[#0b0f17] border border-[#b38f28]/25 dark:border-[#d4af37]/20 rounded-xl space-y-2">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-white flex items-center justify-between">
                           <span className="flex items-center gap-1.5">
-                            <FontAwesomeIcon icon={faCartShopping} className="text-[#d4af37]" />
+                            <FontAwesomeIcon icon={faCartShopping} className="text-[#9a741e] dark:text-[#d4af37]" />
                             Giỏ Hàng Đồng Hồ Mới Chọn Đổi ({selectedSerials.length} cỗ máy):
                           </span>
-                          <span className="font-mono text-emerald-400 font-bold">
+                          <span className="font-mono text-emerald-700 dark:text-emerald-400 font-bold">
                             {formatVND(totalNewPrice)}
                           </span>
                         </div>
                         <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
-                          {selectedSerials.map((s: any) => (
+                          {selectedSerials.map((s: any) => {
+                            const isPreOwned =
+                              Boolean(s.variant?.parentVariantId) ||
+                              Boolean(s.variant?.conditionGrade) ||
+                              s.itemCondition === 'pre_owned' ||
+                              s.itemCondition === 'like_new';
+                            const conditionBadgeText = s.variant?.conditionGrade
+                              ? `Hàng Cũ · ${s.variant.conditionGrade}`
+                              : s.itemCondition === 'like_new'
+                              ? 'Like New (99%)'
+                              : s.itemCondition === 'pre_owned' || s.variant?.parentVariantId
+                              ? 'Hàng Đổi Trả / Cũ'
+                              : 'Mới 100%';
+
+                            return (
                             <div
                               key={s.id}
-                              className="flex items-center justify-between text-[11px] bg-black/40 px-2.5 py-1.5 rounded border border-white/[0.04]"
+                              className="flex items-center justify-between text-[11px] bg-slate-50 dark:bg-black/40 px-2.5 py-1.5 rounded border border-slate-200 dark:border-white/[0.04]"
                             >
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono font-bold text-white">{s.serialNumber}</span>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono font-bold text-slate-900 dark:text-white">{s.serialNumber}</span>
+                                <span
+                                  className={`text-[10px] px-1.5 py-0.5 rounded font-semibold border ${
+                                    isPreOwned
+                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
+                                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+                                  }`}
+                                >
+                                  {conditionBadgeText}
+                                </span>
                                 <span className="text-slate-400 truncate max-w-[200px]">
                                   {s.variant?.product?.name}
                                 </span>
                               </div>
                               <div className="flex items-center gap-2">
-                                <span className="font-mono text-emerald-400">{formatVND(s.variant?.price)}</span>
+                                <span className="font-mono text-emerald-700 dark:text-emerald-400">{formatVND(s.variant?.price)}</span>
                                 <button
                                   type="button"
                                   onClick={() =>
                                     setPosSelectedSerialIds((prev) => prev.filter((id) => id !== String(s.id)))
                                   }
-                                  className="text-rose-400 hover:text-rose-300 p-1 cursor-pointer"
+                                  className="text-rose-700 dark:text-rose-400 hover:text-rose-300 p-1 cursor-pointer"
                                   title="Xóa máy này khỏi giỏ đổi"
                                 >
                                   <FontAwesomeIcon icon={faTrash} />
                                 </button>
                               </div>
                             </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     )}
 
                     {/* BẢNG TÍNH TOÁN TÀI CHÍNH POS REALTIME */}
                     <div className="p-4 rounded-xl bg-gradient-to-br from-[#0b0f17] to-[#121824] border border-[#d4af37]/30 space-y-3">
-                      <div className="text-xs font-semibold text-white flex items-center gap-1.5 border-b border-white/[0.06] pb-2">
-                        <FontAwesomeIcon icon={faReceipt} className="text-[#d4af37]" />
+                      <div className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5 border-b border-slate-200 dark:border-white/[0.06] pb-2">
+                        <FontAwesomeIcon icon={faReceipt} className="text-[#9a741e] dark:text-[#d4af37]" />
                         2. Bảng Tính Tiền Bàn Giao Quầy POS:
                       </div>
 
                       <div className="space-y-2 text-xs">
                         <div className="flex justify-between text-slate-300">
                           <span>Tổng giá trị cỗ máy mới ({selectedSerials.length} máy):</span>
-                          <span className="font-mono text-white font-medium">{formatVND(totalNewPrice)}</span>
+                          <span className="font-mono text-slate-900 dark:text-white font-medium">{formatVND(totalNewPrice)}</span>
                         </div>
-                        <div className="flex justify-between text-emerald-400">
+                        <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
                           <span>Khấu trừ cấn trừ cỗ máy cũ:</span>
                           <span className="font-mono font-medium">- {formatVND(creditAmount)}</span>
                         </div>
 
                         {/* Tổng chênh lệch POS */}
-                        <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between">
-                          <span className="font-semibold text-white text-sm">
+                        <div className="pt-2 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
+                          <span className="font-semibold text-slate-900 dark:text-white text-sm">
                             {posDifference > 0
                               ? 'Khách thanh toán bù thêm:'
                               : posDifference < 0
@@ -3181,7 +3231,7 @@ function ReturnsManagementContent() {
 
                       {/* Chọn Phương thức thanh toán nếu có chênh lệch */}
                       {posDifference !== 0 && (
-                        <div className="pt-2 border-t border-white/[0.06] space-y-2">
+                        <div className="pt-2 border-t border-slate-200 dark:border-white/[0.06] space-y-2">
                           <label className="block text-[11px] text-slate-300 font-medium">
                             Phương thức thanh toán khoản chênh lệch:
                           </label>
@@ -3208,7 +3258,7 @@ function ReturnsManagementContent() {
                                 className={`py-2 px-1 rounded-lg border text-xs font-medium flex flex-col items-center gap-1 transition cursor-pointer ${
                                   posPaymentMethod === pm.id
                                     ? 'bg-[#d4af37]/20 border-[#d4af37] text-white shadow-md'
-                                    : 'bg-[#121824] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                                    : 'bg-white dark:bg-[#121824] border-white/[0.08] text-slate-400 hover:text-slate-200'
                                 }`}
                               >
                                 <FontAwesomeIcon icon={pm.icon} className="text-xs" />
@@ -3219,14 +3269,14 @@ function ReturnsManagementContent() {
 
                           {/* Nhập phân bổ Tiền mặt + Chuyển khoản nếu chọn split */}
                           {posPaymentMethod === 'split' && posDifference > 0 && (
-                            <div className="p-3 bg-[#0b0f17] rounded-xl border border-[#d4af37]/35 space-y-2 mt-2">
+                            <div className="p-3 bg-[#F7F4EC] dark:bg-[#0b0f17] rounded-xl border border-[#d4af37]/35 space-y-2 mt-2">
                               <div className="flex items-center justify-between text-xs">
-                                <span className="font-semibold text-amber-300 flex items-center gap-1.5">
+                                <span className="font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                                   <FontAwesomeIcon icon={faRightLeft} className="text-xs" />
                                   Phân Bổ Tiền Mặt & Chuyển Khoản:
                                 </span>
                                 <span className="text-[11px] text-slate-400">
-                                  Tổng cần thu: <strong className="font-mono text-amber-400">{formatVND(posDifference)}</strong>
+                                  Tổng cần thu: <strong className="font-mono text-amber-700 dark:text-amber-400">{formatVND(posDifference)}</strong>
                                 </span>
                               </div>
 
@@ -3242,7 +3292,7 @@ function ReturnsManagementContent() {
                                       step="1000"
                                       value={posSplitCash}
                                       onChange={(e) => setPosSplitCash(Number(e.target.value) || 0)}
-                                      className="w-full bg-[#121824] border border-white/10 rounded-lg p-2 text-xs font-mono text-amber-400 focus:outline-none focus:border-[#d4af37]"
+                                      className="w-full bg-white dark:bg-[#121824] border border-slate-200 dark:border-white/10 rounded-lg p-2 text-xs font-mono text-amber-700 dark:text-amber-400 focus:outline-none focus:border-[#d4af37]"
                                       placeholder="0"
                                     />
                                     <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-500 font-mono">
@@ -3262,7 +3312,7 @@ function ReturnsManagementContent() {
                                       step="1000"
                                       value={posSplitBank}
                                       onChange={(e) => setPosSplitBank(Number(e.target.value) || 0)}
-                                      className="w-full bg-[#121824] border border-white/10 rounded-lg p-2 text-xs font-mono text-cyan-400 focus:outline-none focus:border-cyan-400"
+                                      className="w-full bg-white dark:bg-[#121824] border border-slate-200 dark:border-white/10 rounded-lg p-2 text-xs font-mono text-cyan-400 focus:outline-none focus:border-cyan-400"
                                       placeholder="0"
                                     />
                                     <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-500 font-mono">
@@ -3278,14 +3328,14 @@ function ReturnsManagementContent() {
                                 const diffSplit = posDifference - (cashVal + bankVal);
 
                                 return (
-                                  <div className="flex items-center justify-between pt-1 border-t border-white/[0.04] text-[11px]">
+                                  <div className="flex items-center justify-between pt-1 border-t border-slate-200 dark:border-white/[0.04] text-[11px]">
                                     {Math.abs(diffSplit) === 0 ? (
-                                      <span className="text-emerald-400 font-medium flex items-center gap-1">
+                                      <span className="text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1">
                                         <FontAwesomeIcon icon={faCheck} />
                                         Đã khớp chuẩn 100% số tiền ({formatVND(cashVal)} tiền mặt + {formatVND(bankVal)} CK)
                                       </span>
                                     ) : (
-                                      <span className="text-rose-400 font-medium">
+                                      <span className="text-rose-700 dark:text-rose-400 font-medium">
                                         {diffSplit > 0
                                           ? `Chưa khớp: Còn thiếu ${formatVND(diffSplit)}`
                                           : `Chưa khớp: Vượt quá ${formatVND(Math.abs(diffSplit))}`}
@@ -3319,18 +3369,18 @@ function ReturnsManagementContent() {
                           value={posNote}
                           onChange={(e) => setPosNote(e.target.value)}
                           placeholder="Ví dụ: Khách đổi sang 1 Cartier + 1 Rolex, thanh toán thêm qua quẹt thẻ..."
-                          className="w-full bg-[#121824] border border-white/[0.08] rounded-lg p-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/60"
+                          className="w-full bg-white dark:bg-[#121824] border border-slate-200 dark:border-white/[0.08] rounded-lg p-2 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/60"
                         />
                       </div>
                     </div>
 
                     {/* BANNER 5 BƯỚC BÀN GIAO THỜI GIAN THỰC (REAL-TIME STEPPER) */}
-                    <div className="p-3.5 rounded-xl bg-[#080d15] border border-white/[0.08] space-y-3">
-                      <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
+                    <div className="p-3.5 rounded-xl bg-[#F3F0E9] dark:bg-[#080d15] border border-slate-200 dark:border-white/[0.08] space-y-3">
+                      <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.06] pb-2">
                         <div className="flex items-center gap-2">
                           <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                           <span className="text-xs font-semibold text-slate-200 uppercase tracking-wide flex items-center gap-1.5">
-                            <FontAwesomeIcon icon={faBoxesStacked} className="text-[#d4af37]" />
+                            <FontAwesomeIcon icon={faBoxesStacked} className="text-[#9a741e] dark:text-[#d4af37]" />
                             Tiến Trình Bàn Giao Kho & Quầy (Real-time)
                           </span>
                         </div>
@@ -3346,10 +3396,10 @@ function ReturnsManagementContent() {
                             type="button"
                             disabled={refreshingStatus}
                             onClick={handleRefreshReturnStatus}
-                            className="px-2.5 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 hover:text-white text-[11px] border border-white/[0.08] transition flex items-center gap-1.5 cursor-pointer"
+                            className="px-2.5 py-1 rounded bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 hover:text-slate-900 dark:hover:text-white text-[11px] border border-slate-200 dark:border-white/[0.08] transition flex items-center gap-1.5 cursor-pointer"
                             title="Làm mới trạng thái từ Kho & Hệ thống"
                           >
-                            <FontAwesomeIcon icon={faRotate} className={refreshingStatus ? 'animate-spin text-[#d4af37]' : ''} />
+                            <FontAwesomeIcon icon={faRotate} className={refreshingStatus ? 'animate-spin text-[#9a741e] dark:text-[#d4af37]' : ''} />
                             <span>Làm mới</span>
                           </button>
                         </div>
@@ -3362,7 +3412,7 @@ function ReturnsManagementContent() {
                           className={`p-2.5 rounded-lg border flex flex-col justify-between ${
                             selectedReturn.saleRequestedWarehouseAt
                               ? 'bg-blue-950/20 border-blue-500/40 text-blue-300'
-                              : 'bg-black/40 border-white/[0.06] text-slate-400'
+                              : 'bg-slate-50 dark:bg-black/40 border-white/[0.06] text-slate-400'
                           }`}
                         >
                           <div className="font-semibold flex items-center gap-1.5">
@@ -3394,7 +3444,7 @@ function ReturnsManagementContent() {
                               ? 'bg-emerald-950/30 border-emerald-500/50 text-emerald-300 shadow-sm shadow-emerald-500/10'
                               : selectedReturn.saleRequestedWarehouseAt
                               ? 'bg-amber-950/20 border-amber-500/40 text-amber-300 animate-pulse'
-                              : 'bg-black/40 border-white/[0.06] text-slate-400'
+                              : 'bg-slate-50 dark:bg-black/40 border-white/[0.06] text-slate-400'
                           }`}
                         >
                           <div className="font-semibold flex items-center gap-1.5">
@@ -3427,8 +3477,8 @@ function ReturnsManagementContent() {
                             selectedReturn.saleReceivedSerialAt
                               ? 'bg-emerald-950/30 border-emerald-500/50 text-emerald-300'
                               : selectedReturn.warehouseNewConfirmedAt
-                              ? 'bg-sky-950/25 border-sky-500/40 text-sky-300'
-                              : 'bg-black/40 border-white/[0.06] text-slate-400'
+                              ? 'bg-sky-950/25 border-sky-500/40 text-sky-700 dark:text-sky-300'
+                              : 'bg-slate-50 dark:bg-black/40 border-white/[0.06] text-slate-400'
                           }`}
                         >
                           <div className="font-semibold flex items-center gap-1.5">
@@ -3462,7 +3512,7 @@ function ReturnsManagementContent() {
                               ? 'bg-emerald-950/30 border-emerald-500/50 text-emerald-300'
                               : selectedReturn.saleReceivedSerialAt
                               ? 'bg-amber-950/30 border-amber-500/50 text-amber-300'
-                              : 'bg-black/40 border-white/[0.06] text-slate-400'
+                              : 'bg-slate-50 dark:bg-black/40 border-white/[0.06] text-slate-400'
                           }`}
                         >
                           <div className="font-semibold flex items-center gap-1.5">
@@ -3498,7 +3548,7 @@ function ReturnsManagementContent() {
                               ? 'bg-emerald-950/30 border-emerald-500/50 text-emerald-300'
                               : selectedReturn.warehouseOldConfirmedAt
                               ? 'bg-[#d4af37]/15 border-[#d4af37]/40 text-[#d4af37]'
-                              : 'bg-black/40 border-white/[0.06] text-slate-400'
+                              : 'bg-slate-50 dark:bg-black/40 border-white/[0.06] text-slate-400'
                           }`}
                         >
                           <div className="font-semibold flex items-center gap-1.5">
@@ -3528,8 +3578,8 @@ function ReturnsManagementContent() {
                       {/* Nút Sale xác nhận đã nhận máy từ Kho ngay trên POS (Bước 3) */}
                       {selectedReturn.warehouseNewConfirmedAt && !selectedReturn.saleReceivedSerialAt && (
                         <div className="p-3 rounded-lg bg-emerald-950/20 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-xs text-emerald-300 flex items-center gap-2">
-                            <FontAwesomeIcon icon={faCheckCircle} className="text-emerald-400" />
+                          <div className="text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+                            <FontAwesomeIcon icon={faCheckCircle} className="text-emerald-700 dark:text-emerald-400" />
                             <span>
                               Thủ kho đã đem đúng Serial mới ra quầy! Vui lòng đối chiếu sản phẩm và xác nhận:
                             </span>
@@ -3543,7 +3593,7 @@ function ReturnsManagementContent() {
                                   newSerialIds: posSelectedSerialIds.map(Number),
                                 });
                               }}
-                              className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white hover:brightness-110 transition flex items-center gap-1.5 shadow-md shadow-emerald-500/20 cursor-pointer"
+                              className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-slate-900 dark:text-white hover:brightness-110 transition flex items-center gap-1.5 shadow-md shadow-emerald-500/20 cursor-pointer"
                             >
                               {submittingComplete ? (
                                 <FontAwesomeIcon icon={faSpinner} spin />
@@ -3553,7 +3603,7 @@ function ReturnsManagementContent() {
                               <span>Xác Nhận Đã Nhận Đúng Serial Từ Kho</span>
                             </button>
                           ) : (
-                            <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-center gap-1.5">
+                            <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                               <FontAwesomeIcon icon={faLock} className="text-xs shrink-0" />
                               <span>Đang chờ Nhân viên Bán hàng / Thu ngân nhận máy tại quầy</span>
                             </div>
@@ -3564,10 +3614,10 @@ function ReturnsManagementContent() {
                       {/* Nút Kho xác nhận đã nhận máy cũ vào kho ngay trên POS (Bước 4) */}
                       {selectedReturn.saleReceivedSerialAt && !selectedReturn.warehouseOldConfirmedAt && (
                         <div className="p-3 rounded-lg bg-amber-950/20 border border-amber-500/30 flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-xs text-amber-300 flex items-center gap-2">
-                            <FontAwesomeIcon icon={faBoxesStacked} className="text-amber-400" />
+                          <div className="text-xs text-amber-700 dark:text-amber-300 flex items-center gap-2">
+                            <FontAwesomeIcon icon={faBoxesStacked} className="text-amber-700 dark:text-amber-400" />
                             <span>
-                              Thủ kho tiếp nhận cỗ máy cũ (Serial: <strong className="font-mono text-white">{selectedReturn.oldSerial?.serialNumber || selectedReturn.oldSerialNumberId}</strong>) và xác nhận cất kho an toàn:
+                              Thủ kho tiếp nhận cỗ máy cũ (Serial: <strong className="font-mono text-slate-900 dark:text-white">{selectedReturn.oldSerial?.serialNumber || selectedReturn.oldSerialNumberId}</strong>) và xác nhận cất kho an toàn:
                             </span>
                           </div>
                           {canWarehouseAction ? (
@@ -3587,8 +3637,8 @@ function ReturnsManagementContent() {
                               <span>4. Thủ Kho Xác Nhận Đã Nhận Máy Cũ Vào Kho</span>
                             </button>
                           ) : (
-                            <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-center gap-2">
-                              <FontAwesomeIcon icon={faLock} className="text-xs shrink-0 text-amber-400" />
+                            <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300 flex items-center gap-2">
+                              <FontAwesomeIcon icon={faLock} className="text-xs shrink-0 text-amber-700 dark:text-amber-400" />
                               <span>Đang chờ Thủ kho tiếp nhận máy cũ vào kho (Thu ngân không có quyền duyệt thay Kho)</span>
                             </div>
                           )}
@@ -3609,44 +3659,44 @@ function ReturnsManagementContent() {
                           {!isHandoverReady ? (
                             <div className="p-3 rounded-xl bg-amber-950/20 border border-amber-500/30 text-amber-200 text-xs flex flex-wrap items-center justify-between gap-3">
                               <div className="flex items-center gap-2">
-                                <FontAwesomeIcon icon={faTriangleExclamation} className="text-amber-400 text-sm shrink-0" />
+                                <FontAwesomeIcon icon={faTriangleExclamation} className="text-amber-700 dark:text-amber-400 text-sm shrink-0" />
                                 <span className="leading-relaxed">
                                   {!isStep1Done ? (
                                     <>
                                       <strong>Chưa thể lên đơn:</strong> Vui lòng bấm nút{' '}
-                                      <span className="text-sky-300 font-semibold font-mono">[1. Yêu Cầu Kho Đem Serial Mới Ra Quầy]</span> để gửi lệnh cho Thủ kho trước.
+                                      <span className="text-sky-700 dark:text-sky-300 font-semibold font-mono">[1. Yêu Cầu Kho Đem Serial Mới Ra Quầy]</span> để gửi lệnh cho Thủ kho trước.
                                     </>
                                   ) : !isStep2Done ? (
                                     <>
                                       <strong>Đang chờ Bước 2:</strong> Lệnh đã gửi, đang chờ Thủ kho lấy máy và bấm{' '}
-                                      <span className="text-amber-300 font-semibold">[Xác nhận đã đem serial ra quầy]</span> (Hệ thống tự động đồng bộ ngầm).
+                                      <span className="text-amber-700 dark:text-amber-300 font-semibold">[Xác nhận đã đem serial ra quầy]</span> (Hệ thống tự động đồng bộ ngầm).
                                     </>
                                   ) : !isStep3Done ? (
                                     <>
                                       <strong>Chờ xác nhận Bước 3:</strong> Thủ kho đã đem máy ra, nhân viên Sale vui lòng kiểm tra thực tế và bấm{' '}
-                                      <span className="text-emerald-300 font-semibold">[Xác Nhận Đã Nhận Đúng Serial Từ Kho]</span>.
+                                      <span className="text-emerald-700 dark:text-emerald-300 font-semibold">[Xác Nhận Đã Nhận Đúng Serial Từ Kho]</span>.
                                     </>
                                   ) : (
                                     <>
                                       <strong>Chờ xác nhận Bước 4:</strong> Thủ kho tiếp nhận cỗ máy cũ từ khách trả về và bấm{' '}
-                                      <span className="text-amber-300 font-semibold">[4. Thủ Kho Xác Nhận Đã Nhận Máy Cũ Vào Kho]</span>.
+                                      <span className="text-amber-700 dark:text-amber-300 font-semibold">[4. Thủ Kho Xác Nhận Đã Nhận Máy Cũ Vào Kho]</span>.
                                     </>
                                   )}
                                 </span>
                               </div>
-                              <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0 font-semibold">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0 font-semibold">
                                 {!isStep1Done ? 'Chờ Bước 1' : !isStep2Done ? 'Chờ Bước 2' : !isStep3Done ? 'Chờ Bước 3' : 'Chờ Bước 4'}
                               </span>
                             </div>
                           ) : (
                             <div className="p-3 rounded-xl bg-emerald-950/25 border border-emerald-500/40 text-emerald-200 text-xs flex flex-wrap items-center justify-between gap-3 shadow-sm shadow-emerald-500/10">
                               <div className="flex items-center gap-2">
-                                <FontAwesomeIcon icon={faCheckCircle} className="text-emerald-400 text-sm shrink-0" />
+                                <FontAwesomeIcon icon={faCheckCircle} className="text-emerald-700 dark:text-emerald-400 text-sm shrink-0" />
                                 <span>
-                                  <strong className="text-emerald-300 font-semibold">Đã hoàn tất quy trình 4 bước kiểm định & bàn giao:</strong> Đã kiểm tra đúng cỗ máy mới và cất máy cũ an toàn vào kho, sẵn sàng bấm xác nhận lên đơn đổi và xuất hóa đơn bàn giao cho khách hàng!
+                                  <strong className="text-emerald-700 dark:text-emerald-300 font-semibold">Đã hoàn tất quy trình 4 bước kiểm định & bàn giao:</strong> Đã kiểm tra đúng cỗ máy mới và cất máy cũ an toàn vào kho, sẵn sàng bấm xác nhận lên đơn đổi và xuất hóa đơn bàn giao cho khách hàng!
                                 </span>
                               </div>
-                              <span className="px-2.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0 font-bold flex items-center gap-1">
+                              <span className="px-2.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shrink-0 font-bold flex items-center gap-1">
                                 <FontAwesomeIcon icon={faCheck} />
                                 Đủ Điều Kiện Lên Đơn (Bước 5)
                               </span>
@@ -3711,7 +3761,9 @@ function ReturnsManagementContent() {
                                   posSelectedSerialIds.length === 0 ||
                                   (posPaymentMethod === 'split' &&
                                     posDifference > 0 &&
-                                    Math.abs(Number(posSplitCash || 0) + Number(posSplitBank || 0) - posDifference) > 100)
+                                    (Number(posSplitCash || 0) < 0 ||
+                                      Number(posSplitBank || 0) < 0 ||
+                                      Math.abs(Number(posSplitCash || 0) + Number(posSplitBank || 0) - posDifference) > 100))
                                 }
                                 onClick={handleFinalizePosExchange}
                                 className={`px-5 py-2.5 rounded-lg text-xs font-bold transition flex items-center gap-2 shadow-lg ${
@@ -3759,7 +3811,7 @@ export default function ReturnsManagementPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#070e0a] flex items-center justify-center text-[#d4af37] text-xs font-mono">
+        <div className="min-h-screen bg-[#F3F0E9] dark:bg-[#070e0a] flex items-center justify-center text-[#9a741e] dark:text-[#d4af37] text-xs font-mono">
           Đang tải dữ liệu đổi trả...
         </div>
       }

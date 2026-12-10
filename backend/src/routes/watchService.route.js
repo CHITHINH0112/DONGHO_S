@@ -4,9 +4,6 @@ import {
   createService,
   updateService,
   deleteService,
-  getRepairTickets,
-  createRepairTicket,
-  updateTicketStatus,
   createBooking,
   getBookings,
   updateBookingStatus,
@@ -26,6 +23,7 @@ router.put(
   '/bookings/:id/status',
   verifyToken,
   authorizeRoles('admin', 'staff'),
+  authorizePositions('manager', 'sales', 'technician'),
   requireFields('status'),
   updateBookingStatus
 );
@@ -54,25 +52,6 @@ router.delete(
   authorizeRoles('admin', 'staff'),
   authorizePositions('manager'),
   deleteService
-);
-
-// Quản lý phiếu sửa chữa (Yêu cầu đăng nhập)
-router.get('/repairs/tickets', verifyToken, getRepairTickets);
-
-router.post(
-  '/repairs/tickets',
-  verifyToken,
-  requireFields('serialNumberId', 'serviceId', 'issueDescription'),
-  createRepairTicket
-);
-
-router.put(
-  '/repairs/tickets/:id/status',
-  verifyToken,
-  authorizeRoles('admin', 'staff'),
-  authorizePositions('manager', 'technician'),
-  requireFields('status'),
-  updateTicketStatus
 );
 
 export default router;

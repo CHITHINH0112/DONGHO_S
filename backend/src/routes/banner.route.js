@@ -21,11 +21,12 @@ router.post(
   '/',
   verifyToken,
   authorizeRoles('admin', 'staff'),
+  authorizePositions('manager'),
   requireFields('title'),
   createBanner
 );
-router.put('/:id', verifyToken, authorizeRoles('admin', 'staff'), updateBanner);
-router.patch('/:id/toggle', verifyToken, authorizeRoles('admin', 'staff'), toggleBannerStatus);
+router.put('/:id', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager'), updateBanner);
+router.patch('/:id/toggle', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager'), toggleBannerStatus);
 router.delete('/:id', verifyToken, authorizeRoles('admin', 'staff'), authorizePositions('manager'), deleteBanner);
 
 export default router;

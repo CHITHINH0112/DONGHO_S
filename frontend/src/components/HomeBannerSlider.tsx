@@ -151,7 +151,7 @@ export default function HomeBannerSlider() {
   return (
     <section
       id="boutique-story"
-      className="relative w-full bg-[#fbf9f5] dark:bg-[#050a07] text-foreground dark:text-white overflow-hidden py-6 sm:py-10 transition-colors duration-400"
+      className="relative w-full bg-[#F3F0E9] dark:bg-[#050a07] text-foreground dark:text-white overflow-hidden py-6 sm:py-10 transition-colors duration-400"
     >
       {/* Background Ambient Radial Glow */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[850px] h-[850px] bg-[#006039]/5 dark:bg-[#006039]/12 rounded-full blur-[200px] pointer-events-none" />

@@ -24,6 +24,7 @@ export type PermissionKey =
   | 'STAFF_MANAGE'
   | 'AUDIT_LOGS_VIEW'
   | 'SETTINGS_MANAGE'
+  | 'VOUCHERS_VIEW'
   | 'VOUCHERS_MANAGE'
   | 'SHIPMENTS_MANAGE'
   | 'BANNERS_MANAGE'
@@ -57,6 +58,7 @@ const POSITION_PERMISSIONS: Record<string, PermissionKey[]> = {
     'STAFF_MANAGE',
     'AUDIT_LOGS_VIEW',
     'SETTINGS_MANAGE',
+    'VOUCHERS_VIEW',
     'VOUCHERS_MANAGE',
     'SHIPMENTS_MANAGE',
     'BANNERS_MANAGE',
@@ -76,7 +78,7 @@ const POSITION_PERMISSIONS: Record<string, PermissionKey[]> = {
     'WARRANTIES_VIEW',
     'APPROVALS_VIEW',
     'APPROVALS_REQUEST',
-    'VOUCHERS_MANAGE',
+    'VOUCHERS_VIEW',
     'RETURNS_VIEW',
     'RETURNS_MANAGE',
   ],
@@ -121,7 +123,7 @@ const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
   '/services': 'WARRANTIES_VIEW',
   '/approvals': 'APPROVALS_VIEW',
   '/staff': 'STAFF_MANAGE',
-  '/vouchers': 'VOUCHERS_MANAGE',
+  '/vouchers': 'VOUCHERS_VIEW',
   '/banners': 'BANNERS_MANAGE',
   '/reviews': 'REVIEWS_VIEW',
   '/settings': 'SETTINGS_MANAGE',

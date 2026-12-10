@@ -1,5 +1,6 @@
 import { Op } from 'sequelize';
 import { emitAdminEvent } from './realtime.service.js';
+import { syncSingleProductToPinecone, removeProductFromPinecone } from './aiAdvisor.service.js';
 import {
   sequelize,
   Product,
@@ -184,7 +185,7 @@ export const getProductByIdOrSlug = async (identifier, { isInternal = false } = 
         as: 'variants',
         attributes: isInternal
           ? undefined
-          : ['id', 'parentVariantId', 'productId', 'sku', 'price', 'status', 'conditionGrade', 'mauMatSo', 'mauDayDeo', 'mauNieng', 'createdAt', 'updatedAt'],
+          : ['id', 'parentVariantId', 'productId', 'sku', 'price', 'status', 'conditionGrade', 'mauMatSo', 'mauDayDeo', 'mauNieng'],
         include: [
           {
             model: ProductVariantImage,
@@ -266,7 +267,9 @@ export const createProduct = async (data) => {
     positions: ['sales', 'warehouse', 'technician'],
   });
 
-  return await getProductByIdOrSlug(product.id);
+  syncSingleProductToPinecone(product.id);
+
+  return await getProductByIdOrSlug(product.id, { isInternal: true });
 };
 
 export const updateProduct = async (id, data) => {
@@ -293,7 +296,9 @@ export const updateProduct = async (id, data) => {
     positions: ['sales', 'warehouse', 'technician'],
   });
 
-  return await getProductByIdOrSlug(id);
+  syncSingleProductToPinecone(product.id);
+
+  return await getProductByIdOrSlug(id, { isInternal: true });
 };
 
 export const deleteProduct = async (id) => {
@@ -309,6 +314,8 @@ export const deleteProduct = async (id) => {
     summary: `Đã xóa sản phẩm: ${productName}`,
     positions: ['sales', 'warehouse', 'technician'],
   });
+
+  removeProductFromPinecone(id);
 
   return true;
 };

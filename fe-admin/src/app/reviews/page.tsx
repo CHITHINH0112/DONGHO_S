@@ -10,7 +10,6 @@ import {
   faCheck,
   faEyeSlash,
   faReply,
-  faTrashCan,
   faMagnifyingGlass,
   faRotateRight,
   faSpinner,
@@ -170,34 +169,18 @@ export default function AdminReviewsPage() {
     }
   };
 
-  const handleDelete = async (reviewId: number) => {
-    if (!window.confirm('Bạn chắc chắn muốn xóa vĩnh viễn đánh giá này?')) return;
-    try {
-      setSubmittingId(reviewId);
-      const res = await apiClient.delete(`/reviews/${reviewId}`);
-      if (res.data?.success) {
-        showToast('success', 'Đã xóa đánh giá.');
-        await fetchReviews();
-      }
-    } catch (err: any) {
-      showToast('error', err.response?.data?.message || 'Không thể xóa đánh giá');
-    } finally {
-      setSubmittingId(null);
-    }
-  };
-
   const renderStatusBadge = (status: AdminReviewItem['status']) => {
     switch (status) {
       case 'approved':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
             <FontAwesomeIcon icon={faCircleCheck} className="text-[9px]" />
             Đã Duyệt (Hiển Thị)
           </span>
         );
       case 'hidden':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
             <FontAwesomeIcon icon={faEyeSlash} className="text-[9px]" />
             Đang Ẩn
           </span>
@@ -205,7 +188,7 @@ export default function AdminReviewsPage() {
       case 'pending':
       default:
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
             <FontAwesomeIcon icon={faClock} className="text-[9px]" />
             Chờ Admin Duyệt
           </span>
@@ -231,7 +214,7 @@ export default function AdminReviewsPage() {
               icon={toast.type === 'success' ? faCircleCheck : faTriangleExclamation}
             />
             <span className="text-xs font-medium">{toast.message}</span>
-            <button onClick={() => setToast(null)} className="ml-2 text-stone-300 hover:text-white">
+            <button onClick={() => setToast(null)} className="ml-2 text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white">
               <FontAwesomeIcon icon={faXmark} className="text-xs" />
             </button>
           </div>
@@ -244,7 +227,7 @@ export default function AdminReviewsPage() {
             onClick={() => setStatusFilter('pending')}
             className="text-left luxury-card rounded-xl p-4 border border-amber-500/30 bg-[#09100c] hover:border-amber-400 transition-all cursor-pointer"
           >
-            <span className="text-[11px] text-amber-300 flex items-center gap-1.5 font-medium">
+            <span className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1.5 font-medium">
               <FontAwesomeIcon icon={faClock} className="text-xs" />
               Chờ Admin Duyệt
             </span>
@@ -258,11 +241,11 @@ export default function AdminReviewsPage() {
             onClick={() => setStatusFilter('approved')}
             className="text-left luxury-card rounded-xl p-4 border border-emerald-500/30 bg-[#09100c] hover:border-emerald-400 transition-all cursor-pointer"
           >
-            <span className="text-[11px] text-emerald-300 flex items-center gap-1.5 font-medium">
+            <span className="text-[11px] text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 font-medium">
               <FontAwesomeIcon icon={faCircleCheck} className="text-xs" />
               Đã Duyệt Công Khai
             </span>
-            <p className="text-2xl font-bold text-emerald-400 mt-1 font-mono">
+            <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-1 font-mono">
               {stats.approved}
             </p>
           </button>
@@ -272,11 +255,11 @@ export default function AdminReviewsPage() {
             onClick={() => setStatusFilter('hidden')}
             className="text-left luxury-card rounded-xl p-4 border border-rose-500/30 bg-[#09100c] hover:border-rose-400 transition-all cursor-pointer"
           >
-            <span className="text-[11px] text-rose-300 flex items-center gap-1.5 font-medium">
+            <span className="text-[11px] text-rose-700 dark:text-rose-300 flex items-center gap-1.5 font-medium">
               <FontAwesomeIcon icon={faEyeSlash} className="text-xs" />
               Đang Tạm Ẩn
             </span>
-            <p className="text-2xl font-bold text-rose-400 mt-1 font-mono">
+            <p className="text-2xl font-bold text-rose-700 dark:text-rose-400 mt-1 font-mono">
               {stats.hidden}
             </p>
           </button>
@@ -286,18 +269,18 @@ export default function AdminReviewsPage() {
             onClick={() => setStatusFilter('all')}
             className="text-left luxury-card rounded-xl p-4 border border-[#d4af37]/30 bg-[#09100c] hover:border-[#d4af37] transition-all cursor-pointer"
           >
-            <span className="text-[11px] text-[#d4af37] flex items-center gap-1.5 font-medium">
+            <span className="text-[11px] text-[#9a741e] dark:text-[#d4af37] flex items-center gap-1.5 font-medium">
               <FontAwesomeIcon icon={faAward} className="text-xs" />
               Điểm Trung Bình ({stats.total} đánh giá)
             </span>
-            <p className="text-2xl font-bold text-white mt-1 font-mono">
-              {stats.avgRating.toFixed(1)} <span className="text-sm text-[#d4af37]">/ 5.0</span>
+            <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 font-mono">
+              {stats.avgRating.toFixed(1)} <span className="text-sm text-[#9a741e] dark:text-[#d4af37]">/ 5.0</span>
             </p>
           </button>
         </div>
 
         {/* Filters */}
-        <div className="luxury-card rounded-xl p-3.5 border border-white/[0.08] bg-[#070e0a] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="luxury-card rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.08] bg-[#F3F0E9] dark:bg-[#070e0a] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             {[
               { id: 'all', label: `Tất cả (${stats.total})` },
@@ -322,7 +305,7 @@ export default function AdminReviewsPage() {
             <select
               value={ratingFilter}
               onChange={(e) => setRatingFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg bg-[#040806] border border-white/[0.08] text-xs text-stone-200 focus:outline-none focus:border-[#d4af37]"
+              className="px-3 py-1.5 rounded-lg bg-[#040806] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]"
             >
               <option value="all">Tất cả số sao</option>
               <option value="5">5 Sao</option>
@@ -337,20 +320,20 @@ export default function AdminReviewsPage() {
             <div className="relative w-full sm:w-72">
               <FontAwesomeIcon
                 icon={faMagnifyingGlass}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-xs"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600 dark:text-stone-400 text-xs"
               />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm khách, mẫu, mã đơn, nội dung..."
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#040806] border border-white/[0.08] text-xs text-stone-200 placeholder-stone-500 focus:outline-none focus:border-[#d4af37]"
+                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#040806] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-stone-200 placeholder-stone-500 focus:outline-none focus:border-[#d4af37]"
               />
             </div>
             <button
               type="button"
               onClick={fetchReviews}
-              className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs text-stone-300 flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-600 dark:text-stone-300 flex items-center gap-1.5 cursor-pointer"
             >
               <FontAwesomeIcon icon={faRotateRight} className={loading ? 'fa-spin' : ''} />
               <span>Làm Mới</span>
@@ -360,15 +343,15 @@ export default function AdminReviewsPage() {
 
         {/* Review Cards */}
         {loading ? (
-          <div className="luxury-card rounded-xl p-12 text-center text-stone-400 flex flex-col items-center gap-2 border border-white/[0.08] bg-[#070e0a]">
-            <FontAwesomeIcon icon={faSpinner} className="fa-spin text-2xl text-[#d4af37]" />
+          <div className="luxury-card rounded-xl p-12 text-center text-slate-600 dark:text-stone-400 flex flex-col items-center gap-2 border border-slate-200 dark:border-white/[0.08] bg-[#F3F0E9] dark:bg-[#070e0a]">
+            <FontAwesomeIcon icon={faSpinner} className="fa-spin text-2xl text-[#9a741e] dark:text-[#d4af37]" />
             <p className="text-xs">Đang tải danh sách đánh giá...</p>
           </div>
         ) : reviews.length === 0 ? (
-          <div className="luxury-card rounded-xl p-12 text-center text-stone-400 border border-white/[0.08] bg-[#070e0a] space-y-2">
+          <div className="luxury-card rounded-xl p-12 text-center text-slate-600 dark:text-stone-400 border border-slate-200 dark:border-white/[0.08] bg-[#F3F0E9] dark:bg-[#070e0a] space-y-2">
             <FontAwesomeIcon icon={faStar} className="text-2xl text-[#d4af37]/50" />
-            <p className="text-sm font-medium text-white">Không có đánh giá nào khớp bộ lọc</p>
-            <p className="text-xs text-stone-500">
+            <p className="text-sm font-medium text-slate-900 dark:text-white">Không có đánh giá nào khớp bộ lọc</p>
+            <p className="text-xs text-slate-500 dark:text-stone-500">
               Khi khách hàng hoàn tất đơn hàng và gửi đánh giá, bạn có thể kiểm duyệt và phản hồi tại đây.
             </p>
           </div>
@@ -379,29 +362,29 @@ export default function AdminReviewsPage() {
               return (
                 <div
                   key={rev.id}
-                  className="luxury-card rounded-xl p-4 sm:p-5 border border-white/[0.08] bg-[#070e0a] space-y-3"
+                  className="luxury-card rounded-xl p-4 sm:p-5 border border-slate-200 dark:border-white/[0.08] bg-[#F3F0E9] dark:bg-[#070e0a] space-y-3"
                 >
-                  <div className="flex flex-col md:flex-row md:items-start justify-between gap-3 pb-3 border-b border-white/[0.06]">
+                  <div className="flex flex-col md:flex-row md:items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-white/[0.06]">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-white text-sm">
+                        <span className="font-semibold text-slate-900 dark:text-white text-sm">
                           {rev.user?.name || 'Khách hàng'}
                         </span>
                         {rev.user?.email && (
-                          <span className="text-[11px] font-mono text-stone-500">
+                          <span className="text-[11px] font-mono text-slate-500 dark:text-stone-500">
                             ({rev.user.email})
                           </span>
                         )}
                         {renderStatusBadge(rev.status)}
                         {rev.editedAt && (
-                          <span className="text-[10px] font-mono text-stone-400">
+                          <span className="text-[10px] font-mono text-slate-600 dark:text-stone-400">
                             • Đã sửa bởi khách
                           </span>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-stone-400 font-mono">
-                        <span className="text-[#d4af37] font-semibold">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-stone-400 font-mono">
+                        <span className="text-[#9a741e] dark:text-[#d4af37] font-semibold">
                           {rev.product?.name || `Sản phẩm #${rev.productId}`}
                         </span>
                         <span>•</span>
@@ -426,7 +409,7 @@ export default function AdminReviewsPage() {
                           className={`text-xs ${s <= rev.rating ? 'text-[#d4af37]' : 'text-stone-700'}`}
                         />
                       ))}
-                      <span className="ml-1.5 font-mono text-xs font-bold text-[#d4af37]">
+                      <span className="ml-1.5 font-mono text-xs font-bold text-[#9a741e] dark:text-[#d4af37]">
                         {rev.rating}/5
                       </span>
                     </div>
@@ -435,21 +418,21 @@ export default function AdminReviewsPage() {
                   {/* Content */}
                   <div className="space-y-2">
                     {rev.title && (
-                      <h4 className="text-sm font-medium text-stone-100">{rev.title}</h4>
+                      <h4 className="text-sm font-medium text-slate-900 dark:text-stone-100">{rev.title}</h4>
                     )}
                     {rev.comment ? (
-                      <p className="text-xs text-stone-300 leading-relaxed whitespace-pre-line">
+                      <p className="text-xs text-slate-600 dark:text-stone-300 leading-relaxed whitespace-pre-line">
                         {rev.comment}
                       </p>
                     ) : (
-                      <p className="text-xs text-stone-500 italic">(Khách không để lại lời bình luận)</p>
+                      <p className="text-xs text-slate-500 dark:text-stone-500 italic">(Khách không để lại lời bình luận)</p>
                     )}
 
                     {/* Attached Images */}
                     {Array.isArray(rev.images) && rev.images.length > 0 && (
                       <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <span className="text-[10px] font-mono text-stone-400 flex items-center gap-1">
-                          <FontAwesomeIcon icon={faImage} className="text-[#d4af37]" />
+                        <span className="text-[10px] font-mono text-slate-600 dark:text-stone-400 flex items-center gap-1">
+                          <FontAwesomeIcon icon={faImage} className="text-[#9a741e] dark:text-[#d4af37]" />
                           Ảnh thực tế:
                         </span>
                         {rev.images.map((imgUrl, idx) => {
@@ -459,7 +442,7 @@ export default function AdminReviewsPage() {
                               key={idx}
                               type="button"
                               onClick={() => setPreviewPhoto(fullUrl)}
-                              className="w-14 h-14 rounded-lg bg-black/50 border border-white/[0.1] hover:border-[#d4af37] overflow-hidden cursor-zoom-in"
+                              className="w-14 h-14 rounded-lg bg-black/50 border border-slate-200 dark:border-white/[0.1] hover:border-[#d4af37] overflow-hidden cursor-zoom-in"
                             >
                               <img
                                 src={fullUrl}
@@ -474,23 +457,23 @@ export default function AdminReviewsPage() {
 
                     {/* Admin Reply */}
                     {rev.adminReply && (
-                      <div className="p-3 rounded-lg bg-[#0a1811] border border-[#d4af37]/20 text-xs space-y-1">
-                        <span className="text-[10px] font-mono text-[#d4af37] font-semibold block">
+                      <div className="p-3 rounded-lg bg-[#0a1811] border border-[#b38f28]/25 dark:border-[#d4af37]/20 text-xs space-y-1">
+                        <span className="text-[10px] font-mono text-[#9a741e] dark:text-[#d4af37] font-semibold block">
                           Phản hồi Concierge ({rev.replyAdmin?.name || 'Admin'}):
                         </span>
-                        <p className="text-stone-300">{rev.adminReply}</p>
+                        <p className="text-slate-600 dark:text-stone-300">{rev.adminReply}</p>
                       </div>
                     )}
                   </div>
 
                   {/* Actions */}
-                  <div className="pt-2 border-t border-white/[0.05] flex flex-wrap items-center justify-end gap-2">
+                  <div className="pt-2 border-t border-slate-200 dark:border-white/[0.05] flex flex-wrap items-center justify-end gap-2">
                     {rev.status !== 'approved' && (
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleQuickStatus(rev.id, 'approved')}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/35 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                       >
                         <FontAwesomeIcon icon={faCheck} className="text-[11px]" />
                         <span>Duyệt Hiển Thị</span>
@@ -502,7 +485,7 @@ export default function AdminReviewsPage() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleQuickStatus(rev.id, 'hidden')}
-                        className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                        className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                       >
                         <FontAwesomeIcon icon={faEyeSlash} className="text-[11px]" />
                         <span>Ẩn Đánh Giá</span>
@@ -519,20 +502,10 @@ export default function AdminReviewsPage() {
                           adminReply: rev.adminReply || '',
                         });
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#d4af37] border border-[#d4af37]/35 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                      className="px-3 py-1.5 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/35 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                     >
                       <FontAwesomeIcon icon={faReply} className="text-[11px]" />
                       <span>{rev.adminReply ? 'Sửa Phản Hồi' : 'Phản Hồi & Duyệt'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => handleDelete(rev.id)}
-                      className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-red-500/25 text-stone-400 hover:text-red-300 border border-white/[0.08] text-xs inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
-                      title="Xóa đánh giá"
-                    >
-                      <FontAwesomeIcon icon={faTrashCan} className="text-[11px]" />
                     </button>
                   </div>
                 </div>
@@ -544,20 +517,20 @@ export default function AdminReviewsPage() {
         {/* Modal Phản Hồi & Duyệt */}
         {moderatingItem && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-            <div className="luxury-card rounded-2xl w-full max-w-md border border-[#d4af37]/30 bg-[#070e0a] shadow-2xl p-6 text-stone-200 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+            <div className="luxury-card rounded-2xl w-full max-w-md border border-[#d4af37]/30 bg-[#F3F0E9] dark:bg-[#070e0a] shadow-2xl p-6 text-slate-900 dark:text-stone-200 space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/[0.08]">
                 <div>
-                  <h3 className="text-base font-semibold text-white">
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                     Kiểm Duyệt & Phản Hồi Concierge
                   </h3>
-                  <p className="text-xs text-stone-400">
+                  <p className="text-xs text-slate-600 dark:text-stone-400">
                     Khách: {moderatingItem.user?.name} • {moderatingItem.rating}★
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setModeratingItem(null)}
-                  className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+                  className="p-2 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
                 >
                   <FontAwesomeIcon icon={faXmark} />
                 </button>
@@ -565,7 +538,7 @@ export default function AdminReviewsPage() {
 
               <form onSubmit={handleSubmitModerateModal} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-stone-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Trạng Thái Hiển Thị
                   </label>
                   <select
@@ -576,7 +549,7 @@ export default function AdminReviewsPage() {
                         status: e.target.value as any,
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-lg bg-[#030604] border border-white/[0.1] text-xs text-stone-200 focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 rounded-lg bg-[#030604] border border-slate-200 dark:border-white/[0.1] text-xs text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]"
                   >
                     <option value="approved">Đã Duyệt (Hiển thị công khai)</option>
                     <option value="pending">Chờ Duyệt</option>
@@ -585,7 +558,7 @@ export default function AdminReviewsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-stone-300 mb-1">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Lời Phản Hồi Chính Thức Từ Cửa Hàng
                   </label>
                   <textarea
@@ -598,15 +571,15 @@ export default function AdminReviewsPage() {
                       }))
                     }
                     placeholder="Cảm ơn Quý khách đã tin tưởng lựa chọn kiệt tác thời gian..."
-                    className="w-full px-3 py-2 rounded-lg bg-[#030604] border border-white/[0.1] text-xs text-stone-200 focus:outline-none focus:border-[#d4af37] resize-none"
+                    className="w-full px-3 py-2 rounded-lg bg-[#030604] border border-slate-200 dark:border-white/[0.1] text-xs text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37] resize-none"
                   />
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.08]">
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-white/[0.08]">
                   <button
                     type="button"
                     onClick={() => setModeratingItem(null)}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-xs text-stone-300 cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-xs text-slate-600 dark:text-stone-300 cursor-pointer"
                   >
                     Hủy
                   </button>
@@ -636,7 +609,7 @@ export default function AdminReviewsPage() {
             <img
               src={previewPhoto}
               alt="Ảnh đánh giá"
-              className="max-w-2xl max-h-[85vh] object-contain rounded-xl border border-white/10"
+              className="max-w-2xl max-h-[85vh] object-contain rounded-xl border border-slate-200 dark:border-white/10"
             />
           </div>
         )}

@@ -42,7 +42,7 @@ class SepayService {
   verifyApiKey(authHeader) {
     const configuredKey = process.env.SEPAY_API_KEY;
     if (!configuredKey || configuredKey.trim() === '') {
-      return true; // Cho phép chế độ development nếu chưa cấu hình key
+      return false; // Fail-closed nếu chưa cấu hình SEPAY_API_KEY
     }
 
     if (!authHeader) return false;
@@ -68,11 +68,11 @@ class SepayService {
       referenceCode = '',
     } = payload;
 
-    // Chỉ xử lý các giao dịch nhận tiền vào tài khoản
-    if (transferType !== 'in' && Number(transferAmount) <= 0) {
+    // Chỉ xử lý các giao dịch nhận tiền vào tài khoản với số tiền dương
+    if (transferType !== 'in' || Number(transferAmount) <= 0) {
       return {
         success: false,
-        message: 'Giao dịch không phải thu tiền vào (transferType != in)',
+        message: 'Giao dịch không phải thu tiền vào hợp lệ',
       };
     }
 
@@ -124,23 +124,32 @@ class SepayService {
     const overpaidAmount = isOverpaid ? (transferNum - expectedAmount) : 0;
 
     if (isUnderpaid) {
-      // Khách chuyển thiếu tiền: Cập nhật partially_paid, KHÔNG duyệt đơn completed/paid
-      if (matchedOrder) {
-        matchedOrder.paymentStatus = 'partially_paid';
-        await matchedOrder.save();
+      // Khách chuyển thiếu tiền: Cập nhật partially_paid nếu đơn chưa thanh toán đủ và chưa hủy
+      const txRef = referenceCode || `SEPAY_${sepayTransactionId || Date.now()}`;
+      if (
+        matchedOrder &&
+        !['paid', 'refunded'].includes(matchedOrder.paymentStatus) &&
+        matchedOrder.orderStatus !== 'cancelled'
+      ) {
+        const existingTx = await PaymentTransaction.findOne({
+          where: { orderId: matchedOrder.id, referenceCode: txRef },
+        });
+        if (!existingTx) {
+          matchedOrder.paymentStatus = 'partially_paid';
+          await matchedOrder.save();
 
-        // Ghi log vào PaymentTransaction để quản lý tài chính ghi nhận số tiền đã vào
-        try {
-          await PaymentTransaction.create({
-            orderId: matchedOrder.id,
-            transactionType: 'in',
-            paymentMethod: 'bank_transfer',
-            amount: transferNum,
-            referenceCode: referenceCode || `SEPAY_${sepayTransactionId || Date.now()}`,
-            note: `[THANH TOÁN THIẾU] Nhận ${transferNum.toLocaleString('vi-VN')}₫ trên tổng ${expectedAmount.toLocaleString('vi-VN')}₫ (Còn thiếu ${remainingAmount.toLocaleString('vi-VN')}₫) - GD #${referenceCode || sepayTransactionId}`,
-          });
-        } catch (logErr) {
-          console.warn('[SePay Warning] Không thể ghi log PaymentTransaction:', logErr.message);
+          try {
+            await PaymentTransaction.create({
+              orderId: matchedOrder.id,
+              transactionType: 'in',
+              paymentMethod: 'bank_transfer',
+              amount: transferNum,
+              referenceCode: txRef,
+              note: `[THANH TOÁN THIẾU] Nhận ${transferNum.toLocaleString('vi-VN')}₫ trên tổng ${expectedAmount.toLocaleString('vi-VN')}₫ (Còn thiếu ${remainingAmount.toLocaleString('vi-VN')}₫) - GD #${txRef}`,
+            });
+          } catch (logErr) {
+            console.warn('[SePay Warning] Không thể ghi log PaymentTransaction:', logErr.message);
+          }
         }
       }
 

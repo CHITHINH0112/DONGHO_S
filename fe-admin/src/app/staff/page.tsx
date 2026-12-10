@@ -29,6 +29,7 @@ import {
   faPenToSquare,
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
+import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 import { isValidVietnamPhone, normalizeVietnamPhone } from '@/utils/phoneValidator';
 
 interface UserAddress {
@@ -210,6 +211,10 @@ export default function AccountManagementPage() {
     fetchData();
   }, []);
 
+  useRealtimeSync(['staff'], () => {
+    fetchData();
+  }, { debounceMs: 350 });
+
   // Xử lý tạo nhân viên mới
   const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -307,19 +312,19 @@ export default function AccountManagementPage() {
       case 'manager':
         return {
           label: 'Tổng Quản Lý Boutique',
-          badge: 'bg-[#d4af37]/15 text-[#d4af37] border-[#d4af37]/35',
+          badge: 'bg-[#d4af37]/15 text-[#9a741e] dark:text-[#d4af37] border-[#d4af37]/35',
           icon: faCrown,
         };
       case 'warehouse':
         return {
           label: 'Quản Lý Kho & Serial',
-          badge: 'bg-amber-500/15 text-amber-400 border-amber-500/35',
+          badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/35',
           icon: faBoxesStacked,
         };
       case 'sales':
         return {
           label: 'Tư Vấn & Thu Ngân',
-          badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
+          badge: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/35',
           icon: faCashRegister,
         };
       case 'technician':
@@ -331,7 +336,7 @@ export default function AccountManagementPage() {
       default:
         return {
           label: 'Nhân Viên Nội Bộ',
-          badge: 'bg-stone-500/15 text-stone-300 border-stone-500/35',
+          badge: 'bg-stone-500/15 text-slate-600 dark:text-stone-300 border-stone-500/35',
           icon: faUserTie,
         };
     }
@@ -350,18 +355,18 @@ export default function AccountManagementPage() {
     if (tierName.includes('vip') || tierName.includes('diamond') || tierName.includes('kim cương')) {
       return {
         name: tier?.name || 'VIP Diamond',
-        badge: 'bg-[#d4af37]/20 text-[#d4af37] border-[#d4af37]/40 shadow-[0_0_12px_rgba(212,175,55,0.25)]',
+        badge: 'bg-[#d4af37]/20 text-[#9a741e] dark:text-[#d4af37] border-[#d4af37]/40 shadow-[0_0_12px_rgba(212,175,55,0.25)]',
         icon: faCrown,
-        iconColor: 'text-[#d4af37]',
+        iconColor: 'text-[#9a741e] dark:text-[#d4af37]',
         discountText: discount > 0 ? `Ưu đãi -${discount}%` : null,
       };
     }
     if (tierName.includes('vàng') || tierName.includes('gold')) {
       return {
         name: tier?.name || 'Hạng Vàng',
-        badge: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+        badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35',
         icon: faCrown,
-        iconColor: 'text-amber-400',
+        iconColor: 'text-amber-700 dark:text-amber-400',
         discountText: discount > 0 ? `Ưu đãi -${discount}%` : null,
       };
     }
@@ -376,9 +381,9 @@ export default function AccountManagementPage() {
     }
     return {
       name: tier?.name || 'Thành Viên Mới',
-      badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+      badge: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
       icon: faUsers,
-      iconColor: 'text-emerald-400',
+      iconColor: 'text-emerald-700 dark:text-emerald-400',
       discountText: discount > 0 ? `Ưu đãi -${discount}%` : 'Tiêu chuẩn',
     };
   };
@@ -457,25 +462,25 @@ export default function AccountManagementPage() {
 
         {/* KPI Cards Thống kê tài khoản */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="luxury-card rounded-xl p-4 border border-white/[0.08] bg-[#08100c]">
-            <div className="flex items-center justify-between text-stone-400 text-xs">
+          <div className="luxury-card rounded-xl p-4 border border-slate-200 dark:border-white/[0.08] bg-[#08100c]">
+            <div className="flex items-center justify-between text-slate-600 dark:text-stone-400 text-xs">
               <span>Tổng Khách Hàng</span>
-              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
                 <FontAwesomeIcon icon={faUsers} />
               </div>
             </div>
-            <p className="text-2xl font-bold font-mono text-white mt-2">{customers.length}</p>
-            <span className="text-[10px] text-emerald-400 mt-1 block">Tài khoản mua hàng</span>
+            <p className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-2">{customers.length}</p>
+            <span className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-1 block">Tài khoản mua hàng</span>
           </div>
 
-          <div className="luxury-card rounded-xl p-4 border border-white/[0.08] bg-[#08100c]">
-            <div className="flex items-center justify-between text-stone-400 text-xs">
+          <div className="luxury-card rounded-xl p-4 border border-slate-200 dark:border-white/[0.08] bg-[#08100c]">
+            <div className="flex items-center justify-between text-slate-600 dark:text-stone-400 text-xs">
               <span>Khách VIP & Thân Thiết</span>
-              <div className="w-8 h-8 rounded-lg bg-[#d4af37]/10 text-[#d4af37] flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-[#d4af37]/10 text-[#9a741e] dark:text-[#d4af37] flex items-center justify-center">
                 <FontAwesomeIcon icon={faCrown} />
               </div>
             </div>
-            <p className="text-2xl font-bold font-mono text-white mt-2">
+            <p className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-2">
               {
                 customers.filter((c) => {
                   const t = (c.tier?.name || '').toLowerCase();
@@ -489,36 +494,36 @@ export default function AccountManagementPage() {
                 }).length
               }
             </p>
-            <span className="text-[10px] text-[#d4af37] mt-1 block">Hạng Vàng & VIP CRM</span>
+            <span className="text-[10px] text-[#9a741e] dark:text-[#d4af37] mt-1 block">Hạng Vàng & VIP CRM</span>
           </div>
 
-          <div className="luxury-card rounded-xl p-4 border border-white/[0.08] bg-[#08100c]">
-            <div className="flex items-center justify-between text-stone-400 text-xs">
+          <div className="luxury-card rounded-xl p-4 border border-slate-200 dark:border-white/[0.08] bg-[#08100c]">
+            <div className="flex items-center justify-between text-slate-600 dark:text-stone-400 text-xs">
               <span>Tổng Nhân Sự</span>
               <div className="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-400 flex items-center justify-center">
                 <FontAwesomeIcon icon={faUserTie} />
               </div>
             </div>
-            <p className="text-2xl font-bold font-mono text-white mt-2">{staffList.length}</p>
+            <p className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-2">{staffList.length}</p>
             <span className="text-[10px] text-sky-400 mt-1 block">Toàn chuỗi Boutique</span>
           </div>
 
-          <div className="luxury-card rounded-xl p-4 border border-white/[0.08] bg-[#08100c]">
-            <div className="flex items-center justify-between text-stone-400 text-xs">
+          <div className="luxury-card rounded-xl p-4 border border-slate-200 dark:border-white/[0.08] bg-[#08100c]">
+            <div className="flex items-center justify-between text-slate-600 dark:text-stone-400 text-xs">
               <span>Thủ Kho & Serial</span>
-              <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-400 flex items-center justify-center">
                 <FontAwesomeIcon icon={faBoxesStacked} />
               </div>
             </div>
-            <p className="text-2xl font-bold font-mono text-white mt-2">
+            <p className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-2">
               {staffList.filter((s) => s.position === 'warehouse').length}
             </p>
-            <span className="text-[10px] text-amber-400 mt-1 block">Bộ phận kiểm kho</span>
+            <span className="text-[10px] text-amber-700 dark:text-amber-400 mt-1 block">Bộ phận kiểm kho</span>
           </div>
         </div>
 
         {/* Tab Controls & Actions */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 border-b border-slate-200 dark:border-white/[0.08] pb-4">
           {/* Tabs */}
           <div className="flex items-center gap-2">
             <button
@@ -529,12 +534,12 @@ export default function AccountManagementPage() {
               className={`px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
                 activeTab === 'customers'
                   ? 'bg-gradient-to-r from-[#00844e] to-[#006039] text-white shadow-lg shadow-emerald-950/40 border border-emerald-400/30'
-                  : 'bg-white/[0.04] text-stone-400 hover:text-white border border-white/[0.08]'
+                  : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700 hover:text-slate-950 border border-slate-300/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] dark:text-stone-100 dark:hover:text-white dark:border-white/20'
               }`}
             >
               <FontAwesomeIcon icon={faUsers} />
               <span>Tài Khoản Khách Hàng</span>
-              <span className="ml-1.5 px-1.5 py-0.2 rounded-full bg-black/30 font-mono text-[10px]">
+              <span className={`ml-1.5 px-1.5 py-0.2 rounded-full font-mono text-[10px] ${activeTab === 'customers' ? 'bg-black/30 text-white' : 'bg-slate-200 text-slate-800 dark:bg-black/40 dark:text-stone-200'}`}>
                 {customers.length}
               </span>
             </button>
@@ -547,12 +552,12 @@ export default function AccountManagementPage() {
               className={`px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
                 activeTab === 'staff'
                   ? 'bg-gradient-to-r from-[#00844e] to-[#006039] text-white shadow-lg shadow-emerald-950/40 border border-emerald-400/30'
-                  : 'bg-white/[0.04] text-stone-400 hover:text-white border border-white/[0.08]'
+                  : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700 hover:text-slate-950 border border-slate-300/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] dark:text-stone-100 dark:hover:text-white dark:border-white/20'
               }`}
             >
               <FontAwesomeIcon icon={faUserTie} />
               <span>Nhân Sự & Phân Quyền</span>
-              <span className="ml-1.5 px-1.5 py-0.2 rounded-full bg-black/30 font-mono text-[10px]">
+              <span className={`ml-1.5 px-1.5 py-0.2 rounded-full font-mono text-[10px] ${activeTab === 'staff' ? 'bg-black/30 text-white' : 'bg-slate-200 text-slate-800 dark:bg-black/40 dark:text-stone-200'}`}>
                 {staffList.length}
               </span>
             </button>
@@ -563,7 +568,7 @@ export default function AccountManagementPage() {
             <div className="relative flex-1 sm:w-64">
               <FontAwesomeIcon
                 icon={faMagnifyingGlass}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 text-xs"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-stone-500 text-xs"
               />
               <input
                 type="text"
@@ -574,7 +579,7 @@ export default function AccountManagementPage() {
                     ? 'Tìm tên khách, email, SĐT...'
                     : 'Tìm tên NV, mã NV, email...'
                 }
-                className="w-full pl-9 pr-3 py-2 bg-[#0c1611] rounded-lg border border-white/[0.08] text-xs text-stone-200 placeholder-stone-500 focus:outline-none focus:border-[#d4af37]/50"
+                className="w-full pl-9 pr-3 py-2 bg-white dark:bg-[#0c1611] rounded-lg border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-stone-200 placeholder-stone-500 focus:outline-none focus:border-[#d4af37]/50"
               />
             </div>
 
@@ -583,7 +588,7 @@ export default function AccountManagementPage() {
               <select
                 value={tierFilter}
                 onChange={(e) => setTierFilter(e.target.value)}
-                className="px-3 py-2 bg-[#0c1611] rounded-lg border border-white/[0.08] text-xs text-stone-200 focus:outline-none focus:border-[#d4af37]/50 cursor-pointer"
+                className="px-3 py-2 bg-white dark:bg-[#0c1611] rounded-lg border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]/50 cursor-pointer"
               >
                 <option value="all">Tất cả hạng thành viên</option>
                 <option value="vip">Hạng VIP / Kim Cương</option>
@@ -597,7 +602,7 @@ export default function AccountManagementPage() {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 bg-[#0c1611] rounded-lg border border-white/[0.08] text-xs text-stone-200 focus:outline-none focus:border-[#d4af37]/50 cursor-pointer"
+              className="px-3 py-2 bg-white dark:bg-[#0c1611] rounded-lg border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]/50 cursor-pointer"
             >
               <option value="all">Tất cả trạng thái</option>
               <option value="active">Đang hoạt động</option>
@@ -609,7 +614,7 @@ export default function AccountManagementPage() {
             <button
               onClick={fetchData}
               title="Làm mới dữ liệu"
-              className="p-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-stone-300 hover:text-[#d4af37] text-xs transition-colors cursor-pointer"
+              className="p-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-stone-300 hover:text-[#d4af37] text-xs transition-colors cursor-pointer"
             >
               <FontAwesomeIcon icon={faRotateRight} className={loading ? 'animate-spin' : ''} />
             </button>
@@ -628,11 +633,11 @@ export default function AccountManagementPage() {
 
         {/* TAB 1: DANH SÁCH KHÁCH HÀNG */}
         {activeTab === 'customers' && (
-          <div className="luxury-card rounded-2xl border border-white/[0.08] bg-[#08100c] overflow-hidden">
+          <div className="luxury-card rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-[#08100c] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-white/[0.08] bg-[#0c1611]/80 text-[11px] uppercase tracking-wider text-stone-400 font-medium">
+                  <tr className="border-b border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-[#0c1611]/80 text-[11px] uppercase tracking-wider text-slate-600 dark:text-stone-400 font-medium">
                     <th className="py-3 px-4">Khách Hàng</th>
                     <th className="py-3 px-4">Thông Tin Liên Hệ</th>
                     <th className="py-3 px-4">Hạng Thành Viên & Chi Tiêu</th>
@@ -641,17 +646,17 @@ export default function AccountManagementPage() {
                     <th className="py-3 px-4 text-right">Thao Tác</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.04]">
+                <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04]">
                   {loading && customers.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-stone-400">
-                        <FontAwesomeIcon icon={faSpinner} className="animate-spin text-lg text-[#d4af37]" />
+                      <td colSpan={6} className="py-12 text-center text-slate-600 dark:text-stone-400">
+                        <FontAwesomeIcon icon={faSpinner} className="animate-spin text-lg text-[#9a741e] dark:text-[#d4af37]" />
                         <p className="mt-2 text-xs">Đang tải danh sách khách hàng...</p>
                       </td>
                     </tr>
                   ) : filteredCustomers.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-stone-400">
+                      <td colSpan={6} className="py-12 text-center text-slate-600 dark:text-stone-400">
                         <p className="text-xs">Không tìm thấy khách hàng nào phù hợp.</p>
                       </td>
                     </tr>
@@ -662,17 +667,17 @@ export default function AccountManagementPage() {
                       const TierIcon = tierBadge.icon;
 
                       return (
-                        <tr key={user.id} className="hover:bg-white/[0.02] transition-colors">
+                        <tr key={user.id} className="hover:bg-slate-100 dark:hover:bg-white/[0.02] transition-colors">
                           <td className="py-3.5 px-4">
                             <div className="flex items-center gap-3">
                               <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-[#d4af37]/30 to-[#00844e]/40 p-[1.5px] shrink-0">
-                                <div className="w-full h-full rounded-full bg-[#070e0a] flex items-center justify-center font-bold text-xs text-[#d4af37]">
+                                <div className="w-full h-full rounded-full bg-[#F3F0E9] dark:bg-[#070e0a] flex items-center justify-center font-bold text-xs text-[#9a741e] dark:text-[#d4af37]">
                                   {user.name.substring(0, 2).toUpperCase()}
                                 </div>
                               </div>
                               <div>
-                                <span className="font-medium text-stone-100 block">{user.name}</span>
-                                <span className="text-[10px] text-stone-500 font-mono">
+                                <span className="font-medium text-slate-900 dark:text-stone-100 block">{user.name}</span>
+                                <span className="text-[10px] text-slate-500 dark:text-stone-500 font-mono">
                                   ID: #{user.id} • {new Date(user.createdAt).toLocaleDateString('vi-VN')}
                                 </span>
                               </div>
@@ -680,13 +685,13 @@ export default function AccountManagementPage() {
                           </td>
 
                           <td className="py-3.5 px-4 space-y-0.5">
-                            <div className="flex items-center gap-2 text-stone-300">
-                              <FontAwesomeIcon icon={faEnvelope} className="text-stone-500 text-[10px]" />
+                            <div className="flex items-center gap-2 text-slate-600 dark:text-stone-300">
+                              <FontAwesomeIcon icon={faEnvelope} className="text-slate-500 dark:text-stone-500 text-[10px]" />
                               <span>{user.email}</span>
                             </div>
                             {user.phone && (
-                              <div className="flex items-center gap-2 text-stone-400 text-[11px]">
-                                <FontAwesomeIcon icon={faPhone} className="text-stone-500 text-[10px]" />
+                              <div className="flex items-center gap-2 text-slate-600 dark:text-stone-400 text-[11px]">
+                                <FontAwesomeIcon icon={faPhone} className="text-slate-500 dark:text-stone-500 text-[10px]" />
                                 <span>{user.phone}</span>
                               </div>
                             )}
@@ -702,12 +707,12 @@ export default function AccountManagementPage() {
                                 <span>{tierBadge.name}</span>
                               </span>
                             </div>
-                            <div className="text-[11px] text-stone-400 font-mono">
-                              <span className="text-stone-500 font-sans text-[10px]">Tích lũy: </span>
-                              <span className="text-[#d4af37] font-medium">{formatVND(user.totalSpending)}</span>
+                            <div className="text-[11px] text-slate-600 dark:text-stone-400 font-mono">
+                              <span className="text-slate-500 dark:text-stone-500 font-sans text-[10px]">Tích lũy: </span>
+                              <span className="text-[#9a741e] dark:text-[#d4af37] font-medium">{formatVND(user.totalSpending)}</span>
                             </div>
                             {tierBadge.discountText && (
-                              <div className="text-[10px] text-emerald-400 font-light">
+                              <div className="text-[10px] text-emerald-700 dark:text-emerald-400 font-light">
                                 {tierBadge.discountText}
                               </div>
                             )}
@@ -729,7 +734,7 @@ export default function AccountManagementPage() {
                             >
                               <FontAwesomeIcon
                                 icon={faLocationDot}
-                                className={user.addresses && user.addresses.length > 0 ? 'text-[#d4af37]' : 'text-stone-500'}
+                                className={user.addresses && user.addresses.length > 0 ? 'text-[#9a741e] dark:text-[#d4af37]' : 'text-slate-500 dark:text-stone-500'}
                               />
                               <span>
                                 {user.addresses && user.addresses.length > 0
@@ -780,12 +785,12 @@ export default function AccountManagementPage() {
         {activeTab === 'staff' && (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             {loading && staffList.length === 0 ? (
-              <div className="col-span-full py-12 text-center text-stone-400">
-                <FontAwesomeIcon icon={faSpinner} className="animate-spin text-lg text-[#d4af37]" />
+              <div className="col-span-full py-12 text-center text-slate-600 dark:text-stone-400">
+                <FontAwesomeIcon icon={faSpinner} className="animate-spin text-lg text-[#9a741e] dark:text-[#d4af37]" />
                 <p className="mt-2 text-xs">Đang tải danh sách nhân sự...</p>
               </div>
             ) : filteredStaff.length === 0 ? (
-              <div className="col-span-full py-12 text-center text-stone-400">
+              <div className="col-span-full py-12 text-center text-slate-600 dark:text-stone-400">
                 <p className="text-xs">Không tìm thấy nhân viên nào phù hợp.</p>
               </div>
             ) : (
@@ -795,20 +800,20 @@ export default function AccountManagementPage() {
                 return (
                   <div
                     key={staff.id}
-                    className="luxury-card rounded-2xl p-5 border border-white/[0.08] bg-[#08100c] flex flex-col justify-between space-y-4 hover:border-[#d4af37]/35 transition-all"
+                    className="luxury-card rounded-2xl p-5 border border-slate-200 dark:border-white/[0.08] bg-[#08100c] flex flex-col justify-between space-y-4 hover:border-[#d4af37]/35 transition-all"
                   >
                     <div>
                       {/* Header Card: Avatar + Tên + Role Badge */}
-                      <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/[0.05]">
+                      <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-white/[0.05]">
                         <div className="flex items-center gap-3">
                           <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-[#d4af37] to-[#00844e] p-[1.5px] shrink-0">
-                            <div className="w-full h-full rounded-xl bg-[#070e0a] flex items-center justify-center font-bold text-xs text-[#d4af37]">
+                            <div className="w-full h-full rounded-xl bg-[#F3F0E9] dark:bg-[#070e0a] flex items-center justify-center font-bold text-xs text-[#9a741e] dark:text-[#d4af37]">
                               {staff.name.substring(0, 2).toUpperCase()}
                             </div>
                           </div>
                           <div>
-                            <h4 className="text-sm font-semibold text-white tracking-wide">{staff.name}</h4>
-                            <span className="text-[11px] font-mono font-medium text-amber-300">
+                            <h4 className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide">{staff.name}</h4>
+                            <span className="text-[11px] font-mono font-medium text-amber-700 dark:text-amber-300">
                               #{staff.staffCode}
                             </span>
                           </div>
@@ -834,14 +839,14 @@ export default function AccountManagementPage() {
                           <span>{posInfo.label}</span>
                         </div>
 
-                        <div className="space-y-1 text-xs text-stone-300 pt-1">
+                        <div className="space-y-1 text-xs text-slate-600 dark:text-stone-300 pt-1">
                           <div className="flex items-center gap-2">
-                            <FontAwesomeIcon icon={faEnvelope} className="text-stone-500 text-[10px]" />
+                            <FontAwesomeIcon icon={faEnvelope} className="text-slate-500 dark:text-stone-500 text-[10px]" />
                             <span className="truncate">{staff.email}</span>
                           </div>
                           {staff.phone && (
-                            <div className="flex items-center gap-2 text-stone-400">
-                              <FontAwesomeIcon icon={faPhone} className="text-stone-500 text-[10px]" />
+                            <div className="flex items-center gap-2 text-slate-600 dark:text-stone-400">
+                              <FontAwesomeIcon icon={faPhone} className="text-slate-500 dark:text-stone-500 text-[10px]" />
                               <span>{staff.phone}</span>
                             </div>
                           )}
@@ -850,7 +855,7 @@ export default function AccountManagementPage() {
                     </div>
 
                     {/* Footer: Trạng thái & Toggle / Sửa */}
-                    <div className="pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs">
+                    <div className="pt-3 border-t border-slate-200 dark:border-white/[0.05] flex items-center justify-between text-xs">
                       <span
                         className={`inline-flex items-center gap-1 text-[11px] ${
                           staff.isActive ? 'text-emerald-400 font-medium' : 'text-stone-500'
@@ -864,7 +869,7 @@ export default function AccountManagementPage() {
                         <button
                           onClick={() => handleOpenEditStaff(staff)}
                           title="Chỉnh sửa thông tin nhân viên"
-                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/[0.04] hover:bg-[#d4af37]/20 border border-white/[0.08] hover:border-[#d4af37]/40 text-stone-300 hover:text-[#d4af37] transition-all cursor-pointer flex items-center gap-1.5"
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-[#d4af37]/20 border border-slate-200 dark:border-white/[0.08] hover:border-[#d4af37]/40 text-slate-600 dark:text-stone-300 hover:text-[#d4af37] transition-all cursor-pointer flex items-center gap-1.5"
                         >
                           <FontAwesomeIcon icon={faPenToSquare} className="text-[10px]" />
                           <span>Sửa</span>
@@ -893,23 +898,23 @@ export default function AccountManagementPage() {
         {showCreateStaffModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
             <div className="luxury-card w-full max-w-lg rounded-2xl p-6 border border-[#d4af37]/35 bg-[#09110d] shadow-[0_20px_50px_rgba(0,0,0,0.9)] relative overflow-hidden">
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+              <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/[0.08]">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/30 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-lg bg-[#d4af37]/15 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/30 flex items-center justify-center">
                     <FontAwesomeIcon icon={faUserShield} className="text-sm" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                       Thêm Nhân Sự Boutique Mới
                     </h3>
-                    <p className="text-[10px] text-stone-400">
+                    <p className="text-[10px] text-slate-600 dark:text-stone-400">
                       Cấp tài khoản đăng nhập & phân quyền chuyên trách
                     </p>
                   </div>
                 </div>
                 <button
                   onClick={() => setShowCreateStaffModal(false)}
-                  className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.05]"
+                  className="p-1.5 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.05]"
                 >
                   <FontAwesomeIcon icon={faXmark} />
                 </button>
@@ -917,7 +922,7 @@ export default function AccountManagementPage() {
 
               <form onSubmit={handleCreateStaff} className="mt-4 space-y-3.5 text-xs">
                 <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Họ và Tên Nhân Viên (*)
                   </label>
                   <input
@@ -926,13 +931,13 @@ export default function AccountManagementPage() {
                     value={staffForm.name}
                     onChange={(e) => setStaffForm({ ...staffForm, name: e.target.value })}
                     placeholder="VD: Trần Văn Kho"
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
+                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Mã Nhân Viên (Staff Code) (*)
                     </label>
                     <input
@@ -943,11 +948,11 @@ export default function AccountManagementPage() {
                         setStaffForm({ ...staffForm, staffCode: e.target.value.toUpperCase() })
                       }
                       placeholder="VD: WH-002, SL-009"
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 font-mono focus:outline-none focus:border-[#d4af37]/60"
+                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 font-mono focus:outline-none focus:border-[#d4af37]/60"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Số Điện Thoại Liên Hệ
                     </label>
                     <input
@@ -955,13 +960,13 @@ export default function AccountManagementPage() {
                       value={staffForm.phone}
                       onChange={(e) => setStaffForm({ ...staffForm, phone: e.target.value })}
                       placeholder="VD: 0901234567"
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
+                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Email Đăng Nhập (*)
                   </label>
                   <input
@@ -970,12 +975,12 @@ export default function AccountManagementPage() {
                     value={staffForm.email}
                     onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })}
                     placeholder="VD: kho@chronoluxe.vn"
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
+                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Mật Khẩu Khởi Tạo (*)
                   </label>
                   <div className="relative">
@@ -985,18 +990,18 @@ export default function AccountManagementPage() {
                       value={staffForm.password}
                       onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })}
                       placeholder="Ít nhất 6 ký tự"
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 font-mono focus:outline-none focus:border-[#d4af37]/60"
+                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 font-mono focus:outline-none focus:border-[#d4af37]/60"
                     />
                     <FontAwesomeIcon
                       icon={faKey}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 text-xs"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-stone-500 text-xs"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Chức Vụ Phân Công
                     </label>
                     <select
@@ -1004,7 +1009,7 @@ export default function AccountManagementPage() {
                       onChange={(e) =>
                         setStaffForm({ ...staffForm, position: e.target.value as any })
                       }
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
+                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
                     >
                       <option value="warehouse">Quản Lý Kho & Serial (Thủ Kho)</option>
                       <option value="sales">Tư Vấn & Thu Ngân Trực Ca</option>
@@ -1014,7 +1019,7 @@ export default function AccountManagementPage() {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Quyền Hạn Hệ Thống (Role)
                     </label>
                     <select
@@ -1022,7 +1027,7 @@ export default function AccountManagementPage() {
                       onChange={(e) =>
                         setStaffForm({ ...staffForm, role: e.target.value as any })
                       }
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
+                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
                     >
                       <option value="staff">Staff (Nhân viên phân quyền chuẩn)</option>
                       <option value="admin">Admin (Toàn quyền quản trị)</option>
@@ -1030,11 +1035,11 @@ export default function AccountManagementPage() {
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-2.5">
+                <div className="pt-4 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-2.5">
                   <button
                     type="button"
                     onClick={() => setShowCreateStaffModal(false)}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs font-medium cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs font-medium cursor-pointer"
                   >
                     Hủy Bỏ
                   </button>
@@ -1065,23 +1070,23 @@ export default function AccountManagementPage() {
         {editingStaff && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
             <div className="luxury-card w-full max-w-lg rounded-2xl p-6 border border-[#d4af37]/35 bg-[#09110d] shadow-[0_20px_50px_rgba(0,0,0,0.9)] relative overflow-hidden">
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+              <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/[0.08]">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/30 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-lg bg-[#d4af37]/15 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/30 flex items-center justify-center">
                     <FontAwesomeIcon icon={faPenToSquare} className="text-sm" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                       Chỉnh Sửa Thông Tin Nhân Viên
                     </h3>
-                    <p className="text-[10px] text-stone-400">
+                    <p className="text-[10px] text-slate-600 dark:text-stone-400">
                       Cập nhật hồ sơ tài khoản nhân sự #{editingStaff.staffCode}
                     </p>
                   </div>
                 </div>
                 <button
                   onClick={() => setEditingStaff(null)}
-                  className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.05]"
+                  className="p-1.5 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.05]"
                 >
                   <FontAwesomeIcon icon={faXmark} />
                 </button>
@@ -1089,7 +1094,7 @@ export default function AccountManagementPage() {
 
               <form onSubmit={handleUpdateStaff} className="mt-4 space-y-3.5 text-xs">
                 <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Họ và Tên Nhân Viên (*)
                   </label>
                   <input
@@ -1097,24 +1102,24 @@ export default function AccountManagementPage() {
                     required
                     value={editStaffForm.name}
                     onChange={(e) => setEditStaffForm({ ...editStaffForm, name: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
+                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Mã Nhân Viên (Cố định)
                     </label>
                     <input
                       type="text"
                       disabled
                       value={editingStaff.staffCode}
-                      className="w-full px-3 py-2 bg-white/[0.03] rounded-lg border border-white/[0.05] text-stone-400 font-mono cursor-not-allowed"
+                      className="w-full px-3 py-2 bg-[#F3F0E9] dark:bg-white/[0.03] rounded-lg border border-slate-200 dark:border-white/[0.05] text-slate-600 dark:text-stone-400 font-mono cursor-not-allowed"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Số Điện Thoại Liên Hệ
                     </label>
                     <input
@@ -1122,13 +1127,13 @@ export default function AccountManagementPage() {
                       value={editStaffForm.phone}
                       onChange={(e) => setEditStaffForm({ ...editStaffForm, phone: e.target.value })}
                       placeholder="VD: 0901234567"
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
+                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                     Email Đăng Nhập (*)
                   </label>
                   <input
@@ -1136,13 +1141,13 @@ export default function AccountManagementPage() {
                     required
                     value={editStaffForm.email}
                     onChange={(e) => setEditStaffForm({ ...editStaffForm, email: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
+                    className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Chức Vụ Phân Công
                     </label>
                     <select
@@ -1150,7 +1155,7 @@ export default function AccountManagementPage() {
                       onChange={(e) =>
                         setEditStaffForm({ ...editStaffForm, position: e.target.value as any })
                       }
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
+                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
                     >
                       <option value="warehouse">Quản Lý Kho & Serial (Thủ Kho)</option>
                       <option value="sales">Tư Vấn & Thu Ngân Trực Ca</option>
@@ -1160,7 +1165,7 @@ export default function AccountManagementPage() {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Quyền Hạn Hệ Thống (Role)
                     </label>
                     <select
@@ -1168,7 +1173,7 @@ export default function AccountManagementPage() {
                       onChange={(e) =>
                         setEditStaffForm({ ...editStaffForm, role: e.target.value as any })
                       }
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
+                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
                     >
                       <option value="staff">Staff (Nhân viên phân quyền chuẩn)</option>
                       <option value="admin">Admin (Toàn quyền quản trị)</option>
@@ -1178,7 +1183,7 @@ export default function AccountManagementPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Trạng Thái Hoạt Động
                     </label>
                     <select
@@ -1186,7 +1191,7 @@ export default function AccountManagementPage() {
                       onChange={(e) =>
                         setEditStaffForm({ ...editStaffForm, isActive: e.target.value === 'active' })
                       }
-                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
+                      className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37]/60"
                     >
                       <option value="active">Đang Hoạt Động</option>
                       <option value="inactive">Tạm Khóa Hoạt Động</option>
@@ -1194,7 +1199,7 @@ export default function AccountManagementPage() {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-medium text-stone-300 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Mật Khẩu Mới (Tùy chọn)
                     </label>
                     <div className="relative">
@@ -1203,21 +1208,21 @@ export default function AccountManagementPage() {
                         value={editStaffForm.password}
                         onChange={(e) => setEditStaffForm({ ...editStaffForm, password: e.target.value })}
                         placeholder="Để trống nếu giữ nguyên"
-                        className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-white/[0.08] text-stone-200 font-mono focus:outline-none focus:border-[#d4af37]/60"
+                        className="w-full px-3 py-2 bg-[#050907] rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-stone-200 font-mono focus:outline-none focus:border-[#d4af37]/60"
                       />
                       <FontAwesomeIcon
                         icon={faKey}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 text-xs"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-stone-500 text-xs"
                       />
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-2.5">
+                <div className="pt-4 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-2.5">
                   <button
                     type="button"
                     onClick={() => setEditingStaff(null)}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs font-medium cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs font-medium cursor-pointer"
                   >
                     Hủy Bỏ
                   </button>
@@ -1247,17 +1252,17 @@ export default function AccountManagementPage() {
         {/* MODAL: XEM SỔ ĐỊA CHỈ KHÁCH HÀNG */}
         {selectedCustomerAddresses && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="luxury-card w-full max-w-md rounded-2xl p-6 border border-white/[0.1] bg-[#09110d] shadow-2xl relative">
-              <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+            <div className="luxury-card w-full max-w-md rounded-2xl p-6 border border-slate-200 dark:border-white/[0.1] bg-[#09110d] shadow-2xl relative">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/[0.08]">
                 <div className="flex items-center gap-2">
-                  <FontAwesomeIcon icon={faLocationDot} className="text-[#d4af37]" />
-                  <h3 className="text-sm font-bold text-white">
+                  <FontAwesomeIcon icon={faLocationDot} className="text-[#9a741e] dark:text-[#d4af37]" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                     Sổ Địa Chỉ: {selectedCustomerAddresses.customerName}
                   </h3>
                 </div>
                 <button
                   onClick={() => setSelectedCustomerAddresses(null)}
-                  className="p-1 rounded text-stone-400 hover:text-white"
+                  className="p-1 rounded text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white"
                 >
                   <FontAwesomeIcon icon={faXmark} />
                 </button>
@@ -1265,7 +1270,7 @@ export default function AccountManagementPage() {
 
               <div className="mt-4 space-y-3 max-h-80 overflow-y-auto">
                 {selectedCustomerAddresses.addresses.length === 0 ? (
-                  <div className="py-8 text-center text-stone-400">
+                  <div className="py-8 text-center text-slate-600 dark:text-stone-400">
                     <FontAwesomeIcon icon={faLocationDot} className="text-2xl text-stone-600 mb-2" />
                     <p className="text-xs">Khách hàng này hiện chưa lưu địa chỉ nào trong sổ địa chỉ.</p>
                   </div>
@@ -1273,24 +1278,24 @@ export default function AccountManagementPage() {
                   selectedCustomerAddresses.addresses.map((addr) => (
                     <div
                       key={addr.id}
-                      className="p-3.5 rounded-xl bg-black/40 border border-white/[0.08] space-y-1.5 text-xs"
+                      className="p-3.5 rounded-xl bg-black/40 border border-slate-200 dark:border-white/[0.08] space-y-1.5 text-xs"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-semibold text-stone-100">{addr.receiverName || 'Người nhận'}</span>
+                        <span className="font-semibold text-slate-900 dark:text-stone-100">{addr.receiverName || 'Người nhận'}</span>
                         {addr.isDefault && (
-                          <span className="text-[9px] px-2 py-0.5 rounded bg-[#d4af37]/20 text-[#d4af37] border border-[#d4af37]/35 font-mono">
+                          <span className="text-[9px] px-2 py-0.5 rounded bg-[#d4af37]/20 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/35 font-mono">
                             Mặc định
                           </span>
                         )}
                       </div>
                       {addr.phone && (
-                        <p className="text-stone-400 text-[11px] flex items-center gap-1.5">
-                          <FontAwesomeIcon icon={faPhone} className="text-stone-500 text-[9px]" />
+                        <p className="text-slate-600 dark:text-stone-400 text-[11px] flex items-center gap-1.5">
+                          <FontAwesomeIcon icon={faPhone} className="text-slate-500 dark:text-stone-500 text-[9px]" />
                           <span>SĐT: {addr.phone}</span>
                         </p>
                       )}
-                      <p className="text-stone-200 leading-relaxed text-[11px] flex items-start gap-1.5 pt-0.5 border-t border-white/[0.04]">
-                        <FontAwesomeIcon icon={faLocationDot} className="text-[#d4af37] text-[10px] mt-0.5 shrink-0" />
+                      <p className="text-slate-900 dark:text-stone-200 leading-relaxed text-[11px] flex items-start gap-1.5 pt-0.5 border-t border-slate-200 dark:border-white/[0.04]">
+                        <FontAwesomeIcon icon={faLocationDot} className="text-[#9a741e] dark:text-[#d4af37] text-[10px] mt-0.5 shrink-0" />
                         <span>{addr.address || addr.detailAddress || 'Chưa cập nhật chi tiết'}</span>
                       </p>
                     </div>
@@ -1298,10 +1303,10 @@ export default function AccountManagementPage() {
                 )}
               </div>
 
-              <div className="mt-4 pt-3 border-t border-white/[0.08] text-right">
+              <div className="mt-4 pt-3 border-t border-slate-200 dark:border-white/[0.08] text-right">
                 <button
                   onClick={() => setSelectedCustomerAddresses(null)}
-                  className="px-4 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-xs text-stone-300"
+                  className="px-4 py-1.5 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-xs text-slate-600 dark:text-stone-300"
                 >
                   Đóng
                 </button>

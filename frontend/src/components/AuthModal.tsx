@@ -182,40 +182,40 @@ export default function AuthModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-      <div className="relative w-full max-w-lg bg-[#09130e]/95 border border-[#d4af37]/30 rounded-3xl shadow-[0_25px_60px_rgba(0,0,0,0.8)] overflow-hidden text-white backdrop-blur-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-md animate-fadeIn">
+      <div className="relative w-full max-w-lg bg-white/95 dark:bg-[#09130e]/95 border border-[#d4af37]/30 rounded-3xl shadow-[0_25px_60px_rgba(22,32,26,0.18)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.8)] overflow-hidden text-[#16201a] dark:text-white backdrop-blur-2xl">
         {/* Decorative Top Accent Light */}
         <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-[#d4af37] to-transparent" />
 
         {/* Close Button */}
         <button
           onClick={handleClose}
-          className="absolute top-5 right-5 w-9 h-9 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] flex items-center justify-center text-white/70 hover:text-white transition-all cursor-pointer z-10"
+          className="absolute top-5 right-5 w-9 h-9 rounded-full bg-black/[0.04] dark:bg-white/[0.04] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center text-[#5a665e] dark:text-white/70 hover:text-[#16201a] dark:hover:text-white transition-all cursor-pointer z-10"
           aria-label="Đóng"
         >
           <FontAwesomeIcon icon={faXmark} className="w-4 h-4" />
         </button>
 
         {/* Header Branding */}
-        <div className="pt-8 pb-6 px-8 text-center border-b border-white/[0.06] bg-black/20">
+        <div className="pt-8 pb-6 px-8 text-center border-b border-black/[0.06] dark:border-white/[0.06] bg-[#f7f4ec]/80 dark:bg-black/20">
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-gradient-to-br from-[#d4af37] to-[#8c6a21] text-black shadow-lg shadow-[#d4af37]/20 mb-3">
             <FontAwesomeIcon icon={faCrown} className="w-5 h-5" />
           </div>
-          <h3 className="font-serif text-xl sm:text-2xl font-normal tracking-wide text-white">
+          <h3 className="font-serif text-xl sm:text-2xl font-normal tracking-wide text-[#16201a] dark:text-white">
             Cổng Khách Hàng VIP Salon
           </h3>
-          <p className="text-[11px] font-mono tracking-[0.2em] uppercase text-[#d4af37] mt-1">
+          <p className="text-[11px] font-mono tracking-[0.2em] uppercase text-[#9a761c] dark:text-[#d4af37] mt-1">
             BRU_WATCH VIP SALON • GENÈVE
           </p>
         </div>
 
         {/* Tabs for Login / Register */}
-        <div className="flex border-b border-white/[0.06] bg-black/30">
+        <div className="flex border-b border-black/[0.06] dark:border-white/[0.06] bg-[#f3efe6]/70 dark:bg-black/30">
           <button
             onClick={() => handleTabSwitch("login")}
             className={`flex-1 py-3 text-xs font-mono tracking-wider uppercase transition-all flex items-center justify-center gap-2 cursor-pointer ${authModalMode === "login"
-                ? "text-[#d4af37] border-b-2 border-[#d4af37] bg-white/[0.02] font-semibold"
-                : "text-white/50 hover:text-white"
+                ? "text-[#9a761c] dark:text-[#d4af37] border-b-2 border-[#d4af37] bg-white/70 dark:bg-white/[0.02] font-semibold"
+                : "text-[#5a665e] dark:text-white/50 hover:text-[#16201a] dark:hover:text-white"
               }`}
           >
             <FontAwesomeIcon icon={faShieldHalved} className="w-3.5 h-3.5" />
@@ -224,8 +224,8 @@ export default function AuthModal() {
           <button
             onClick={() => handleTabSwitch("register")}
             className={`flex-1 py-3 text-xs font-mono tracking-wider uppercase transition-all flex items-center justify-center gap-2 cursor-pointer ${authModalMode === "register"
-                ? "text-[#d4af37] border-b-2 border-[#d4af37] bg-white/[0.02] font-semibold"
-                : "text-white/50 hover:text-white"
+                ? "text-[#9a761c] dark:text-[#d4af37] border-b-2 border-[#d4af37] bg-white/70 dark:bg-white/[0.02] font-semibold"
+                : "text-[#5a665e] dark:text-white/50 hover:text-[#16201a] dark:hover:text-white"
               }`}
           >
             <FontAwesomeIcon icon={faGem} className="w-3.5 h-3.5" />
@@ -237,16 +237,16 @@ export default function AuthModal() {
         <div className="p-8 space-y-4">
           {/* Error Message Box */}
           {errorMessage && (
-            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-300 text-xs font-mono animate-fadeIn">
-              <FontAwesomeIcon icon={faCircleExclamation} className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-mono animate-fadeIn">
+              <FontAwesomeIcon icon={faCircleExclamation} className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0 mt-0.5" />
               <div className="flex-1 leading-relaxed">{errorMessage}</div>
             </div>
           )}
 
           {/* Success Message Box */}
           {successMessage && (
-            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-300 text-xs font-mono animate-fadeIn">
-              <FontAwesomeIcon icon={faCircleCheck} className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-mono animate-fadeIn">
+              <FontAwesomeIcon icon={faCircleCheck} className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
               <div className="flex-1 leading-relaxed">{successMessage}</div>
             </div>
           )}
@@ -256,18 +256,18 @@ export default function AuthModal() {
             type="button"
             onClick={handleGoogleClick}
             disabled={isLoading}
-            className="w-full py-3 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.12] hover:border-[#d4af37]/45 text-white font-mono text-xs font-medium flex items-center justify-center gap-3 transition-all cursor-pointer disabled:opacity-50 group shadow-sm hover:shadow-md"
+            className="w-full py-3 px-4 rounded-xl bg-[#f3efe6] dark:bg-white/[0.04] hover:bg-[#ebe4d6] dark:hover:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.12] hover:border-[#d4af37]/50 text-[#16201a] dark:text-white font-mono text-xs font-medium flex items-center justify-center gap-3 transition-all cursor-pointer disabled:opacity-50 group shadow-sm hover:shadow-md"
           >
-            <FontAwesomeIcon icon={faGoogle} className="w-4 h-4 text-rose-400 group-hover:scale-110 transition-transform" />
+            <FontAwesomeIcon icon={faGoogle} className="w-4 h-4 text-rose-500 dark:text-rose-400 group-hover:scale-110 transition-transform" />
             <span className="tracking-wide">Tiếp Tục Với Tài Khoản Google</span>
           </button>
 
           {/* Luxury Divider */}
           <div className="relative my-2 text-center">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-white/[0.08]" />
+              <div className="w-full border-t border-black/[0.08] dark:border-white/[0.08]" />
             </div>
-            <span className="relative px-3 bg-[#09130e] text-[10px] font-mono tracking-wider text-white/40 uppercase">
+            <span className="relative px-3 bg-white dark:bg-[#09130e] text-[10px] font-mono tracking-wider text-[#5a665e] dark:text-white/40 uppercase">
               Hoặc dùng tài khoản VIP (Email / SĐT)
             </span>
           </div>
@@ -275,9 +275,9 @@ export default function AuthModal() {
           {authModalMode === "login" ? (
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-[11px] font-mono uppercase tracking-wider text-white/70 flex items-center justify-between">
+                <label className="text-[11px] font-mono uppercase tracking-wider text-[#5a665e] dark:text-white/70 flex items-center justify-between">
                   <span>Email hoặc Số Điện Thoại</span>
-                  <span className="text-[#d4af37] text-[10px]">Bảo mật SSL 256-bit</span>
+                  <span className="text-[#9a761c] dark:text-[#d4af37] text-[10px]">Bảo mật SSL 256-bit</span>
                 </label>
                 <div className="relative">
                   <input
@@ -287,22 +287,22 @@ export default function AuthModal() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     disabled={isLoading}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-white/[0.04] border border-white/[0.1] text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#d4af37] transition-all font-mono disabled:opacity-50"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#f7f4ec] dark:bg-white/[0.04] border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white placeholder:text-[#5a665e]/60 dark:placeholder:text-white/30 focus:outline-none focus:border-[#d4af37] transition-all font-mono disabled:opacity-50"
                   />
                   <FontAwesomeIcon
                     icon={faUser}
-                    className="w-3.5 h-3.5 text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2"
+                    className="w-3.5 h-3.5 text-[#5a665e]/60 dark:text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2"
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[11px] font-mono uppercase tracking-wider text-white/70 flex items-center justify-between">
+                <label className="text-[11px] font-mono uppercase tracking-wider text-[#5a665e] dark:text-white/70 flex items-center justify-between">
                   <span>Mật Mã An Toàn</span>
                   <button
                     type="button"
                     onClick={() => watchAudio.tick()}
-                    className="text-[#d4af37]/80 hover:text-[#d4af37] text-[10px] cursor-pointer"
+                    className="text-[#9a761c] dark:text-[#d4af37]/80 hover:text-[#b38f28] dark:hover:text-[#d4af37] text-[10px] cursor-pointer"
                   >
                     Quên mật mã?
                   </button>
@@ -315,23 +315,23 @@ export default function AuthModal() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     disabled={isLoading}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-white/[0.04] border border-white/[0.1] text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#d4af37] transition-all font-mono disabled:opacity-50"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#f7f4ec] dark:bg-white/[0.04] border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white placeholder:text-[#5a665e]/60 dark:placeholder:text-white/30 focus:outline-none focus:border-[#d4af37] transition-all font-mono disabled:opacity-50"
                   />
                   <FontAwesomeIcon
                     icon={faLock}
-                    className="w-3.5 h-3.5 text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2"
+                    className="w-3.5 h-3.5 text-[#5a665e]/60 dark:text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs text-white/60">
+              <div className="flex items-center justify-between text-xs text-[#5a665e] dark:text-white/60">
                 <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
                     disabled={isLoading}
-                    className="rounded bg-white/10 border-white/20 text-[#d4af37] focus:ring-0"
+                    className="rounded bg-[#f7f4ec] dark:bg-white/10 border-black/20 dark:border-white/20 text-[#d4af37] focus:ring-0"
                   />
                   <span className="text-[11px] font-mono">Ghi nhớ thiết bị an toàn</span>
                 </label>
@@ -358,8 +358,8 @@ export default function AuthModal() {
           ) : (
             <form onSubmit={handleRegisterSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-[11px] font-mono uppercase tracking-wider text-white/70">
-                  Danh Xưng & Họ Tên <span className="text-[#d4af37]">*</span>
+                <label className="text-[11px] font-mono uppercase tracking-wider text-[#5a665e] dark:text-white/70">
+                  Danh Xưng & Họ Tên <span className="text-[#9a761c] dark:text-[#d4af37]">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -369,18 +369,18 @@ export default function AuthModal() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     disabled={isLoading}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-white/[0.04] border border-white/[0.1] text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#d4af37] transition-all disabled:opacity-50"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#f7f4ec] dark:bg-white/[0.04] border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white placeholder:text-[#5a665e]/60 dark:placeholder:text-white/30 focus:outline-none focus:border-[#d4af37] transition-all disabled:opacity-50"
                   />
                   <FontAwesomeIcon
                     icon={faUser}
-                    className="w-3.5 h-3.5 text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2"
+                    className="w-3.5 h-3.5 text-[#5a665e]/60 dark:text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2"
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[11px] font-mono uppercase tracking-wider text-white/70">
-                  Email Liên Lạc VIP <span className="text-[#d4af37]">*</span>
+                <label className="text-[11px] font-mono uppercase tracking-wider text-[#5a665e] dark:text-white/70">
+                  Email Liên Lạc VIP <span className="text-[#9a761c] dark:text-[#d4af37]">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -390,17 +390,17 @@ export default function AuthModal() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     disabled={isLoading}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-white/[0.04] border border-white/[0.1] text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#d4af37] transition-all font-mono disabled:opacity-50"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#f7f4ec] dark:bg-white/[0.04] border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white placeholder:text-[#5a665e]/60 dark:placeholder:text-white/30 focus:outline-none focus:border-[#d4af37] transition-all font-mono disabled:opacity-50"
                   />
                   <FontAwesomeIcon
                     icon={faEnvelope}
-                    className="w-3.5 h-3.5 text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2"
+                    className="w-3.5 h-3.5 text-[#5a665e]/60 dark:text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2"
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[11px] font-mono uppercase tracking-wider text-white/70">
+                <label className="text-[11px] font-mono uppercase tracking-wider text-[#5a665e] dark:text-white/70">
                   Số Điện Thoại Tiếp Nhận Bảo An
                 </label>
                 <div className="relative">
@@ -410,18 +410,18 @@ export default function AuthModal() {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     disabled={isLoading}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-white/[0.04] border border-white/[0.1] text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#d4af37] transition-all font-mono disabled:opacity-50"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#f7f4ec] dark:bg-white/[0.04] border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white placeholder:text-[#5a665e]/60 dark:placeholder:text-white/30 focus:outline-none focus:border-[#d4af37] transition-all font-mono disabled:opacity-50"
                   />
                   <FontAwesomeIcon
                     icon={faPhone}
-                    className="w-3.5 h-3.5 text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2"
+                    className="w-3.5 h-3.5 text-[#5a665e]/60 dark:text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2"
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[11px] font-mono uppercase tracking-wider text-white/70">
-                  Mật Mã Cá Nhân (tối thiểu 6 ký tự) <span className="text-[#d4af37]">*</span>
+                <label className="text-[11px] font-mono uppercase tracking-wider text-[#5a665e] dark:text-white/70">
+                  Mật Mã Cá Nhân (tối thiểu 6 ký tự) <span className="text-[#9a761c] dark:text-[#d4af37]">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -431,11 +431,11 @@ export default function AuthModal() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     disabled={isLoading}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-white/[0.04] border border-white/[0.1] text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#d4af37] transition-all font-mono disabled:opacity-50"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#f7f4ec] dark:bg-white/[0.04] border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white placeholder:text-[#5a665e]/60 dark:placeholder:text-white/30 focus:outline-none focus:border-[#d4af37] transition-all font-mono disabled:opacity-50"
                   />
                   <FontAwesomeIcon
                     icon={faLock}
-                    className="w-3.5 h-3.5 text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2"
+                    className="w-3.5 h-3.5 text-[#5a665e]/60 dark:text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2"
                   />
                 </div>
               </div>
@@ -462,8 +462,8 @@ export default function AuthModal() {
         </div>
 
         {/* Footer Guarantee */}
-        <div className="py-3 px-8 bg-black/40 border-t border-white/[0.04] text-center text-[10px] font-mono text-white/40 flex items-center justify-center gap-2">
-          <FontAwesomeIcon icon={faShieldHalved} className="w-3 h-3 text-[#d4af37]" />
+        <div className="py-3 px-8 bg-[#f3efe6] dark:bg-black/40 border-t border-black/[0.06] dark:border-white/[0.04] text-center text-[10px] font-mono text-[#5a665e] dark:text-white/40 flex items-center justify-center gap-2">
+          <FontAwesomeIcon icon={faShieldHalved} className="w-3 h-3 text-[#9a761c] dark:text-[#d4af37]" />
           <span>Hệ thống bảo mật dữ liệu khách hàng theo quy chuẩn ngân hàng Thụy Sĩ.</span>
         </div>
       </div>

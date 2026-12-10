@@ -53,9 +53,16 @@ export const createOrder = async ({
 }) => {
   // Xác thực và chuẩn hóa số điện thoại nếu là đơn hàng trực tuyến
   let checkPhone = bodyReceiverPhone ? normalizeVietnamPhone(bodyReceiverPhone) : '';
-  if (!checkPhone && userAddressId) {
-    const uAddr = await UserAddress.findByPk(userAddressId);
-    checkPhone = uAddr?.phone ? normalizeVietnamPhone(uAddr.phone) : '';
+  if (userAddressId && userId) {
+    const uAddr = await UserAddress.findOne({ where: { id: userAddressId, userId } });
+    if (!uAddr) {
+      const error = new Error('Địa chỉ nhận hàng không hợp lệ hoặc không thuộc tài khoản của bạn.');
+      error.statusCode = 403;
+      throw error;
+    }
+    if (!checkPhone) {
+      checkPhone = uAddr?.phone ? normalizeVietnamPhone(uAddr.phone) : '';
+    }
   }
   if (banOnlineHoacOffline === 'online') {
     if (!checkPhone) {
@@ -106,17 +113,26 @@ export const createOrder = async ({
 
         // KIỂM TRA TỒN KHO SERIAL KHẢ DỤNG:
         if (banOnlineHoacOffline === 'offline' && item.serialIds && item.serialIds.length > 0) {
-          // Tại quầy POS: Đã chỉ định số Seri (cho phép trạng thái 'available' hoặc 'reserved' do vừa yêu cầu kho đem ra quầy)
+          if (item.serialIds.length !== quantity) {
+            const error = new Error(`Số lượng Seri đã chọn (${item.serialIds.length}) không khớp số lượng mua (${quantity}) cho mẫu "${variant.sku || variant.id}".`);
+            error.statusCode = 400;
+            throw error;
+          }
+          // Tại quầy POS: Khóa dòng và chỉ cho phép 'available' hoặc 'reserved' đã đưa ra showroom (tránh cướp serial đơn online)
           const validSerials = await SerialNumber.findAll({
             where: {
               id: item.serialIds,
               variantId: variant.id,
-              status: { [Op.in]: ['available', 'reserved'] },
+              [Op.or]: [
+                { status: 'available' },
+                { status: 'reserved', location: 'showroom' },
+              ],
             },
+            lock: transaction.LOCK.UPDATE,
             transaction,
           });
           if (validSerials.length < item.serialIds.length) {
-            const error = new Error(`Số Seri đã chọn cho mẫu "${variant.sku || variant.id}" không còn khả dụng hoặc đã được bán.`);
+            const error = new Error(`Số Seri đã chọn cho mẫu "${variant.sku || variant.id}" không còn khả dụng hoặc đang giữ chỗ cho đơn khác.`);
             error.statusCode = 400;
             throw error;
           }
@@ -174,6 +190,20 @@ export const createOrder = async ({
       });
     } else {
       throw new Error('Đơn hàng phải có ít nhất một sản phẩm hoặc tổng tiền hợp lệ');
+    }
+
+    // 1. Tự động áp dụng chiết khấu theo Hạng Thành Viên (MemberTier) của khách
+    let tierDiscountPercent = 0;
+    let tierDiscountAmount = 0;
+    if (userId) {
+      const buyer = await User.findByPk(userId, {
+        include: [{ model: MemberTier, as: 'tier' }],
+        transaction,
+      });
+      if (buyer?.tier && Number(buyer.tier.discountPercent) > 0) {
+        tierDiscountPercent = Math.min(100, Math.max(0, Number(buyer.tier.discountPercent)));
+        tierDiscountAmount = Math.round((tongTienBanDau * tierDiscountPercent) / 100);
+      }
     }
 
     let discountAmount = 0;
@@ -266,20 +296,26 @@ export const createOrder = async ({
         }
       }
 
-      // Tính số tiền chiết khấu
+      // Tính số tiền chiết khấu Voucher trên phần còn lại sau ưu đãi Hạng thành viên
+      const amountAfterTier = Math.max(0, tongTienBanDau - tierDiscountAmount);
       if (appliedVoucher.discountType === 'percent') {
-        discountAmount = (tongTienBanDau * Number(appliedVoucher.discountValue)) / 100;
+        discountAmount = (amountAfterTier * Number(appliedVoucher.discountValue)) / 100;
         if (appliedVoucher.maxDiscountAmount && Number(appliedVoucher.maxDiscountAmount) > 0) {
           discountAmount = Math.min(discountAmount, Number(appliedVoucher.maxDiscountAmount));
         }
       } else {
-        discountAmount = Math.min(tongTienBanDau, Number(appliedVoucher.discountValue));
+        discountAmount = Math.min(amountAfterTier, Number(appliedVoucher.discountValue));
       }
       discountAmount = Math.round(discountAmount);
     }
 
-    const finalShippingFee = Number(shippingFee) || 0;
-    const tongTienDonHang = Math.max(0, tongTienBanDau - discountAmount + finalShippingFee);
+    const finalShippingFee = Number(shippingFee || 0);
+    if (!Number.isFinite(finalShippingFee) || finalShippingFee < 0) {
+      const error = new Error('Phí vận chuyển không hợp lệ.');
+      error.statusCode = 400;
+      throw error;
+    }
+    const tongTienDonHang = Math.max(0, tongTienBanDau - tierDiscountAmount - discountAmount + finalShippingFee);
     const finalOrderCode = orderCode || `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
     // RÀNG BUỘC CHẶT CHẼ CA LÀM VIỆC (CASHIER SHIFT):
@@ -302,7 +338,8 @@ export const createOrder = async ({
     let finalPaymentMethod = paymentMethod;
     if (payments && Array.isArray(payments) && payments.length > 0) {
       for (const p of payments) {
-        if (Number(p.amount) <= 0 || Number.isNaN(Number(p.amount))) {
+        const amt = Number(p.amount);
+        if (!Number.isFinite(amt) || amt <= 0) {
           const error = new Error('Số tiền từng phương thức thanh toán phải lớn hơn 0.');
           error.statusCode = 400;
           throw error;
@@ -484,6 +521,14 @@ export const createOrder = async ({
           lock: transaction.LOCK.UPDATE,
         });
 
+        if (availableSerials.length < item.quantity) {
+          const error = new Error(
+            `Rất tiếc, phiên bản này chỉ còn ${availableSerials.length} chiếc khả dụng trong kho.`
+          );
+          error.statusCode = 400;
+          throw error;
+        }
+
         for (const serial of availableSerials) {
           await OrderItemSerial.create(
             {
@@ -540,6 +585,14 @@ export const createOrder = async ({
     // Ghi nhận dòng tiền thanh toán (Hỗ trợ Thanh toán hỗn hợp: 10tr Tiền mặt + 2tr Chuyển khoản)
     if (resolvedPaymentStatus === 'paid') {
       if (payments && Array.isArray(payments) && payments.length > 0) {
+        const totalPaidAmount = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+        if (Math.abs(totalPaidAmount - Number(order.tongTienDonHang)) > 100) {
+          const error = new Error(
+            `Tổng tiền thanh toán (${totalPaidAmount.toLocaleString('vi-VN')}₫) không khớp tổng đơn hàng (${Number(order.tongTienDonHang).toLocaleString('vi-VN')}₫).`
+          );
+          error.statusCode = 400;
+          throw error;
+        }
         for (const p of payments) {
           await PaymentTransaction.create(
             {
@@ -1128,6 +1181,27 @@ export const updateOrderStatus = async (orderId, { orderStatus, paymentStatus },
     throw error;
   }
 
+  // PHÂN QUYỀN THU TIỀN: Thủ kho KHÔNG được xác nhận đã thu tiền
+  if (paymentStatus === 'paid' && reqUser?.position === 'warehouse') {
+    const error = new Error('Nhân viên kho không có thẩm quyền xác nhận thu tiền đơn hàng.');
+    error.statusCode = 403;
+    throw error;
+  }
+
+  // CHẶN CHUYỂN TRẠNG THÁI NGƯỢC / BẤT HỢP LỆ
+  if (orderStatus && orderStatus !== order.orderStatus) {
+    if (['cancelled', 'returned'].includes(order.orderStatus)) {
+      const error = new Error(`Đơn hàng đã ở trạng thái '${order.orderStatus}', không thể chuyển sang '${orderStatus}'.`);
+      error.statusCode = 400;
+      throw error;
+    }
+    if (order.orderStatus === 'completed' && orderStatus === 'cancelled') {
+      const error = new Error('Đơn hàng đã hoàn tất bàn giao, không thể chuyển sang hủy. Vui lòng lập phiếu đổi trả.');
+      error.statusCode = 400;
+      throw error;
+    }
+  }
+
   // BẢO VỆ TÀI SẢN BOUTIQUE: Đối với đơn trả trước trực tuyến (VNPay, Thẻ, Chuyển khoản, MoMo), BẮT BUỘC phải thanh toán xong ('paid') mới được phép duyệt hoặc xuất kho
   const isPrepaid = ['vnpay', 'card', 'credit_card', 'bank_transfer', 'momo'].includes(order.paymentMethod);
   const targetPaymentStatus = paymentStatus || order.paymentStatus;
@@ -1276,6 +1350,41 @@ export const createOrderReturn = async (
     throw error;
   }
 
+  if (!['exchange', 'refund'].includes(returnType)) {
+    const error = new Error('Loại yêu cầu đổi/trả không hợp lệ');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const orderItemMatch = await OrderItemSerial.findOne({
+    where: { serialNumberId: oldSerialNumberId },
+    include: [
+      {
+        model: OrderItem,
+        as: 'orderItem',
+        where: { orderId: order.id },
+        required: true,
+      },
+    ],
+  });
+  if (!orderItemMatch) {
+    const error = new Error('Số serial sản phẩm không thuộc đơn hàng này');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const existingReturn = await OrderReturn.findOne({
+    where: {
+      oldSerialNumberId,
+      status: { [Op.in]: ['pending_inspection', 'pending_admin_approval', 'approved', 'completed'] },
+    },
+  });
+  if (existingReturn) {
+    const error = new Error(`Số serial này đã có yêu cầu đổi trả #${existingReturn.id} (${existingReturn.status})`);
+    error.statusCode = 400;
+    throw error;
+  }
+
   const orderReturn = await OrderReturn.create({
     orderId: order.id,
     oldSerialNumberId,
@@ -1327,7 +1436,12 @@ export const retryOrderPayment = async (orderId, { paymentMethod, ipAddr = '127.
     throw error;
   }
 
-  const chosenMethod = paymentMethod || order.paymentMethod;
+  const chosenMethod = String(paymentMethod || order.paymentMethod).toLowerCase();
+  if (!['vnpay', 'cod'].includes(chosenMethod)) {
+    const error = new Error('Phương thức thanh toán lại không hợp lệ (chỉ hỗ trợ VNPay hoặc COD)');
+    error.statusCode = 400;
+    throw error;
+  }
   if (chosenMethod !== order.paymentMethod) {
     order.paymentMethod = chosenMethod;
     await order.save();
@@ -1352,106 +1466,113 @@ export const retryOrderPayment = async (orderId, { paymentMethod, ipAddr = '127.
 };
 
 export const cancelOrder = async (orderId, { reason = '' } = {}, reqUser = null) => {
-  const where = { id: orderId };
-  const isStaffOrAdmin = reqUser && (
-    reqUser.userType === 'admin' ||
-    reqUser.role === 'admin' ||
-    reqUser.role === 'staff' ||
-    Boolean(reqUser.position)
-  );
+  return await sequelize.transaction(async (transaction) => {
+    const where = { id: orderId };
+    const isStaffOrAdmin = reqUser && (
+      reqUser.userType === 'admin' ||
+      reqUser.role === 'admin' ||
+      reqUser.role === 'staff' ||
+      Boolean(reqUser.position)
+    );
 
-  if (!isStaffOrAdmin) {
-    if (!reqUser || !reqUser.id) {
+    if (!isStaffOrAdmin) {
+      if (!reqUser || !reqUser.id) {
+        const error = new Error('Không tìm thấy đơn hàng hoặc Quý khách không có quyền hủy đơn này');
+        error.statusCode = 404;
+        throw error;
+      }
+      where.userId = reqUser.id;
+    }
+
+    const order = await Order.findOne({
+      where,
+      lock: transaction.LOCK.UPDATE,
+      transaction,
+    });
+    if (!order) {
       const error = new Error('Không tìm thấy đơn hàng hoặc Quý khách không có quyền hủy đơn này');
       error.statusCode = 404;
       throw error;
     }
-    where.userId = reqUser.id;
-  }
 
-  const order = await Order.findOne({ where });
-  if (!order) {
-    const error = new Error('Không tìm thấy đơn hàng hoặc Quý khách không có quyền hủy đơn này');
-    error.statusCode = 404;
-    throw error;
-  }
+    // Điều kiện: Đơn hàng chưa giao cho shipper (phải ở trạng thái pending)
+    if (order.orderStatus !== 'pending') {
+      const error = new Error(
+        `Không thể hủy đơn hàng này vì đơn đã được chuyển sang trạng thái '${order.orderStatus}' (đã duyệt hoặc bàn giao đóng gói/vận chuyển). Vui lòng liên hệ Hotline Concierge để được hỗ trợ.`
+      );
+      error.statusCode = 400;
+      throw error;
+    }
 
-  // Điều kiện: Đơn hàng chưa giao cho shipper (phải ở trạng thái pending)
-  if (order.orderStatus !== 'pending') {
-    const error = new Error(
-      `Không thể hủy đơn hàng này vì đơn đã được chuyển sang trạng thái '${order.orderStatus}' (đã duyệt hoặc bàn giao đóng gói/vận chuyển). Vui lòng liên hệ Hotline Concierge để được hỗ trợ.`
-    );
-    error.statusCode = 400;
-    throw error;
-  }
+    // Khách hàng không thể tự hủy đơn trực tuyến nếu đơn đã thanh toán thành công
+    if (!isStaffOrAdmin && order.paymentStatus === 'paid') {
+      const error = new Error(
+        'Đơn hàng đã được thanh toán thành công. Để hủy đơn và yêu cầu hoàn tiền, Quý khách vui lòng liên hệ Hotline Concierge để được bộ phận Kế toán đối soát hỗ trợ hoàn tiền.'
+      );
+      error.statusCode = 400;
+      throw error;
+    }
 
-  // Khách hàng không thể tự hủy đơn trực tuyến nếu đơn đã thanh toán thành công
-  if (!isStaffOrAdmin && order.paymentStatus === 'paid') {
-    const error = new Error(
-      'Đơn hàng đã được thanh toán thành công. Để hủy đơn và yêu cầu hoàn tiền, Quý khách vui lòng liên hệ Hotline Concierge để được bộ phận Kế toán đối soát hỗ trợ hoàn tiền.'
-    );
-    error.statusCode = 400;
-    throw error;
-  }
+    order.orderStatus = 'cancelled';
+    await order.save({ transaction });
 
-  order.orderStatus = 'cancelled';
-  await order.save();
+    // Cập nhật shipment status sang cancelled nếu có
+    await Shipment.update({ status: 'cancelled' }, { where: { orderId: order.id }, transaction });
 
-  // Cập nhật shipment status sang cancelled nếu có
-  await Shipment.update({ status: 'cancelled' }, { where: { orderId: order.id } });
-
-  // Giải phóng số Seri đang giữ chỗ (reserved) nếu đơn hàng bị hủy
-  const cancelledItems = await OrderItem.findAll({
-    where: { orderId: order.id },
-    include: [{ model: SerialNumber, as: 'serials' }],
-  });
-  for (const itm of cancelledItems) {
-    for (const s of itm.serials || []) {
-      if (s.status === 'reserved') {
-        s.status = 'available';
-        s.note = `[GIẢI PHÓNG HÀNG] Đơn #${order.orderCode} bị hủy`;
-        await s.save();
+    // Giải phóng số Seri đang giữ chỗ (reserved) nếu đơn hàng bị hủy
+    const cancelledItems = await OrderItem.findAll({
+      where: { orderId: order.id },
+      include: [{ model: SerialNumber, as: 'serials' }],
+      transaction,
+    });
+    for (const itm of cancelledItems) {
+      for (const s of itm.serials || []) {
+        if (s.status === 'reserved') {
+          s.status = 'available';
+          s.note = `[GIẢI PHÓNG HÀNG] Đơn #${order.orderCode} bị hủy`;
+          await s.save({ transaction });
+        }
       }
     }
-  }
 
-  // Hoàn trả voucher & bật lại UserVoucher trong ví khách nếu có sử dụng
-  await refundOrderVouchers(order.id).catch((err) => {
-    console.warn('[CancelOrder Voucher Refund Warning]:', err.message);
-  });
-
-  // Ghi Audit Log hệ thống chuẩn
-  try {
-    const actorName = reqUser?.name || (isStaffOrAdmin ? `Nhân viên #${reqUser.id}` : `Khách hàng #${reqUser?.id || 'N/A'}`);
-    await recordAuditLog({
-      actorType: isStaffOrAdmin ? 'admin' : 'user',
-      actorId: reqUser?.id || null,
-      action: 'update',
-      tableName: 'orders',
-      recordId: order.id,
-      note: `${actorName} đã hủy đơn hàng #${order.orderCode}. Lý do: ${reason || 'Không cung cấp'}`,
+    // Hoàn trả voucher & bật lại UserVoucher trong ví khách nếu có sử dụng
+    await refundOrderVouchers(order.id, transaction).catch((err) => {
+      console.warn('[CancelOrder Voucher Refund Warning]:', err.message);
     });
-  } catch (auditErr) {
-    console.warn('[Audit Log Warning] Lỗi ghi audit log hủy đơn hàng:', auditErr.message);
-  }
 
-  emitAdminEvent({
-    topic: 'orders',
-    action: 'cancelled',
-    entityId: order.id,
-    summary: `Hủy đơn #${order.orderCode}`,
-    positions: ['sales', 'warehouse'],
-    actorAdminId: reqUser?.id || null,
-  });
-  emitAdminEvent({
-    topic: 'inventory',
-    action: 'released',
-    entityId: order.id,
-    positions: ['warehouse'],
-    actorAdminId: reqUser?.id || null,
-  });
+    // Ghi Audit Log hệ thống chuẩn
+    try {
+      const actorName = reqUser?.name || (isStaffOrAdmin ? `Nhân viên #${reqUser.id}` : `Khách hàng #${reqUser?.id || 'N/A'}`);
+      await recordAuditLog({
+        actorType: isStaffOrAdmin ? 'admin' : 'user',
+        actorId: reqUser?.id || null,
+        action: 'update',
+        tableName: 'orders',
+        recordId: order.id,
+        note: `${actorName} đã hủy đơn hàng #${order.orderCode}. Lý do: ${reason || 'Không cung cấp'}`,
+      });
+    } catch (auditErr) {
+      console.warn('[Audit Log Warning] Lỗi ghi audit log hủy đơn hàng:', auditErr.message);
+    }
 
-  return order;
+    emitAdminEvent({
+      topic: 'orders',
+      action: 'cancelled',
+      entityId: order.id,
+      summary: `Hủy đơn #${order.orderCode}`,
+      positions: ['sales', 'warehouse'],
+      actorAdminId: reqUser?.id || null,
+    });
+    emitAdminEvent({
+      topic: 'inventory',
+      action: 'released',
+      entityId: order.id,
+      positions: ['warehouse'],
+      actorAdminId: reqUser?.id || null,
+    });
+
+    return order;
+  });
 };
 
 /**

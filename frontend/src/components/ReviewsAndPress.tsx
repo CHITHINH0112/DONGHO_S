@@ -55,7 +55,7 @@ export default function ReviewsAndPress() {
   ];
 
   return (
-    <section id="testimonials" className="py-28 bg-[#fbf9f5] dark:bg-[#050a07] relative overflow-hidden transition-colors duration-400">
+    <section id="testimonials" className="py-28 bg-[#F3F0E9] dark:bg-[#050a07] relative overflow-hidden transition-colors duration-400">
       <div className="max-w-7xl mx-auto px-6 sm:px-12 relative z-10">
         {/* Section Header */}
         <div className="text-center max-w-2xl mx-auto mb-16">

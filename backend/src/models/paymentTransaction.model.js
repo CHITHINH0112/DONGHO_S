@@ -45,10 +45,10 @@ export const PaymentTransaction = sequelize.define('PaymentTransaction', {
     comment: 'in: Thu tiền vào, out: Chi hoàn tiền ra',
   },
   paymentMethod: {
-    type: DataTypes.ENUM('cash', 'card', 'bank_transfer', 'vnpay', 'momo', 'cod'),
+    type: DataTypes.ENUM('cash', 'card', 'credit_card', 'bank_transfer', 'vnpay', 'momo', 'cod'),
     allowNull: false,
     field: 'payment_method',
-    comment: 'Hình thức thanh toán: cash, card, bank_transfer, vnpay, momo, cod',
+    comment: 'Hình thức thanh toán: cash, card, credit_card, bank_transfer, vnpay, momo, cod',
   },
   amount: {
     type: DataTypes.DECIMAL(15, 2),

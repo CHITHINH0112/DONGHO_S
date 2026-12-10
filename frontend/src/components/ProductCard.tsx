@@ -71,9 +71,9 @@ export default function ProductCard({
     return (
       <div className="luxury-card group rounded-3xl overflow-hidden flex flex-col lg:flex-row items-stretch w-full transition-all duration-400">
         {/* Left Column: Watch Media Showcase (~35% width) */}
-        <div className="relative w-full lg:w-80 xl:w-96 min-h-[300px] lg:min-h-full bg-black/[0.03] dark:bg-black/40 flex items-center justify-center p-6 shrink-0 overflow-hidden">
+        <div className="relative w-full lg:w-80 xl:w-96 min-h-[300px] lg:min-h-full bg-[radial-gradient(circle_at_center,_#ffffff_0%,_#faf6ec_60%,_#efe8d8_100%)] dark:bg-[radial-gradient(circle_at_center,_#1f382b_0%,_#0f1c15_60%,_#070e0a_100%)] border-b lg:border-b-0 lg:border-r border-black/[0.06] dark:border-white/[0.06] flex items-center justify-center p-6 shrink-0 overflow-hidden">
           {/* Subtle Ambient Glow */}
-          <div className="absolute inset-0 bg-radial-[circle_at_center,_rgba(0,96,57,0.12)_0%,_transparent_70%] opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" />
+          <div className="absolute inset-0 bg-radial-[circle_at_center,_rgba(212,175,55,0.10)_0%,_rgba(0,132,78,0.08)_45%,_transparent_75%] opacity-35 group-hover:opacity-90 transition-opacity duration-700 pointer-events-none" />
 
           {/* Watch Image */}
           <Link
@@ -204,9 +204,9 @@ export default function ProductCard({
           <div>
             {/* Availability Status */}
             <div className="flex items-center gap-2 mb-3">
-              <span className="w-2 h-2 rounded-full bg-[#00844e] animate-pulse" />
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#006039] dark:text-[#a7f3d0] font-semibold">
-                Sẵn sàng tại Showroom
+              <span className={`w-2 h-2 rounded-full ${isAllOutOfStock ? "bg-rose-500" : "bg-[#00844e] animate-pulse"}`} />
+              <span className={`text-[10px] font-mono uppercase tracking-wider font-semibold ${isAllOutOfStock ? "text-rose-600 dark:text-rose-400" : "text-[#006039] dark:text-[#a7f3d0]"}`}>
+                {isAllOutOfStock ? "Tạm Hết Hàng" : "Sẵn sàng tại Showroom"}
               </span>
             </div>
 
@@ -219,7 +219,7 @@ export default function ProductCard({
                 {formatPrice(watch.priceUSD, watch.priceVND)}
               </div>
               <span className="text-[10px] font-mono text-muted-foreground dark:text-white/40 block mt-0.5">
-                ${watch.priceUSD.toLocaleString()} USD (Đã gồm VAT)
+                Giá đã bao gồm thuế VAT
               </span>
             </div>
           </div>
@@ -290,9 +290,9 @@ export default function ProductCard({
   return (
     <div className="luxury-card group rounded-3xl overflow-hidden flex flex-col justify-between h-full transition-all duration-400">
       {/* Top Media Showcase */}
-      <div className="relative w-full aspect-square bg-black/[0.03] dark:bg-black/40 overflow-hidden flex items-center justify-center p-6 shrink-0">
+      <div className="relative w-full aspect-square bg-[radial-gradient(circle_at_center,_#ffffff_0%,_#faf6ec_60%,_#efe8d8_100%)] dark:bg-[radial-gradient(circle_at_center,_#1f382b_0%,_#0f1c15_60%,_#070e0a_100%)] border-b border-black/[0.06] dark:border-white/[0.06] overflow-hidden flex items-center justify-center p-6 shrink-0">
         {/* Subtle Ambient Hover Glow */}
-        <div className="absolute inset-0 bg-radial-[circle_at_center,_rgba(0,96,57,0.12)_0%,_transparent_70%] opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" />
+        <div className="absolute inset-0 bg-radial-[circle_at_center,_rgba(212,175,55,0.10)_0%,_rgba(0,132,78,0.08)_45%,_transparent_75%] opacity-35 group-hover:opacity-90 transition-opacity duration-700 pointer-events-none" />
 
         {/* Watch Image with Link */}
         <Link
@@ -316,7 +316,7 @@ export default function ProductCard({
         </Link>
 
         {/* Brand Coronet & Tag */}
-        <div className="absolute top-4 left-4 z-10 flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/80 dark:bg-black/70 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.1] shadow-xs">
+        <div className="absolute top-4 left-4 z-10 flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 dark:bg-black/75 backdrop-blur-md border border-[#b38f28]/35 dark:border-white/[0.12] shadow-sm">
           {watch.brand.toLowerCase().includes("rolex") ? (
             <RolexCrown className="w-3.5 h-3 text-[#9a741e] dark:text-[#d4af37]" />
           ) : (
@@ -359,25 +359,25 @@ export default function ProductCard({
 
           {/* Model Name (Full display without truncation) */}
           <Link href={`/products/${watch.id}`}>
-            <h3 className="font-serif text-[15px] sm:text-base font-normal text-foreground dark:text-white hover:text-[#006039] dark:hover:text-[#a7f3d0] transition-colors cursor-pointer leading-snug">
+            <h3 className="font-serif text-[15px] sm:text-base font-medium text-foreground dark:text-white hover:text-[#006039] dark:hover:text-[#a7f3d0] transition-colors cursor-pointer leading-snug">
               {watch.name}
             </h3>
           </Link>
 
           {/* Concise Description */}
-          <p className="text-xs text-muted-foreground dark:text-white/60 mt-2 line-clamp-2 leading-relaxed font-sans font-light">
+          <p className="text-xs text-muted-foreground dark:text-white/60 mt-2 line-clamp-2 leading-relaxed font-sans">
             {watch.description}
           </p>
         </div>
 
         {/* Bottom Price & Purchase Block - CHỐNG ĐẨY/VỠ BỐ CỤC */}
-        <div className="mt-5 pt-4 border-t border-black/[0.06] dark:border-white/[0.05] space-y-3">
+        <div className="mt-5 pt-4 border-t border-[#b38f28]/15 dark:border-white/[0.05] space-y-3">
           {/* Price Row: Luôn hiển thị đầy đủ, không bị chèn ép */}
           <div className="flex items-baseline justify-between">
-            <span className="text-[9px] font-mono uppercase text-muted-foreground dark:text-white/40 tracking-wider">
+            <span className="text-[10px] font-mono uppercase text-muted-foreground dark:text-white/40 tracking-wider font-medium">
               GIÁ NIÊM YẾT
             </span>
-            <span className="font-serif text-lg sm:text-xl font-normal text-[#9a741e] dark:text-[#d4af37]">
+            <span className="font-serif text-lg sm:text-xl font-semibold text-[#8a6510] dark:text-[#d4af37]">
               {formatPrice(watch.priceUSD, watch.priceVND)}
             </span>
           </div>
@@ -390,7 +390,7 @@ export default function ProductCard({
               className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 ${
                 isCompared
                   ? "bg-[#d4af37] text-black border-[#d4af37]"
-                  : "bg-black/[0.03] dark:bg-white/[0.04] border-black/[0.08] dark:border-white/[0.08] text-muted-foreground dark:text-white/60 hover:text-foreground dark:hover:text-white"
+                  : "bg-slate-100 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:border-[#006039]"
               }`}
               title={isCompared ? "Đã thêm vào so sánh" : "So sánh với mẫu khác"}
               aria-label="So sánh"
@@ -405,7 +405,7 @@ export default function ProductCard({
               onClick={() => addToCart(watch)}
               className={`flex-1 py-2.5 px-3 rounded-xl font-mono text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md transition-all whitespace-nowrap ${
                 isAllOutOfStock
-                  ? "bg-stone-800 text-stone-500 border border-white/[0.08] cursor-not-allowed opacity-60"
+                  ? "bg-slate-200 dark:bg-stone-800 text-slate-500 dark:text-stone-500 border border-slate-300 dark:border-white/[0.08] cursor-not-allowed opacity-80"
                   : "bg-[#006039] hover:bg-[#007345] text-white active:scale-95 cursor-pointer"
               }`}
             >

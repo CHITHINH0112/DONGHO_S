@@ -198,6 +198,50 @@ export const getPosShowroomPendingChecks = asyncHandler(async (req, res) => {
 });
 
 /**
+ * Thu ngân trả lại Serial từ quầy POS về kho (khi khách đổi ý / đổi seri khác)
+ */
+export const requestPosReturnToWarehouse = asyncHandler(async (req, res) => {
+  const { serialId, reason } = req.body;
+  const result = await serialService.requestPosReturnToWarehouse({
+    serialId,
+    cashierId: req.user?.id,
+    cashierName: req.user?.name,
+    reason,
+  });
+  return successResponse(res, {
+    message: result.message,
+    data: result,
+  });
+});
+
+/**
+ * Thủ kho xác nhận đã nhận lại Serial từ thu ngân và cất vào kho
+ */
+export const warehouseConfirmPosReturn = asyncHandler(async (req, res) => {
+  const { serialId } = req.body;
+  const result = await serialService.warehouseConfirmPosReturn({
+    serialId,
+    warehouseStaffId: req.user?.id,
+    warehouseStaffName: req.user?.name,
+  });
+  return successResponse(res, {
+    message: `Kho đã xác nhận nhận lại Serial ${result.serialNumber} và cất kho an toàn!`,
+    data: result,
+  });
+});
+
+/**
+ * Lấy danh sách đồng hồ POS đang chờ Thủ kho thu hồi về kho
+ */
+export const getPosPendingReturns = asyncHandler(async (req, res) => {
+  const data = await serialService.getPosPendingReturns();
+  return successResponse(res, {
+    message: 'Lấy danh sách đồng hồ chờ thu hồi về kho thành công',
+    data,
+  });
+});
+
+/**
  * Lấy chi tiết trạng thái bàn giao của 1 Serial
  */
 export const getSerialStatus = asyncHandler(async (req, res) => {

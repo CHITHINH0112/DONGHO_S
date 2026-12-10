@@ -3,9 +3,6 @@ import {
   checkWarranty,
   getAllWarranties,
   createWarranty,
-  getClaims,
-  createClaim,
-  updateClaimStatus,
   getMyWarranties,
   activateWarranty,
 } from '../controllers/warranty.controller.js';
@@ -36,27 +33,9 @@ router.post(
   '/',
   verifyToken,
   authorizeRoles('admin', 'staff'),
+  authorizePositions('manager', 'sales', 'technician'),
   requireFields('serialNumberId', 'cardCode', 'startDate', 'ngayHetBaoHanh'),
   createWarranty
-);
-
-// Quản lý yêu cầu bảo hành
-router.get('/claims', verifyToken, getClaims);
-
-router.post(
-  '/claims',
-  verifyToken,
-  requireFields('serialNumberId', 'issueDescription'),
-  createClaim
-);
-
-router.put(
-  '/claims/:id/status',
-  verifyToken,
-  authorizeRoles('admin', 'staff'),
-  authorizePositions('manager', 'technician'),
-  requireFields('status'),
-  updateClaimStatus
 );
 
 export default router;

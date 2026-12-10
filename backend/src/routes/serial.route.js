@@ -14,6 +14,9 @@ import {
   saleConfirmPosSerial,
   getPosPendingHandovers,
   getPosShowroomPendingChecks,
+  requestPosReturnToWarehouse,
+  warehouseConfirmPosReturn,
+  getPosPendingReturns,
   getSerialStatus,
   getResalePreOwnedVariants,
   assignReturnedSerialsForResale,
@@ -116,6 +119,7 @@ router.post(
   '/pos-request-handover',
   verifyToken,
   authorizeRoles('admin', 'staff'),
+  authorizePositions('manager', 'sales'),
   requestPosHandover
 );
 
@@ -133,6 +137,7 @@ router.post(
   '/pos-sale-confirm',
   verifyToken,
   authorizeRoles('admin', 'staff'),
+  authorizePositions('manager', 'sales'),
   saleConfirmPosSerial
 );
 
@@ -150,6 +155,32 @@ router.get(
   verifyToken,
   authorizeRoles('admin', 'staff'),
   getPosShowroomPendingChecks
+);
+
+// Thu ngân trả lại đồng hồ không mua từ quầy POS về kho
+router.post(
+  '/pos-request-return',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  authorizePositions('manager', 'sales'),
+  requestPosReturnToWarehouse
+);
+
+// Thủ kho xác nhận đã nhận lại đồng hồ từ quầy POS và cất vào kho
+router.post(
+  '/pos-warehouse-confirm-return',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  authorizePositions('manager', 'warehouse'),
+  warehouseConfirmPosReturn
+);
+
+// Lấy danh sách đồng hồ đang chờ Thủ kho thu hồi từ quầy POS về kho
+router.get(
+  '/pos-pending-returns',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  getPosPendingReturns
 );
 
 // Lấy chi tiết trạng thái bàn giao của 1 Serial

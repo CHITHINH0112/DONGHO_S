@@ -5,11 +5,9 @@ import {
   Product,
   ProductReview,
   Warranty,
-  WarrantyClaim,
   ServiceTicket,
   ServiceTicketItem,
   ServiceBooking,
-  RepairTicket,
   SerialNumber,
   WatchService,
   OrderReturn,
@@ -97,9 +95,7 @@ export const getUserNotifications = async (userId) => {
   const [
     orders,
     warranties,
-    warrantyClaims,
     serviceTickets,
-    repairTickets,
     serviceBookings,
     myReviews,
     orderReturns,
@@ -159,30 +155,6 @@ export const getUserNotifications = async (userId) => {
       limit: 15,
     }).catch(() => []),
 
-    WarrantyClaim.findAll({
-      where: { customerId: userId },
-      include: [
-        {
-          model: SerialNumber,
-          as: 'serialNumber',
-          include: [
-            {
-              model: ProductVariant,
-              as: 'variant',
-              include: [{ model: Product, as: 'product', attributes: ['id', 'name'] }],
-            },
-          ],
-        },
-        {
-          model: WatchService,
-          as: 'service',
-          attributes: ['id', 'name'],
-        },
-      ],
-      order: [['updatedAt', 'DESC'], ['id', 'DESC']],
-      limit: 15,
-    }).catch(() => []),
-
     ServiceTicket.findAll({
       where: { customerId: userId },
       include: [
@@ -207,30 +179,6 @@ export const getUserNotifications = async (userId) => {
       limit: 15,
     }).catch(() => []),
 
-    RepairTicket.findAll({
-      where: { customerId: userId },
-      include: [
-        {
-          model: SerialNumber,
-          as: 'serialNumber',
-          include: [
-            {
-              model: ProductVariant,
-              as: 'variant',
-              include: [{ model: Product, as: 'product', attributes: ['id', 'name'] }],
-            },
-          ],
-        },
-        {
-          model: WatchService,
-          as: 'service',
-          attributes: ['id', 'name'],
-        },
-      ],
-      order: [['id', 'DESC']],
-      limit: 15,
-    }).catch(() => []),
-
     ServiceBooking.findAll({
       where: { userId },
       include: [
@@ -250,7 +198,7 @@ export const getUserNotifications = async (userId) => {
         {
           model: Product,
           as: 'product',
-          attributes: ['id', 'name'],
+          attributes: ['id', 'name', 'slug'],
         },
       ],
       order: [['updatedAt', 'DESC'], ['id', 'DESC']],
@@ -305,6 +253,11 @@ export const getUserNotifications = async (userId) => {
         if (!item.review) {
           const prodName = item.variant?.product?.name || 'Đồng hồ cao cấp';
           const sku = item.variant?.sku || '';
+          const productId = item.variant?.productId || item.variant?.product?.id;
+          const productSlugOrId = item.variant?.product?.slug || productId;
+          const targetHref = productSlugOrId
+            ? `/products/${productSlugOrId}?reviewItem=${item.id}#reviews`
+            : `/account/orders/${order.id}`;
           reviewPromptsCount++;
           notifications.push({
             id: `review-prompt-${item.id}`,
@@ -313,13 +266,13 @@ export const getUserNotifications = async (userId) => {
             message: `Đơn #${order.orderCode} đã bàn giao thành công. Hãy chia sẻ cảm nhận về "${prodName}"${sku ? ` (${sku})` : ''}.`,
             tone: 'gold',
             statusBadge: 'Chờ đánh giá',
-            href: `/account/orders?reviewOrder=${order.id}&reviewItem=${item.id}`,
+            href: targetHref,
             createdAt: order.createdAt,
             priority: 3,
             meta: {
               orderId: order.id,
               orderItemId: item.id,
-              productId: item.variant?.productId || item.variant?.product?.id,
+              productId,
               productName: prodName,
             },
           });
@@ -343,7 +296,7 @@ export const getUserNotifications = async (userId) => {
           : `Đánh giá ${rev.rating}★ của bạn đã hiển thị công khai trên trang sản phẩm.`,
         tone: 'emerald',
         statusBadge: rev.adminReply ? 'Đã phản hồi' : 'Đã duyệt',
-        href: `/products/${rev.productId}`,
+        href: `/products/${rev.product?.slug || rev.productId}#reviews`,
         createdAt: rev.adminRepliedAt || rev.updatedAt || rev.createdAt,
         priority: 2,
       });
@@ -374,26 +327,7 @@ export const getUserNotifications = async (userId) => {
     });
   }
 
-  // 4. Yêu cầu bảo hành (WarrantyClaims)
-  for (const c of warrantyClaims) {
-    const meta = CLAIM_STATUS_META[c.status] || { label: `Bảo hành: ${c.status}`, tone: 'sky' };
-    const prodName = c.serialNumber?.variant?.product?.name || 'Đồng hồ bảo hành';
-    const serialStr = c.serialNumber?.serialNumber || `#${c.id}`;
-    warrantyAndRepairCount++;
-    notifications.push({
-      id: `claim-${c.id}-${c.status}`,
-      category: 'warranty',
-      title: `${meta.label}`,
-      message: `${prodName} (${serialStr})${c.service?.name ? ` • Hạng mục: ${c.service.name}` : ''}`,
-      tone: meta.tone,
-      statusBadge: c.status,
-      href: '/account/warranties',
-      createdAt: c.updatedAt || c.createdAt,
-      priority: c.status === 'resolved' || c.status === 'returned' ? 2 : 1,
-    });
-  }
-
-  // 5. Phiếu sửa chữa / bảo dưỡng kỹ thuật (ServiceTickets)
+  // 4. Phiếu sửa chữa / bảo dưỡng kỹ thuật (ServiceTickets)
   for (const t of serviceTickets) {
     const meta = TICKET_STATUS_META[t.status] || { label: `Phiếu dịch vụ: ${t.status}`, tone: 'sky' };
     const watchLabel = t.isExternalWatch
@@ -414,25 +348,7 @@ export const getUserNotifications = async (userId) => {
     });
   }
 
-  // 6. Phiếu sửa chữa cũ (RepairTickets - nếu có)
-  for (const r of repairTickets) {
-    const meta = REPAIR_STATUS_META[r.status] || { label: `Sửa chữa: ${r.status}`, tone: 'sky' };
-    const watchLabel = r.serialNumber?.variant?.product?.name || 'Đồng hồ sửa chữa';
-    warrantyAndRepairCount++;
-    notifications.push({
-      id: `repair-ticket-${r.id}-${r.status}`,
-      category: 'repair',
-      title: `${meta.label}`,
-      message: `${watchLabel}${r.service?.name ? ` • ${r.service.name}` : ''}`,
-      tone: meta.tone,
-      statusBadge: r.status,
-      href: '/account/warranties?tab=tickets',
-      createdAt: r.appointmentDate || r.receivedDate,
-      priority: r.status === 'completed' ? 2 : 1,
-    });
-  }
-
-  // 7. Lịch hẹn bảo dưỡng (ServiceBookings)
+  // 5. Lịch hẹn bảo dưỡng (ServiceBookings)
   for (const b of serviceBookings) {
     const meta = BOOKING_STATUS_META[b.status] || { label: `Lịch hẹn: ${b.status}`, tone: 'amber' };
     warrantyAndRepairCount++;

@@ -8,6 +8,7 @@ import { apiClient } from "@/lib/axios";
 import { useAuth } from "@/context/AuthContext";
 import { watchAudio } from "@/utils/audio";
 import { normalizeImageUrl } from "@/utils/productMapper";
+import FoilTiltCard from "@/components/FoilTiltCard";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faShieldHalved,
@@ -49,7 +50,7 @@ interface WarrantyData {
   }[];
 }
 
-function mapWarrantyToData(data: any, fallbackTarget?: string): WarrantyData {
+function mapWarrantyToData(data: any, fallbackTarget?: string, fallbackOwnerName?: string): WarrantyData {
   const productInfo = data.serialNumber?.variant?.product || {};
   const variantInfo = data.serialNumber?.variant || {};
   const isDateExpired =
@@ -75,7 +76,7 @@ function mapWarrantyToData(data: any, fallbackTarget?: string): WarrantyData {
       variantInfo.imageUrl ||
       productInfo.imageUrl ||
       "/images/submariner-emerald.jpg",
-    customerName: data.user?.name || "Khách Hàng Danh Dự",
+    customerName: data.user?.name || fallbackOwnerName || "Khách Hàng Danh Dự",
     purchaseDate: data.activatedAt
       ? new Date(data.activatedAt).toLocaleDateString("vi-VN")
       : resolvedStatus === "pending_activation"
@@ -108,21 +109,25 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
   const isPending = card.status === "pending_activation";
 
   return (
-    <div className={`rounded-3xl border p-6 sm:p-8 shadow-2xl text-white relative overflow-hidden flex flex-col justify-between ${
-      isVoid
-        ? "bg-gradient-to-br from-[#121316] via-[#0d0e11] to-[#07080a] border-stone-600/30 opacity-90"
-        : "bg-gradient-to-br from-[#0a1811] via-[#08120c] to-[#040806] border-[#d4af37]/45"
-    }`}>
+    <FoilTiltCard
+      foilColor={isVoid ? "silver" : isActive ? "gold" : "emerald"}
+      maxTilt={5}
+      className={`rounded-3xl border p-6 sm:p-8 shadow-2xl text-white relative overflow-hidden flex flex-col justify-between ${
+        isVoid
+          ? "bg-gradient-to-br from-[#16181d] via-[#0d0e11] to-[#07080a] border-stone-500/35 opacity-95"
+          : "bg-gradient-to-br from-[#0b1b13] via-[#08120c] to-[#040806] border-[#d4af37]/50"
+      }`}
+    >
       <div className="absolute top-0 right-0 w-72 h-72 bg-[#d4af37]/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none" />
 
       {/* Header Info */}
       <div>
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-white/[0.08] gap-4">
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-white/[0.1] gap-4">
           <div className="flex items-center gap-3">
             <div className={`w-11 h-11 rounded-2xl text-black flex items-center justify-center font-bold text-base font-serif shadow-lg shrink-0 ${
               isVoid
-                ? "bg-gradient-to-br from-stone-400 to-stone-600 shadow-stone-800/20"
-                : "bg-gradient-to-br from-[#d4af37] to-[#8c6a21] shadow-[#d4af37]/20"
+                ? "bg-gradient-to-br from-stone-300 to-stone-500 shadow-stone-800/20"
+                : "bg-gradient-to-br from-[#f3e3be] via-[#d4af37] to-[#8c6a21] shadow-[#d4af37]/25"
             }`}>
               <FontAwesomeIcon icon={faShieldHalved} className="w-5 h-5" />
             </div>
@@ -143,7 +148,7 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
                 <span>Đã Thu Hồi Do Đổi / Trả</span>
               </span>
             ) : isActive ? (
-              <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-3.5 py-1.5 rounded-full border border-emerald-500/40 uppercase tracking-wider font-semibold flex items-center gap-1.5 w-fit">
+              <span className="text-xs font-mono text-emerald-300 bg-emerald-500/15 px-3.5 py-1.5 rounded-full border border-emerald-500/40 uppercase tracking-wider font-semibold flex items-center gap-1.5 w-fit">
                 <FontAwesomeIcon icon={faCircleCheck} className="w-3.5 h-3.5" />
                 <span>Bảo Hành Hiệu Lực</span>
               </span>
@@ -153,7 +158,7 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
                 <span>Chờ Kích Hoạt</span>
               </span>
             ) : (
-              <span className="text-xs font-mono text-red-400 bg-red-500/10 px-3.5 py-1.5 rounded-full border border-red-500/40 uppercase tracking-wider font-semibold flex items-center gap-1.5 w-fit">
+              <span className="text-xs font-mono text-red-300 bg-red-500/15 px-3.5 py-1.5 rounded-full border border-red-500/40 uppercase tracking-wider font-semibold flex items-center gap-1.5 w-fit">
                 <FontAwesomeIcon icon={faCircleExclamation} className="w-3.5 h-3.5" />
                 <span>Hết Hạn Bảo Hành</span>
               </span>
@@ -162,9 +167,9 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
         </div>
 
         {/* Watch Details & Specs */}
-        <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 py-6 items-center border-b border-white/[0.08]">
+        <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 py-6 items-center border-b border-white/[0.1]">
           <div className="md:col-span-4 flex flex-col items-center">
-            <div className="relative w-40 h-40 rounded-2xl bg-black/40 border border-white/[0.08] overflow-hidden p-2 shadow-inner">
+            <div className="relative w-40 h-40 rounded-2xl bg-black/45 border border-white/[0.12] overflow-hidden p-2 shadow-inner">
               <Image
                 src={normalizeImageUrl(card.image)}
                 alt={card.watchName}
@@ -184,46 +189,46 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
           </div>
 
           <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
-            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-              <span className="text-[10px] text-white/50 uppercase block">Số Serial Máy Độc Bản</span>
+            <div className="p-3 rounded-2xl bg-white/[0.05] border border-white/[0.08]">
+              <span className="text-[10px] text-white/55 uppercase block">Số Serial Máy Độc Bản</span>
               <strong className={`text-xs sm:text-sm tracking-wider mt-0.5 block break-all font-mono font-bold select-all ${isVoid ? "text-stone-300" : "text-[#d4af37]"}`}>
                 {card.serialNumber}
               </strong>
             </div>
 
-            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-              <span className="text-[10px] text-white/50 uppercase block">Mã Thẻ Điện Tử</span>
+            <div className="p-3 rounded-2xl bg-white/[0.05] border border-white/[0.08]">
+              <span className="text-[10px] text-white/55 uppercase block">Mã Thẻ Điện Tử</span>
               <strong className="text-white text-[11px] sm:text-xs tracking-wider mt-0.5 block break-all font-mono select-all">
                 {card.cardCode}
               </strong>
             </div>
 
-            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-              <span className="text-[10px] text-white/50 uppercase block">Chủ Sở Hữu Đăng Ký</span>
+            <div className="p-3 rounded-2xl bg-white/[0.05] border border-white/[0.08]">
+              <span className="text-[10px] text-white/55 uppercase block">Chủ Sở Hữu Đăng Ký</span>
               <strong className="text-white text-xs font-serif mt-0.5 block break-words">
                 {card.customerName}
               </strong>
             </div>
 
-            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-              <span className="text-[10px] text-white/50 uppercase block">Boutique Bàn Giao</span>
+            <div className="p-3 rounded-2xl bg-white/[0.05] border border-white/[0.08]">
+              <span className="text-[10px] text-white/55 uppercase block">Boutique Bàn Giao</span>
               <strong className="text-white/90 text-xs mt-0.5 block break-words">
                 {card.boutique}
               </strong>
             </div>
 
-            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-              <span className="text-[10px] text-white/50 uppercase block">Ngày Kích Hoạt</span>
+            <div className="p-3 rounded-2xl bg-white/[0.05] border border-white/[0.08]">
+              <span className="text-[10px] text-white/55 uppercase block">Ngày Kích Hoạt</span>
               <strong className="text-white mt-0.5 block">
                 {card.purchaseDate}
               </strong>
             </div>
 
-            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-              <span className="text-[10px] text-white/50 uppercase block">
+            <div className="p-3 rounded-2xl bg-white/[0.05] border border-white/[0.08]">
+              <span className="text-[10px] text-white/55 uppercase block">
                 {isVoid ? "Trạng Thái Hiệu Lực" : "Thời Hạn Bảo Hành"}
               </span>
-              <strong className={`mt-0.5 block ${isVoid ? "text-amber-400/90" : isPending ? "text-amber-300" : "text-emerald-400"}`}>
+              <strong className={`mt-0.5 block ${isVoid ? "text-amber-300" : isPending ? "text-amber-300" : "text-emerald-300"}`}>
                 {isVoid
                   ? "Đã thu hồi (Đổi cỗ máy mới)"
                   : isPending
@@ -237,7 +242,7 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
 
       {/* Footer Info & Actions */}
       <div className="relative z-10 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-mono">
-        <span className="text-white/50 flex items-center gap-1.5 text-[11px]">
+        <span className="text-white/60 flex items-center gap-1.5 text-[11px]">
           <FontAwesomeIcon icon={faQrcode} className={`w-3.5 h-3.5 ${isVoid ? "text-stone-400" : "text-[#d4af37]"}`} />
           <span>Bảo mật Blockchain SHA-256</span>
         </span>
@@ -250,14 +255,14 @@ function WarrantyCardItem({ card }: { card: WarrantyData }) {
         ) : (
           <Link
             href={`/services?type=warranty&serial=${encodeURIComponent(card.serialNumber || "")}&watch=${encodeURIComponent(card.watchName || "")}`}
-            className="px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-[#d4af37] hover:text-black text-white text-xs font-mono font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer w-fit"
+            className="px-4 py-2 rounded-xl bg-white/[0.1] hover:bg-[#d4af37] hover:text-black text-white text-xs font-mono font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer w-fit border border-white/10"
           >
             <FontAwesomeIcon icon={faWrench} className="w-3 h-3" />
             <span>Đặt Lịch Bảo Dưỡng</span>
           </Link>
         )}
       </div>
-    </div>
+    </FoilTiltCard>
   );
 }
 
@@ -283,7 +288,7 @@ function WarrantyLookupContent() {
       const res = await apiClient.get("/warranties/my-warranties");
       const data = res.data?.data || [];
       if (Array.isArray(data)) {
-        setMyWarranties(data.map((item: any) => mapWarrantyToData(item)));
+        setMyWarranties(data.map((item: any) => mapWarrantyToData(item, undefined, user?.name)));
       }
     } catch (err) {
       console.error("Lỗi khi tải thẻ bảo hành của tôi:", err);
@@ -378,7 +383,7 @@ function WarrantyLookupContent() {
         <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-[#006039]/20 border border-[#006039]/40 text-[#d4af37] mb-3 shadow-lg">
           <FontAwesomeIcon icon={faShieldHalved} className="w-6 h-6" />
         </div>
-        <span className="text-[10px] font-mono tracking-[0.3em] uppercase text-[#d4af37] block">
+        <span className="text-[10px] font-mono tracking-[0.3em] uppercase text-[#9a761c] dark:text-[#d4af37] block">
           OFFICIAL SWISS ELECTRONIC GUARANTEE
         </span>
         <h1 className="font-serif text-2xl sm:text-4xl font-normal text-foreground mt-1">
@@ -398,7 +403,7 @@ function WarrantyLookupContent() {
           }}
           className="relative flex items-center shadow-2xl rounded-2xl overflow-hidden border border-[#d4af37]/40 bg-card"
         >
-          <div className="pl-5 text-[#d4af37]">
+          <div className="pl-5 text-[#9a761c] dark:text-[#d4af37]">
             <FontAwesomeIcon icon={faMagnifyingGlass} className="w-4 h-4" />
           </div>
           <input
@@ -425,15 +430,15 @@ function WarrantyLookupContent() {
 
       {/* Guest Invitation to Log In for Full Auto Display */}
       {!isAuthenticated && (
-        <div className="max-w-3xl mx-auto mb-10 p-5 rounded-2xl bg-gradient-to-r from-[#0d1a13] to-black border border-[#d4af37]/30 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+        <div className="max-w-3xl mx-auto mb-10 p-5 rounded-2xl bg-gradient-to-r from-[#faf8f3] to-[#f1ece0] dark:from-[#0d1a13] dark:to-black border border-[#d4af37]/30 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 text-[#d4af37] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 text-[#9a761c] dark:text-[#d4af37] flex items-center justify-center shrink-0">
               <FontAwesomeIcon icon={faCrown} />
             </div>
             <div>
-              <h4 className="text-sm font-serif text-white font-normal">Quý Khách Đã Mua Hàng Tại BRU_WATCH?</h4>
-              <p className="text-xs text-stone-400 font-light mt-0.5">
-                Đăng nhập tài khoản để xem <strong className="text-[#d4af37]">toàn bộ các thẻ bảo hành</strong> mà không cần phải gõ số Serial.
+              <h4 className="text-sm font-serif text-[#16201a] dark:text-white font-normal">Quý Khách Đã Mua Hàng Tại BRU_WATCH?</h4>
+              <p className="text-xs text-[#5a665e] dark:text-stone-400 font-light mt-0.5">
+                Đăng nhập tài khoản để xem <strong className="text-[#9a761c] dark:text-[#d4af37]">toàn bộ các thẻ bảo hành</strong> mà không cần phải gõ số Serial.
               </p>
             </div>
           </div>
@@ -449,7 +454,7 @@ function WarrantyLookupContent() {
       {/* Search Error Message */}
       {hasSearched && searchedList.length === 0 && searchedTickets.length === 0 && errorMessage && (
         <div className="max-w-2xl mx-auto mb-10 p-6 rounded-2xl bg-amber-500/5 border border-amber-500/20 text-center animate-fadeIn">
-          <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-amber-500/10 text-amber-400 mb-3">
+          <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 mb-3">
             <FontAwesomeIcon icon={faCircleExclamation} className="w-5 h-5" />
           </div>
           <h3 className="font-serif text-base text-foreground font-medium mb-1">
@@ -469,10 +474,10 @@ function WarrantyLookupContent() {
         <div className="space-y-6 mb-16 animate-fadeIn">
           <div className="flex items-center justify-between pb-3 border-b border-[#d4af37]/30">
             <div className="flex items-center gap-2">
-              <FontAwesomeIcon icon={faWrench} className="text-[#d4af37]" />
-              <h3 className="font-serif text-lg text-white font-normal">
+              <FontAwesomeIcon icon={faWrench} className="text-[#9a761c] dark:text-[#d4af37]" />
+              <h3 className="font-serif text-lg text-[#16201a] dark:text-white font-normal">
                 Tiến Trình Phiếu Tiếp Nhận & Sửa Chữa:{" "}
-                <span className="text-[#d4af37] font-mono font-bold">{searchedTickets.length}</span> Phiếu
+                <span className="text-[#9a761c] dark:text-[#d4af37] font-mono font-bold">{searchedTickets.length}</span> Phiếu
               </h3>
             </div>
             <button
@@ -480,7 +485,7 @@ function WarrantyLookupContent() {
                 setSearchedTickets([]);
                 if (searchedList.length === 0) setHasSearched(false);
               }}
-              className="text-xs font-mono text-stone-400 hover:text-white cursor-pointer"
+              className="text-xs font-mono text-[#5a665e] dark:text-stone-400 hover:text-[#16201a] dark:hover:text-white cursor-pointer"
             >
               Thu gọn phiếu ✕
             </button>
@@ -507,22 +512,22 @@ function WarrantyLookupContent() {
               return (
                 <div
                   key={ticket.id}
-                  className="p-6 sm:p-7 rounded-3xl bg-gradient-to-br from-[#0c130f] via-[#080d0a] to-[#040806] border border-[#d4af37]/35 shadow-2xl space-y-6"
+                  className="p-6 sm:p-7 rounded-3xl bg-gradient-to-br from-[#faf8f3] via-[#f4efe4] to-[#ece6d8] dark:from-[#0c130f] dark:via-[#080d0a] dark:to-[#040806] border border-[#d4af37]/35 shadow-2xl space-y-6"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-black/[0.08] dark:border-white/[0.08] pb-4">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-base font-bold text-[#d4af37]">
+                        <span className="font-mono text-base font-bold text-[#9a761c] dark:text-[#d4af37]">
                           #{ticket.ticketCode}
                         </span>
-                        <span className="text-stone-500">•</span>
-                        <span className="text-xs text-stone-400">
-                          Khách hàng: <b className="text-stone-200">{ticket.customerName}</b>
+                        <span className="text-[#5a665e]/80 dark:text-stone-500">•</span>
+                        <span className="text-xs text-[#5a665e] dark:text-stone-400">
+                          Khách hàng: <b className="text-[#16201a] dark:text-stone-200">{ticket.customerName}</b>
                         </span>
                       </div>
-                      <h4 className="font-serif text-lg text-white font-normal mt-1">{watchName}</h4>
-                      <p className="text-xs text-stone-400 font-mono">
-                        Số Seri: <span className="text-[#d4af37]">{serialText}</span>
+                      <h4 className="font-serif text-lg text-[#16201a] dark:text-white font-normal mt-1">{watchName}</h4>
+                      <p className="text-xs text-[#5a665e] dark:text-stone-400 font-mono">
+                        Số Seri: <span className="text-[#9a761c] dark:text-[#d4af37]">{serialText}</span>
                       </p>
                     </div>
 
@@ -533,7 +538,7 @@ function WarrantyLookupContent() {
                         </span>
                       )}
                       {ticket.status === "repairing" && (
-                        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 border border-amber-500/40 text-amber-300 animate-pulse">
+                        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 border border-amber-500/40 text-amber-700 dark:text-amber-300 animate-pulse">
                           2. Đang Sửa Chữa / Bảo Dưỡng
                         </span>
                       )}
@@ -543,13 +548,13 @@ function WarrantyLookupContent() {
                         </span>
                       )}
                       {ticket.status === "completed" && (
-                        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+                        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300">
                           <FontAwesomeIcon icon={faCircleCheck} className="text-xs mr-1" />
                           4. Khách Hàng Đã Nhận Máy
                         </span>
                       )}
                       {ticket.status === "cancelled" && (
-                        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/15 border border-rose-500/40 text-rose-300">
+                        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/15 border border-rose-500/40 text-rose-700 dark:text-rose-300">
                           Đã Hủy Phiếu
                         </span>
                       )}
@@ -557,7 +562,7 @@ function WarrantyLookupContent() {
                   </div>
 
                   {/* 4 Stages Stepper */}
-                  <div className="p-4 rounded-2xl bg-black/50 border border-white/[0.06]">
+                  <div className="p-4 rounded-2xl bg-[#f7f4ec] dark:bg-black/50 border border-black/[0.06] dark:border-white/[0.06]">
                     <div className="grid grid-cols-4 text-center">
                       <div className="flex flex-col items-center">
                         <div
@@ -645,28 +650,28 @@ function WarrantyLookupContent() {
 
                   {/* Items */}
                   <div className="text-xs space-y-2">
-                    <div className="text-[10px] uppercase font-bold text-stone-400 tracking-wider">
+                    <div className="text-[10px] uppercase font-bold text-[#5a665e] dark:text-stone-400 tracking-wider">
                       Hạng Mục Tiếp Nhận:
                     </div>
                     <div className="space-y-1.5">
                       {ticket.items?.map((it: any, i: number) => (
                         <div
                           key={i}
-                          className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.02] border border-white/[0.05]"
+                          className="flex items-center justify-between p-2.5 rounded-xl bg-[#f7f4ec]/70 dark:bg-white/[0.02] border border-black/[0.06] dark:border-white/[0.05]"
                         >
                           <div className="flex items-center gap-2">
-                            <span className="text-white">{it.serviceName}</span>
+                            <span className="text-[#16201a] dark:text-white">{it.serviceName}</span>
                             {it.itemType === "warranty" ? (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
                                 🛡️ Hãng Bảo Hành (0₫)
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-stone-700/50 text-stone-300">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-stone-700/50 text-[#3a463f] dark:text-stone-300">
                                 🔧 Dịch Vụ Có Phí
                               </span>
                             )}
                           </div>
-                          <span className="font-mono text-white font-semibold">
+                          <span className="font-mono text-[#16201a] dark:text-white font-semibold">
                             {it.itemType === "warranty"
                               ? "0 ₫"
                               : Number(it.finalAmount || 0).toLocaleString("vi-VN") + " ₫"}
@@ -680,7 +685,7 @@ function WarrantyLookupContent() {
                   <div className="pt-2 flex justify-end">
                     <Link
                       href="/account/warranties"
-                      className="text-xs font-semibold text-[#d4af37] hover:underline flex items-center gap-1.5"
+                      className="text-xs font-semibold text-[#9a761c] dark:text-[#d4af37] hover:underline flex items-center gap-1.5"
                     >
                       <span>Xem toàn bộ chi tiết trong Trung Tâm Bảo Hành</span>
                       <span>→</span>
@@ -698,9 +703,9 @@ function WarrantyLookupContent() {
         <div className="space-y-6 mb-16 animate-fadeIn">
           <div className="flex items-center justify-between pb-3 border-b border-[#d4af37]/30">
             <div className="flex items-center gap-2">
-              <FontAwesomeIcon icon={faCheck} className="text-emerald-400" />
-              <h3 className="font-serif text-lg text-white font-normal">
-                Kết Quả Tìm Thấy: <span className="text-[#d4af37] font-mono font-bold">{searchedList.length}</span> Thẻ Bảo Hành
+              <FontAwesomeIcon icon={faCheck} className="text-emerald-700 dark:text-emerald-400" />
+              <h3 className="font-serif text-lg text-[#16201a] dark:text-white font-normal">
+                Kết Quả Tìm Thấy: <span className="text-[#9a761c] dark:text-[#d4af37] font-mono font-bold">{searchedList.length}</span> Thẻ Bảo Hành
               </h3>
             </div>
             <button
@@ -709,7 +714,7 @@ function WarrantyLookupContent() {
                 setHasSearched(false);
                 setInputCode("");
               }}
-              className="text-xs font-mono text-stone-400 hover:text-white"
+              className="text-xs font-mono text-[#5a665e] dark:text-stone-400 hover:text-[#16201a] dark:hover:text-white"
             >
               Thu gọn tìm kiếm ✕
             </button>
@@ -726,21 +731,21 @@ function WarrantyLookupContent() {
       {/* Authenticated User's Collection: Auto Display All Owned Cards in Full */}
       {isAuthenticated && (
         <div className="space-y-6 animate-fadeIn">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 rounded-2xl bg-gradient-to-r from-[#0d1a13] via-[#09130e] to-black border border-[#d4af37]/35 shadow-xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 rounded-2xl bg-gradient-to-r from-[#faf8f3] via-[#f4efe4] to-[#ece6d8] dark:from-[#0d1a13] dark:via-[#09130e] dark:to-black border border-[#d4af37]/35 shadow-xl">
             <div className="flex items-center gap-3.5">
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#d4af37] to-[#7a5d17] text-black flex items-center justify-center font-bold text-lg shadow-md shrink-0">
                 <FontAwesomeIcon icon={faAward} />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono uppercase text-[#d4af37] font-semibold tracking-wider">
+                  <span className="text-[10px] font-mono uppercase text-[#9a761c] dark:text-[#d4af37] font-semibold tracking-wider">
                     BẢO TỒN ĐỘC QUYỀN
                   </span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
                     {myWarranties.length} Kiệt Tác
                   </span>
                 </div>
-                <h2 className="font-serif text-lg sm:text-xl text-white font-normal mt-0.5">
+                <h2 className="font-serif text-lg sm:text-xl text-[#16201a] dark:text-white font-normal mt-0.5">
                   Bộ Sưu Tập Thẻ Bảo Hành Của Quý Khách ({user?.name})
                 </h2>
               </div>
@@ -750,14 +755,14 @@ function WarrantyLookupContent() {
               <button
                 onClick={fetchMyWarranties}
                 disabled={loadingMyCards}
-                className="px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-mono text-stone-300 hover:text-[#d4af37] flex items-center gap-2 transition-all cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#f3efe6] dark:bg-white/[0.04] hover:bg-black/[0.08] dark:hover:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] text-xs font-mono text-[#3a463f] dark:text-stone-300 hover:text-[#d4af37] flex items-center gap-2 transition-all cursor-pointer"
               >
                 <FontAwesomeIcon icon={faRotateRight} className={loadingMyCards ? "fa-spin" : ""} />
                 <span>Cập Nhật Thẻ</span>
               </button>
               <Link
                 href="/account/warranties"
-                className="px-4 py-2 rounded-xl bg-[#d4af37]/15 hover:bg-[#d4af37]/25 border border-[#d4af37]/40 text-xs font-mono text-[#d4af37] font-semibold transition-all flex items-center gap-2 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#d4af37]/15 hover:bg-[#d4af37]/25 border border-[#d4af37]/40 text-xs font-mono text-[#9a761c] dark:text-[#d4af37] font-semibold transition-all flex items-center gap-2 cursor-pointer"
               >
                 <span>Vào Sổ Thẻ Chi Tiết →</span>
               </Link>
@@ -765,14 +770,14 @@ function WarrantyLookupContent() {
           </div>
 
           {loadingMyCards ? (
-            <div className="p-16 text-center text-stone-400 flex flex-col items-center justify-center gap-3">
-              <FontAwesomeIcon icon={faRotateRight} className="fa-spin text-3xl text-[#d4af37]" />
-              <p className="text-xs uppercase tracking-widest text-[#d4af37]">Đang truy xuất toàn bộ thẻ bảo hành...</p>
+            <div className="p-16 text-center text-[#5a665e] dark:text-stone-400 flex flex-col items-center justify-center gap-3">
+              <FontAwesomeIcon icon={faRotateRight} className="fa-spin text-3xl text-[#9a761c] dark:text-[#d4af37]" />
+              <p className="text-xs uppercase tracking-widest text-[#9a761c] dark:text-[#d4af37]">Đang truy xuất toàn bộ thẻ bảo hành...</p>
             </div>
           ) : myWarranties.length === 0 ? (
-            <div className="p-12 rounded-3xl bg-black/40 border border-dashed border-white/[0.08] text-center flex flex-col items-center justify-center gap-3">
-              <FontAwesomeIcon icon={faShieldHalved} className="text-2xl text-stone-500" />
-              <p className="text-xs text-stone-400 font-light">
+            <div className="p-12 rounded-3xl bg-[#f3efe6]/80 dark:bg-black/40 border border-dashed border-black/[0.08] dark:border-white/[0.08] text-center flex flex-col items-center justify-center gap-3">
+              <FontAwesomeIcon icon={faShieldHalved} className="text-2xl text-[#5a665e]/80 dark:text-stone-500" />
+              <p className="text-xs text-[#5a665e] dark:text-stone-400 font-light">
                 Quý Khách chưa có thẻ bảo hành nào được kích hoạt trong tài khoản này.
               </p>
             </div>
@@ -790,7 +795,7 @@ function WarrantyLookupContent() {
       {!isAuthenticated && !hasSearched && (
         <div className="max-w-3xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5 mt-10">
           <div className="p-6 rounded-2xl bg-card border border-border/40 text-center">
-            <div className="w-10 h-10 rounded-xl bg-[#d4af37]/10 text-[#d4af37] flex items-center justify-center mx-auto mb-3 text-sm">
+            <div className="w-10 h-10 rounded-xl bg-[#d4af37]/10 text-[#9a761c] dark:text-[#d4af37] flex items-center justify-center mx-auto mb-3 text-sm">
               <FontAwesomeIcon icon={faShieldHalved} className="w-4 h-4" />
             </div>
             <h4 className="font-serif text-sm font-medium text-foreground mb-1">
@@ -802,7 +807,7 @@ function WarrantyLookupContent() {
           </div>
 
           <div className="p-6 rounded-2xl bg-card border border-border/40 text-center">
-            <div className="w-10 h-10 rounded-xl bg-[#d4af37]/10 text-[#d4af37] flex items-center justify-center mx-auto mb-3 text-sm">
+            <div className="w-10 h-10 rounded-xl bg-[#d4af37]/10 text-[#9a761c] dark:text-[#d4af37] flex items-center justify-center mx-auto mb-3 text-sm">
               <FontAwesomeIcon icon={faQrcode} className="w-4 h-4" />
             </div>
             <h4 className="font-serif text-sm font-medium text-foreground mb-1">
@@ -814,7 +819,7 @@ function WarrantyLookupContent() {
           </div>
 
           <div className="p-6 rounded-2xl bg-card border border-border/40 text-center">
-            <div className="w-10 h-10 rounded-xl bg-[#d4af37]/10 text-[#d4af37] flex items-center justify-center mx-auto mb-3 text-sm">
+            <div className="w-10 h-10 rounded-xl bg-[#d4af37]/10 text-[#9a761c] dark:text-[#d4af37] flex items-center justify-center mx-auto mb-3 text-sm">
               <FontAwesomeIcon icon={faCertificate} className="w-4 h-4" />
             </div>
             <h4 className="font-serif text-sm font-medium text-foreground mb-1">
@@ -834,7 +839,7 @@ export default function WarrantyLookupPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-background flex items-center justify-center text-[#d4af37] font-mono text-xs">
+        <div className="min-h-screen bg-background flex items-center justify-center text-[#9a761c] dark:text-[#d4af37] font-mono text-xs">
           <span>Đang truy xuất dữ liệu bảo hành cỗ máy...</span>
         </div>
       }

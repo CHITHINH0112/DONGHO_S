@@ -105,7 +105,6 @@ export default function Footer() {
           </div>
           <div className="flex items-center gap-6">
             <span className="hover:text-foreground dark:hover:text-white cursor-pointer transition-colors">Chính Sách Bảo Mật</span>
-            <span className="hover:text-foreground dark:hover:text-white cursor-pointer transition-colors">Bảo Hành Thụy Sĩ 5 Năm</span>
             <span className="hover:text-foreground dark:hover:text-white cursor-pointer transition-colors">Cam Kết Thẩm Định 100%</span>
           </div>
         </div>

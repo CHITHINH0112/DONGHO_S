@@ -753,13 +753,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const updatedOrders = [newOrder, ...orders];
     saveOrders(updatedOrders, user?.id);
 
-    // Update user spending
-    if (user) {
-      updateProfile({
-        spendingTotalVND: user.spendingTotalVND + orderData.totalVND,
-      });
-    }
-
     return newOrder;
   };
 
@@ -802,20 +795,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
       }
     } catch { }
-  }, []);
-
-  useEffect(() => {
-    const handleExpired = () => {
-      setToken(null);
-      setUser(null);
-      setAddresses([]);
-      setOrders([]);
-      try {
-        localStorage.removeItem("bru_pending_unpaid_order");
-      } catch {}
-    };
-    window.addEventListener("bru_customer_session_expired", handleExpired);
-    return () => window.removeEventListener("bru_customer_session_expired", handleExpired);
   }, []);
 
   return (

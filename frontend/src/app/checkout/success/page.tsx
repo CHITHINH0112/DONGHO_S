@@ -98,6 +98,11 @@ function CheckoutSuccessContent() {
 
   const [fetchedOrder, setFetchedOrder] = useState<any>(null);
   const [fetchingOrder, setFetchingOrder] = useState<boolean>(false);
+  const [hydrated, setHydrated] = useState<boolean>(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   // Đồng bộ trực tiếp đơn hàng thật từ DB nếu user đã đăng nhập
   useEffect(() => {
@@ -211,6 +216,7 @@ function CheckoutSuccessContent() {
       .catch((err) => {
         vnpVerifyInFlightRef.current = false;
         console.warn("Lỗi xác thực callback VNPay:", err);
+        showToast("Không thể xác thực kết quả VNPay lúc này. Vui lòng kiểm tra lại đơn hàng.");
       });
   }, [vnpResponseCode, vnpayVerified, orderId]);
 
@@ -305,6 +311,15 @@ function CheckoutSuccessContent() {
         <p className="text-xs font-mono text-muted-foreground">
           Đang đồng bộ thông tin đơn hàng từ hệ thống...
         </p>
+      </div>
+    );
+  }
+
+  if (!hydrated || fetchingOrder) {
+    return (
+      <div className="min-h-screen pt-32 pb-20 px-4 text-center space-y-3">
+        <FontAwesomeIcon icon={faSpinner} className="w-6 h-6 animate-spin text-[#d4af37]" />
+        <p className="text-xs font-mono text-muted-foreground">Đang đồng bộ hồ sơ đơn hàng...</p>
       </div>
     );
   }

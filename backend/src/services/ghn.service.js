@@ -763,19 +763,17 @@ export const updateShipmentStatus = async (shipmentId, status) => {
           await PaymentTransaction.create({
             orderId: order.id,
             paymentMethod: 'cod',
-            transactionType: 'payment',
+            transactionType: 'in',
             amount: Number(order.tongTienDonHang || 0),
-            status: 'completed',
             referenceCode: shipment.trackingCode || `COD-${order.orderCode}`,
             note: `Thanh toán COD qua GHN (${shipment.trackingCode || order.orderCode})`,
-            processedAt: new Date(),
           });
         }
       }
 
-      if (!wasCompleted) {
+      if (!wasCompleted && order.userId) {
         try {
-          await checkAndRankUpUser(order.id);
+          await checkAndRankUpUser(order.userId, order.tongTienDonHang);
         } catch (crmErr) {
           console.warn('[GHN CRM RankUp Error]:', crmErr.message);
         }

@@ -406,24 +406,24 @@ export default function AccountAddressesPage() {
 
       {/* Add / Edit Address Modal with Full Vietnam Administrative Cascading */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-          <div className="max-w-lg w-full bg-[#08120d] rounded-3xl p-7 border border-[#d4af37]/35 text-white shadow-2xl relative max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 dark:bg-black/80 backdrop-blur-md animate-fadeIn">
+          <div className="max-w-lg w-full bg-white dark:bg-[#08120d] rounded-3xl p-7 border border-[#d4af37]/35 text-[#16201a] dark:text-white shadow-2xl relative max-h-[90vh] overflow-y-auto">
             <button
               onClick={() => setIsModalOpen(false)}
-              className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] flex items-center justify-center text-white/70 hover:text-white transition-all cursor-pointer"
+              className="absolute top-5 right-5 w-8 h-8 rounded-full bg-black/[0.04] dark:bg-white/[0.05] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center text-[#5a665e] dark:text-white/70 hover:text-[#16201a] dark:hover:text-white transition-all cursor-pointer"
             >
               <FontAwesomeIcon icon={faXmark} className="w-3.5 h-3.5" />
             </button>
 
             <div className="flex items-center gap-3 mb-5">
-              <div className="w-10 h-10 rounded-xl bg-[#006039]/30 text-emerald-400 border border-[#006039]/50 flex items-center justify-center">
-                <FontAwesomeIcon icon={faLocationDot} className="w-4 h-4 text-[#d4af37]" />
+              <div className="w-10 h-10 rounded-xl bg-[#006039]/10 dark:bg-[#006039]/30 text-emerald-700 dark:text-emerald-400 border border-[#006039]/30 dark:border-[#006039]/50 flex items-center justify-center">
+                <FontAwesomeIcon icon={faLocationDot} className="w-4 h-4 text-[#9a761c] dark:text-[#d4af37]" />
               </div>
               <div>
-                <h4 className="font-serif text-lg font-normal text-white">
+                <h4 className="font-serif text-lg font-medium dark:font-normal text-[#16201a] dark:text-white">
                   {editingId ? "Cập Nhật Địa Chỉ Bàn Giao" : "Thêm Địa Chỉ Tiếp Nhận Mới"}
                 </h4>
-                <p className="text-[11px] font-mono text-[#d4af37]">
+                <p className="text-[11px] font-mono text-[#9a761c] dark:text-[#d4af37]">
                   Tích hợp dữ liệu hành chính 63 Tỉnh Thành Việt Nam
                 </p>
               </div>
@@ -432,7 +432,7 @@ export default function AccountAddressesPage() {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-mono uppercase text-white/70">
+                  <label className="text-[11px] font-mono uppercase text-[#5a665e] dark:text-white/70">
                     Họ Tên Người Nhận VIP
                   </label>
                   <input
@@ -441,23 +441,23 @@ export default function AccountAddressesPage() {
                     placeholder="ví dụ: Alexander Vũ"
                     value={formData.receiverName}
                     onChange={(e) => setFormData({ ...formData, receiverName: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#f7f4ec] dark:bg-white/[0.05] border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white focus:outline-none focus:border-[#d4af37]"
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-mono uppercase text-white/70">
+                    <label className="text-[11px] font-mono uppercase text-[#5a665e] dark:text-white/70">
                       Số Điện Thoại Trực Tiếp (10 số thật)
                     </label>
                     {formData.phone.trim() && (
                       isValidVietnamPhone(formData.phone) ? (
-                        <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30 flex items-center gap-1">
+                        <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30 flex items-center gap-1">
                           <FontAwesomeIcon icon={faCheck} className="text-[9px]" />
                           <span>{getVietnamCarrierName(formData.phone)}</span>
                         </span>
                       ) : (
-                        <span className="text-[10px] font-mono text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/30">
+                        <span className="text-[10px] font-mono text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/30">
                           Chưa đúng 10 số
                         </span>
                       )
@@ -470,16 +470,16 @@ export default function AccountAddressesPage() {
                     placeholder="0908 889 999"
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className={`w-full px-3.5 py-2.5 rounded-xl bg-white/[0.05] border text-xs text-white focus:outline-none font-mono transition-colors ${
+                    className={`w-full px-3.5 py-2.5 rounded-xl bg-[#f7f4ec] dark:bg-white/[0.05] border text-xs text-[#16201a] dark:text-white focus:outline-none font-mono transition-colors ${
                       formData.phone.trim() && !isValidVietnamPhone(formData.phone)
                         ? "border-rose-500/50 focus:border-rose-500"
                         : formData.phone.trim() && isValidVietnamPhone(formData.phone)
                         ? "border-emerald-500/50 focus:border-emerald-500"
-                        : "border-white/[0.1] focus:border-[#d4af37]"
+                        : "border-black/[0.1] dark:border-white/[0.1] focus:border-[#d4af37]"
                     }`}
                   />
                   {formData.phone.trim() && !isValidVietnamPhone(formData.phone) && (
-                    <p className="text-[10px] text-rose-400/90 font-mono">
+                    <p className="text-[10px] text-rose-600 dark:text-rose-400/90 font-mono">
                       Phải là số di động Việt Nam 10 chữ số (đầu 03, 05, 07, 08, 09).
                     </p>
                   )}
@@ -487,29 +487,29 @@ export default function AccountAddressesPage() {
               </div>
 
               {/* Dữ liệu Hành Chính Việt Nam: Tỉnh/Thành -> Quận/Huyện -> Phường/Xã */}
-              <div className="space-y-3 pt-1 border-t border-white/[0.08]">
+              <div className="space-y-3 pt-1 border-t border-black/[0.08] dark:border-white/[0.08]">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#d4af37] block font-semibold">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#9a761c] dark:text-[#d4af37] block font-semibold">
                     Địa Danh Hành Chính Bàn Giao (Chuẩn GHN Express)
                   </span>
                   {ghnProvinces.length > 0 && (
-                    <span className="text-[9px] text-emerald-400 font-sans tracking-normal">GHN Active</span>
+                    <span className="text-[9px] text-emerald-700 dark:text-emerald-400 font-sans tracking-normal">GHN Active</span>
                   )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {/* Tỉnh / Thành Phố */}
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-mono uppercase text-white/70">
+                    <label className="text-[11px] font-mono uppercase text-[#5a665e] dark:text-white/70">
                       Tỉnh / TP
                     </label>
                     <select
                       value={selectedProvince}
                       onChange={(e) => handleProvinceChange(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37] [&>option]:bg-[#09130e] [&>option]:text-white"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#f7f4ec] dark:bg-[#09130e] border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white focus:outline-none focus:border-[#d4af37]"
                     >
                       {provinces.map((p) => (
-                        <option key={p} value={p} className="bg-[#09130e] text-white">
+                        <option key={p} value={p} className="bg-white dark:bg-[#09130e] text-[#16201a] dark:text-white">
                           {p}
                         </option>
                       ))}
@@ -518,16 +518,16 @@ export default function AccountAddressesPage() {
 
                   {/* Quận / Huyện */}
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-mono uppercase text-white/70">
+                    <label className="text-[11px] font-mono uppercase text-[#5a665e] dark:text-white/70">
                       Quận / Huyện
                     </label>
                     <select
                       value={effectiveDistrict}
                       onChange={(e) => handleDistrictChange(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37] [&>option]:bg-[#09130e] [&>option]:text-white"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#f7f4ec] dark:bg-[#09130e] border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white focus:outline-none focus:border-[#d4af37]"
                     >
                       {districts.map((d) => (
-                        <option key={d} value={d} className="bg-[#09130e] text-white">
+                        <option key={d} value={d} className="bg-white dark:bg-[#09130e] text-[#16201a] dark:text-white">
                           {d}
                         </option>
                       ))}
@@ -536,16 +536,16 @@ export default function AccountAddressesPage() {
 
                   {/* Phường / Xã */}
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-mono uppercase text-white/70">
+                    <label className="text-[11px] font-mono uppercase text-[#5a665e] dark:text-white/70">
                       Phường / Xã
                     </label>
                     <select
                       value={effectiveWard}
                       onChange={(e) => setSelectedWard(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37] [&>option]:bg-[#09130e] [&>option]:text-white"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#f7f4ec] dark:bg-[#09130e] border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white focus:outline-none focus:border-[#d4af37]"
                     >
                       {wards.map((w) => (
-                        <option key={w} value={w} className="bg-[#09130e] text-white">
+                        <option key={w} value={w} className="bg-white dark:bg-[#09130e] text-[#16201a] dark:text-white">
                           {w}
                         </option>
                       ))}
@@ -555,7 +555,7 @@ export default function AccountAddressesPage() {
 
                 {/* Số nhà, Tên đường cụ thể */}
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-mono uppercase text-white/70">
+                  <label className="text-[11px] font-mono uppercase text-[#5a665e] dark:text-white/70">
                     Địa Chỉ Cụ Thể (Số nhà, Tên đường, Biệt thự / Penthouse)
                   </label>
                   <input
@@ -564,7 +564,7 @@ export default function AccountAddressesPage() {
                     placeholder="ví dụ: Penthouse Landmark 81, Masteri Thảo Điền..."
                     value={streetDetail}
                     onChange={(e) => setStreetDetail(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/[0.1] text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#f7f4ec] dark:bg-white/[0.05] border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white placeholder:text-[#5a665e]/60 dark:placeholder:text-white/30 focus:outline-none focus:border-[#d4af37]"
                   />
                 </div>
               </div>
@@ -572,38 +572,38 @@ export default function AccountAddressesPage() {
               {/* Phân loại địa điểm */}
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-mono uppercase text-white/70">
+                  <label className="text-[11px] font-mono uppercase text-[#5a665e] dark:text-white/70">
                     Phân Loại Địa Điểm
                   </label>
                   <select
                     value={formData.tag}
                     onChange={(e) => setFormData({ ...formData, tag: e.target.value })}
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#09130e] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#d4af37] [&>option]:bg-[#09130e] [&>option]:text-white"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#f7f4ec] dark:bg-[#09130e] border border-black/[0.1] dark:border-white/[0.1] text-xs text-[#16201a] dark:text-white focus:outline-none focus:border-[#d4af37]"
                   >
-                    <option value="Dinh thự" className="bg-[#09130e] text-white">Dinh thự</option>
-                    <option value="Tư gia" className="bg-[#09130e] text-white">Tư gia</option>
-                    <option value="Văn phòng VIP" className="bg-[#09130e] text-white">Văn phòng VIP</option>
+                    <option value="Dinh thự" className="bg-white dark:bg-[#09130e] text-[#16201a] dark:text-white">Dinh thự</option>
+                    <option value="Tư gia" className="bg-white dark:bg-[#09130e] text-[#16201a] dark:text-white">Tư gia</option>
+                    <option value="Văn phòng VIP" className="bg-white dark:bg-[#09130e] text-[#16201a] dark:text-white">Văn phòng VIP</option>
                   </select>
                 </div>
 
                 <div className="flex items-center pt-6">
-                  <label className="flex items-center gap-2 text-xs font-mono text-white/70 cursor-pointer">
+                  <label className="flex items-center gap-2 text-xs font-mono text-[#5a665e] dark:text-white/70 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={formData.isDefault}
                       onChange={(e) => setFormData({ ...formData, isDefault: e.target.checked })}
-                      className="rounded bg-white/10 border-white/20 text-[#d4af37] focus:ring-0"
+                      className="rounded bg-[#f7f4ec] dark:bg-white/10 border-black/20 dark:border-white/20 text-[#d4af37] focus:ring-0"
                     />
                     <span>Đặt làm mặc định</span>
                   </label>
                 </div>
               </div>
 
-              <div className="pt-3 flex justify-end gap-3 border-t border-white/[0.08]">
+              <div className="pt-3 flex justify-end gap-3 border-t border-black/[0.08] dark:border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-white/[0.1] text-xs font-mono cursor-pointer hover:bg-white/[0.05]"
+                  className="px-4 py-2.5 rounded-xl border border-black/[0.1] dark:border-white/[0.1] text-xs font-mono cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
                 >
                   Hủy Bỏ
                 </button>

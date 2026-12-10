@@ -521,7 +521,11 @@ export const updateTicketStatus = async (id, { status, assignedTechnicianId, app
 /**
  * Thanh toán & Bàn giao phiếu dịch vụ tại quầy thu ngân
  */
-export const payServiceTicket = async (id, { paymentMethod, cashierAdminId, note, completeAndDeliver }, reqUser = null) => {
+export const payServiceTicket = async (
+  id,
+  { paymentMethod, splitCashAmount = 0, splitBankAmount = 0, cashierAdminId, note, completeAndDeliver },
+  reqUser = null
+) => {
   const ticket = await ServiceTicket.findByPk(id, {
     include: [{ model: ServiceTicketItem, as: 'items' }],
   });
@@ -568,13 +572,37 @@ export const payServiceTicket = async (id, { paymentMethod, cashierAdminId, note
   }
 
   if (Number(ticket.finalAmount) > 0 && !paymentMethod) {
-    const err = new Error('Vui lòng chọn hình thức thanh toán (Tiền mặt, Chuyển khoản, hoặc Thẻ)');
+    const err = new Error('Vui lòng chọn hình thức thanh toán (Tiền mặt, Chuyển khoản, Thẻ hoặc Kết hợp)');
     err.statusCode = 400;
     throw err;
   }
 
-  const normalizedTicketMethod =
-    paymentMethod === 'bank_transfer' ? 'bank' : paymentMethod;
+  const finalAmt = Number(ticket.finalAmount || 0);
+  const isSplit = finalAmt > 0 && paymentMethod === 'split';
+  let cashPart = 0;
+  let bankPart = 0;
+  if (isSplit) {
+    cashPart = Number(splitCashAmount ?? 0);
+    bankPart = Number(splitBankAmount ?? 0);
+    if (!Number.isFinite(cashPart) || !Number.isFinite(bankPart) || cashPart < 0 || bankPart < 0) {
+      const err = new Error('Số tiền mặt và chuyển khoản chia tiền phải là số hợp lệ >= 0.');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (Math.abs(cashPart + bankPart - finalAmt) > 100) {
+      const err = new Error(
+        `Tổng tiền mặt (${cashPart.toLocaleString('vi-VN')}₫) + chuyển khoản (${bankPart.toLocaleString('vi-VN')}₫) phải bằng số tiền cần thu (${finalAmt.toLocaleString('vi-VN')}₫).`
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  const normalizedTicketMethod = isSplit
+    ? (cashPart >= bankPart ? 'cash' : 'bank')
+    : paymentMethod === 'bank_transfer'
+    ? 'bank'
+    : paymentMethod;
   const normalizedTxMethod =
     paymentMethod === 'bank' || paymentMethod === 'bank_transfer'
       ? 'bank_transfer'
@@ -613,17 +641,42 @@ export const payServiceTicket = async (id, { paymentMethod, cashierAdminId, note
     console.warn('[Audit Log Warning] Lỗi ghi audit log thu tiền dịch vụ:', auditErr.message);
   }
 
-  // Nếu có phát sinh tiền thực thu (> 0), ghi nhận bản ghi PaymentTransaction
-  if (Number(ticket.finalAmount) > 0) {
-    await PaymentTransaction.create({
-      repairTicketId: ticket.id,
-      shiftId: activeShift ? activeShift.id : null,
-      processedByAdminId: cashierAdminId || (activeShift ? activeShift.cashierId : null),
-      transactionType: 'in',
-      paymentMethod: normalizedTxMethod,
-      amount: ticket.finalAmount,
-      note: `Thu tiền dịch vụ kỹ thuật #${ticket.ticketCode} (${ticket.customerName})`,
-    });
+  // Nếu có phát sinh tiền thực thu (> 0), ghi nhận bản ghi PaymentTransaction (hỗ trợ cả thanh toán kết hợp)
+  if (finalAmt > 0) {
+    if (isSplit) {
+      if (cashPart > 0) {
+        await PaymentTransaction.create({
+          repairTicketId: ticket.id,
+          shiftId: activeShift ? activeShift.id : null,
+          processedByAdminId: cashierAdminId || (activeShift ? activeShift.cashierId : null),
+          transactionType: 'in',
+          paymentMethod: 'cash',
+          amount: cashPart,
+          note: `[Thanh toán kết hợp] Thu tiền mặt dịch vụ kỹ thuật #${ticket.ticketCode} (${ticket.customerName})`,
+        });
+      }
+      if (bankPart > 0) {
+        await PaymentTransaction.create({
+          repairTicketId: ticket.id,
+          shiftId: activeShift ? activeShift.id : null,
+          processedByAdminId: cashierAdminId || (activeShift ? activeShift.cashierId : null),
+          transactionType: 'in',
+          paymentMethod: 'bank_transfer',
+          amount: bankPart,
+          note: `[Thanh toán kết hợp] Thu chuyển khoản dịch vụ kỹ thuật #${ticket.ticketCode} (${ticket.customerName})`,
+        });
+      }
+    } else {
+      await PaymentTransaction.create({
+        repairTicketId: ticket.id,
+        shiftId: activeShift ? activeShift.id : null,
+        processedByAdminId: cashierAdminId || (activeShift ? activeShift.cashierId : null),
+        transactionType: 'in',
+        paymentMethod: normalizedTxMethod,
+        amount: ticket.finalAmount,
+        note: `Thu tiền dịch vụ kỹ thuật #${ticket.ticketCode} (${ticket.customerName})`,
+      });
+    }
   }
 
   emitAdminEvent({
@@ -648,27 +701,18 @@ export const payServiceTicket = async (id, { paymentMethod, cashierAdminId, note
 export const trackTicketPublic = async (rawCode) => {
   if (!rawCode || !rawCode.trim()) return [];
   const q = rawCode.trim();
+  if (q.length < 4) return [];
 
-  // Tìm các SerialNumber trong hệ thống khớp với từ khóa (để tra cứu cả đồng hồ mua tại shop)
+  // Tìm các SerialNumber trong hệ thống khớp chính xác với từ khóa
   const matchedSerials = await SerialNumber.findAll({
-    where: {
-      [Op.or]: [
-        { serialNumber: q },
-        { serialNumber: { [Op.like]: `%${q}%` } },
-      ],
-    },
+    where: { serialNumber: q },
     attributes: ['id'],
   });
   const matchedSerialIds = matchedSerials.map((s) => s.id);
 
-  // Tìm các Warranty theo cardCode để hỗ trợ tra cứu tiến trình sửa chữa bằng Mã thẻ bảo hành
+  // Tìm các Warranty theo cardCode khớp chính xác
   const matchedWarranties = await Warranty.findAll({
-    where: {
-      [Op.or]: [
-        { cardCode: q },
-        { cardCode: { [Op.like]: `%${q}%` } },
-      ],
-    },
+    where: { cardCode: q },
     attributes: ['id'],
   });
   const matchedWarrantyIds = matchedWarranties.map((w) => w.id);

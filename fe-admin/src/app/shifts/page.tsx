@@ -224,9 +224,12 @@ export default function ShiftsPage() {
         }
       }
 
-      // 2. Lọc theo ngày
+      // 2. Lọc theo ngày (theo múi giờ local)
       if (filterDate) {
-        const sDate = s.openedAt ? new Date(s.openedAt).toISOString().split('T')[0] : '';
+        const d = s.openedAt ? new Date(s.openedAt) : null;
+        const sDate = d
+          ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+          : '';
         if (sDate !== filterDate) return false;
       }
 
@@ -245,14 +248,42 @@ export default function ShiftsPage() {
         if (filterStatus === 'open' && s.status !== 'open') return false;
         if (filterStatus === 'closed' && s.status !== 'closed') return false;
         if (filterStatus === 'discrepancy') {
-          const isLeth = s.openingCashStatus === 'discrepancy' || (s.tienQuyDauCaSauXuLy !== null && s.tienQuyDauCaSauXuLy !== undefined && Number(s.tienQuyDauCaSauXuLy) !== Number(s.tienGiaoDauCa));
+          const isLeth =
+            s.openingCashStatus === 'discrepancy' ||
+            (s.tienQuyDauCaSauXuLy !== null &&
+              s.tienQuyDauCaSauXuLy !== undefined &&
+              Number(s.tienQuyDauCaSauXuLy) !== Number(s.tienGiaoDauCa));
           if (!isLeth) return false;
+        }
+        if (filterStatus === 'closing_discrepancy') {
+          const hasClosingDelta =
+            s.status === 'closed' &&
+            s.tienPhaiCoKhiChotCa !== null &&
+            s.tienPhaiCoKhiChotCa !== undefined &&
+            s.tienMatDemDuocKhiChotCa !== null &&
+            s.tienMatDemDuocKhiChotCa !== undefined &&
+            Math.round(Number(s.tienMatDemDuocKhiChotCa)) !== Math.round(Number(s.tienPhaiCoKhiChotCa));
+          if (!hasClosingDelta) return false;
         }
       }
 
       return true;
     });
   }, [shiftHistory, searchQuery, filterDate, filterShiftType, filterStatus]);
+
+  const closingDiscrepancyCount = useMemo(
+    () =>
+      shiftHistory.filter(
+        (s) =>
+          s.status === 'closed' &&
+          s.tienPhaiCoKhiChotCa !== null &&
+          s.tienPhaiCoKhiChotCa !== undefined &&
+          s.tienMatDemDuocKhiChotCa !== null &&
+          s.tienMatDemDuocKhiChotCa !== undefined &&
+          Math.round(Number(s.tienMatDemDuocKhiChotCa)) !== Math.round(Number(s.tienPhaiCoKhiChotCa))
+      ).length,
+    [shiftHistory]
+  );
 
   const loadData = async () => {
     setRefreshing(true);
@@ -270,9 +301,10 @@ export default function ShiftsPage() {
       setActiveShiftSummary(currentRes.data?.data || null);
       if (historyRes.data?.data) {
         setShiftHistory(historyRes.data.data);
-        // Ca kế thừa: Tự động khóa ngày làm việc khớp với ngày mở ca gần nhất
+        // Ca kế thừa: Tự động khóa ngày làm việc khớp với ngày mở ca gần nhất (local)
         if (historyRes.data.data.length > 0 && historyRes.data.data[0]?.openedAt) {
-          const inheritedDate = new Date(historyRes.data.data[0].openedAt).toISOString().split('T')[0];
+          const d = new Date(historyRes.data.data[0].openedAt);
+          const inheritedDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
           setSubsequentDate(inheritedDate);
         }
       }
@@ -320,9 +352,11 @@ export default function ShiftsPage() {
   };
 
   useEffect(() => {
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const now = new Date();
-    const today = now.toISOString().split('T')[0];
-    const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+    const today = fmt(now);
+    const tomorrow = fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
     setTodayDateStr(today);
     setTomorrowDateStr(tomorrow);
     setFirstShiftDate(today);
@@ -495,25 +529,25 @@ export default function ShiftsPage() {
         {/* =========================================================================
             1. TOP ACTIONS & STATUS BAR
         ========================================================================= */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl border border-white/[0.08] bg-[#08100c] shadow-lg">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#08100c] shadow-lg">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-[#d4af37]/25 to-emerald-500/25 p-[1.5px] shrink-0">
-              <div className="w-full h-full rounded-xl bg-[#070e0a] flex items-center justify-center text-[#d4af37]">
+              <div className="w-full h-full rounded-xl bg-[#F3F0E9] dark:bg-[#070e0a] flex items-center justify-center text-[#9a741e] dark:text-[#d4af37]">
                 <FontAwesomeIcon icon={faCashRegister} className="text-base" />
               </div>
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm font-bold text-white uppercase tracking-wider">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                   Trung Tâm Kiểm Soát Ca & Dòng Tiền
                 </h2>
                 {currentShift ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                     {getShiftDisplayName(currentShift)} Đang Mở (#{currentShift.id})
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-stone-500/15 text-stone-400 border border-stone-500/30 whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-stone-500/15 text-slate-600 dark:text-stone-400 border border-stone-500/30 whitespace-nowrap">
                     <FontAwesomeIcon icon={faLock} className="text-[9px]" />
                     Két Đang Khóa
                   </span>
@@ -527,9 +561,9 @@ export default function ShiftsPage() {
             <button
               onClick={loadData}
               disabled={refreshing}
-              className="px-3.5 py-2 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] rounded-xl text-xs text-stone-300 hover:text-white flex items-center gap-2 transition-all cursor-pointer"
+              className="px-3.5 py-2 bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] rounded-xl text-xs text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-2 transition-all cursor-pointer"
             >
-              <FontAwesomeIcon icon={faArrowsRotate} className={refreshing ? 'animate-spin text-[#d4af37]' : ''} />
+              <FontAwesomeIcon icon={faArrowsRotate} className={refreshing ? 'animate-spin text-[#9a741e] dark:text-[#d4af37]' : ''} />
               <span>Cập Nhật Dữ Liệu</span>
             </button>
 
@@ -550,7 +584,7 @@ export default function ShiftsPage() {
 
                 <button
                   onClick={() => setIsOpenSubsequentModal(true)}
-                  className="px-4 py-2 bg-gradient-to-r from-[#00844e] to-[#006039] hover:from-[#009b5c] hover:to-[#007345] text-white text-xs font-semibold rounded-xl flex items-center gap-2 shadow-lg shadow-emerald-950/40 border border-emerald-400/30 transition-all cursor-pointer"
+                  className="px-4 py-2 bg-gradient-to-r from-[#00844e] to-[#006039] hover:from-[#009b5c] hover:to-[#007345] text-slate-900 dark:text-white text-xs font-semibold rounded-xl flex items-center gap-2 shadow-lg shadow-emerald-950/40 border border-emerald-400/30 transition-all cursor-pointer"
                 >
                   <FontAwesomeIcon icon={faClock} />
                   <span>Nhận Ca Kế Thừa</span>
@@ -566,42 +600,42 @@ export default function ShiftsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Card 1: Tiền mặt trong két */}
           <div className="luxury-card rounded-2xl p-4 border border-[#d4af37]/25 bg-gradient-to-br from-[#0c1611] via-[#08100c] to-black relative overflow-hidden">
-            <div className="flex items-center justify-between text-stone-400 text-xs">
-              <span className="uppercase tracking-wider text-[11px] font-medium text-stone-300">
+            <div className="flex items-center justify-between text-slate-600 dark:text-stone-400 text-xs">
+              <span className="uppercase tracking-wider text-[11px] font-medium text-slate-600 dark:text-stone-300">
                 Tiền Mặt Phải Có Trong Két
               </span>
-              <div className="w-8 h-8 rounded-lg bg-[#d4af37]/10 text-[#d4af37] flex items-center justify-center border border-[#d4af37]/25">
+              <div className="w-8 h-8 rounded-lg bg-[#d4af37]/10 text-[#9a741e] dark:text-[#d4af37] flex items-center justify-center border border-[#d4af37]/25">
                 <FontAwesomeIcon icon={faMoneyBillWave} />
               </div>
             </div>
-            <div className="text-2xl font-bold font-mono text-[#d4af37] mt-2 tracking-tight">
+            <div className="text-2xl font-bold font-mono text-[#9a741e] dark:text-[#d4af37] mt-2 tracking-tight">
               {activeShiftSummary
                 ? formatVND(activeShiftSummary.expectedCashInDrawer)
                 : formatVND(shiftHistory[0]?.tienMatDemDuocKhiChotCa || 0)}
             </div>
-            <div className="text-[11px] text-stone-400 mt-1.5 flex items-center gap-1 truncate">
+            <div className="text-[11px] text-slate-600 dark:text-stone-400 mt-1.5 flex items-center gap-1 truncate">
               {activeShiftSummary ? (
                 <>
-                  <span className="text-emerald-400 font-mono">+{formatVND(activeShiftSummary.cashIn)}</span>
+                  <span className="text-emerald-700 dark:text-emerald-400 font-mono">+{formatVND(activeShiftSummary.cashIn)}</span>
                   <span>tiền mặt thu trong ca</span>
                 </>
               ) : (
-                <span className="text-stone-500 italic">Số dư két chốt từ ca gần nhất</span>
+                <span className="text-slate-500 dark:text-stone-500 italic">Số dư két chốt từ ca gần nhất</span>
               )}
             </div>
           </div>
 
           {/* Card 2: Chuyển khoản ngân hàng */}
           <div className="luxury-card rounded-2xl p-4 border border-sky-500/25 bg-gradient-to-br from-[#061218] via-[#08100c] to-black relative overflow-hidden">
-            <div className="flex items-center justify-between text-stone-400 text-xs">
-              <span className="uppercase tracking-wider text-[11px] font-medium text-sky-300">
+            <div className="flex items-center justify-between text-slate-600 dark:text-stone-400 text-xs">
+              <span className="uppercase tracking-wider text-[11px] font-medium text-sky-700 dark:text-sky-300">
                 Chuyển Khoản Ngân Hàng
               </span>
               <div className="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-400 flex items-center justify-center border border-sky-500/25">
                 <FontAwesomeIcon icon={faBuildingColumns} />
               </div>
             </div>
-            <div className="text-2xl font-bold font-mono text-sky-300 mt-2 tracking-tight">
+            <div className="text-2xl font-bold font-mono text-sky-700 dark:text-sky-300 mt-2 tracking-tight">
               {activeShiftSummary ? formatVND(activeShiftSummary.bankIn) : '0 ₫'}
             </div>
             <div className="text-[11px] text-sky-400/80 mt-1.5 truncate">
@@ -611,18 +645,18 @@ export default function ShiftsPage() {
 
           {/* Card 3: Tổng doanh thu trong ca */}
           <div className="luxury-card rounded-2xl p-4 border border-emerald-500/25 bg-gradient-to-br from-[#06160d] via-[#08100c] to-black relative overflow-hidden">
-            <div className="flex items-center justify-between text-stone-400 text-xs">
-              <span className="uppercase tracking-wider text-[11px] font-medium text-emerald-300">
+            <div className="flex items-center justify-between text-slate-600 dark:text-stone-400 text-xs">
+              <span className="uppercase tracking-wider text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                 Tổng Doanh Thu Ca Trực
               </span>
-              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/25">
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/25">
                 <FontAwesomeIcon icon={faReceipt} />
               </div>
             </div>
-            <div className="text-2xl font-bold font-mono text-white mt-2 tracking-tight">
+            <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-2 tracking-tight">
               {activeShiftSummary ? formatVND(activeShiftSummary.totalRevenueInShift) : '0 ₫'}
             </div>
-            <div className="text-[11px] text-stone-400 mt-1.5 truncate">
+            <div className="text-[11px] text-slate-600 dark:text-stone-400 mt-1.5 truncate">
               {activeShiftSummary
                 ? `${activeShiftSummary.ordersCount} giao dịch mua hàng đã hoàn tất`
                 : 'Chưa có đơn hàng trong ca hiện tại'}
@@ -630,25 +664,25 @@ export default function ShiftsPage() {
           </div>
 
           {/* Card 4: Thông tin ca & Nhân sự */}
-          <div className="luxury-card rounded-2xl p-4 border border-white/[0.08] bg-gradient-to-br from-[#0c1611] via-[#08100c] to-black relative overflow-hidden">
-            <div className="flex items-center justify-between text-stone-400 text-xs">
-              <span className="uppercase tracking-wider text-[11px] font-medium text-stone-300">
+          <div className="luxury-card rounded-2xl p-4 border border-slate-200 dark:border-white/[0.08] bg-gradient-to-br from-[#0c1611] via-[#08100c] to-black relative overflow-hidden">
+            <div className="flex items-center justify-between text-slate-600 dark:text-stone-400 text-xs">
+              <span className="uppercase tracking-wider text-[11px] font-medium text-slate-600 dark:text-stone-300">
                 Nhân Sự Trực Ca
               </span>
-              <div className="w-8 h-8 rounded-lg bg-white/[0.05] text-stone-300 flex items-center justify-center border border-white/[0.08]">
+              <div className="w-8 h-8 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] text-slate-600 dark:text-stone-300 flex items-center justify-center border border-slate-200 dark:border-white/[0.08]">
                 <FontAwesomeIcon icon={faUserTie} />
               </div>
             </div>
-            <div className="text-base font-bold text-white mt-2 truncate">
+            <div className="text-base font-bold text-slate-900 dark:text-white mt-2 truncate">
               {currentShift ? currentShift.cashier?.name : 'Két Đang Khóa'}
             </div>
-            <div className="text-[11px] text-stone-400 mt-1.5 truncate">
+            <div className="text-[11px] text-slate-600 dark:text-stone-400 mt-1.5 truncate">
               {currentShift ? (
-                <span className="text-[#d4af37] font-mono font-medium">
+                <span className="text-[#9a741e] dark:text-[#d4af37] font-mono font-medium">
                   {currentShift.note?.split(']')[0]?.replace('[', '') || `Ca #${currentShift.id}`}
                 </span>
               ) : (
-                <span className="text-stone-500 italic">Chờ mở ca làm việc mới</span>
+                <span className="text-slate-500 dark:text-stone-500 italic">Chờ mở ca làm việc mới</span>
               )}
             </div>
           </div>
@@ -663,21 +697,21 @@ export default function ShiftsPage() {
               <div className="flex items-start gap-3">
                 <FontAwesomeIcon icon={faTriangleExclamation} className="text-red-400 text-xl mt-0.5" />
                 <div className="space-y-1">
-                  <h4 className="text-sm font-semibold text-white tracking-wide">
+                  <h4 className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide">
                     ⚠️ CẢNH BÁO SAI LỆCH TIỀN QUỸ ĐẦU {getShiftDisplayName(currentShift).toUpperCase()} (#{currentShift.id})
                   </h4>
                   <p className="text-xs text-red-200/90 leading-relaxed max-w-3xl">
-                    Thu ngân <span className="font-semibold text-white">{currentShift.cashier?.name}</span> báo
+                    Thu ngân <span className="font-semibold text-slate-900 dark:text-white">{currentShift.cashier?.name}</span> báo
                     số tiền đếm trong két không khớp với số tiền bàn giao ban đầu.
                   </p>
-                  <div className="flex flex-wrap items-center gap-4 text-xs font-mono pt-1 text-stone-300">
+                  <div className="flex flex-wrap items-center gap-4 text-xs font-mono pt-1 text-slate-600 dark:text-stone-300">
                     <span>
-                      Tiền bàn giao: <strong className="text-white">{formatVND(currentShift.tienGiaoDauCa)}</strong>
+                      Tiền bàn giao: <strong className="text-slate-900 dark:text-white">{formatVND(currentShift.tienGiaoDauCa)}</strong>
                     </span>
                     <span>•</span>
                     <span>
                       Thực đếm trong két:{' '}
-                      <strong className="text-amber-400">{formatVND(currentShift.tienMatDemDuocKhiNhanCa)}</strong>
+                      <strong className="text-amber-700 dark:text-amber-400">{formatVND(currentShift.tienMatDemDuocKhiNhanCa)}</strong>
                     </span>
                     <span>•</span>
                     <span>
@@ -690,7 +724,7 @@ export default function ShiftsPage() {
                     </span>
                   </div>
                   {currentShift.note && (
-                    <div className="p-2.5 rounded bg-black/40 border border-white/[0.06] text-[11px] text-stone-300 italic mt-2">
+                    <div className="p-2.5 rounded bg-slate-50 dark:bg-black/40 border border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-600 dark:text-stone-300 italic mt-2">
                       {currentShift.note}
                     </div>
                   )}
@@ -719,17 +753,17 @@ export default function ShiftsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Cột Trái: Hồ Sơ Ca & Thao Tác Trực Ca (5 cols) */}
             <div className="lg:col-span-5 space-y-5">
-              <div className="luxury-card p-6 rounded-2xl border border-white/[0.08] bg-[#08100c] space-y-5 shadow-lg">
-                <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+              <div className="luxury-card p-6 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#08100c] space-y-5 shadow-lg">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/[0.08]">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                    <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                       {getShiftDisplayName(currentShift)}
                     </h3>
                   </div>
 
                   {currentShift?.openingCashStatus === 'pending' && (
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/30 whitespace-nowrap">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 whitespace-nowrap">
                       Chờ đếm tiền nhận ca
                     </span>
                   )}
@@ -737,12 +771,12 @@ export default function ShiftsPage() {
                     currentShift?.tienQuyDauCaSauXuLy !== null &&
                     currentShift?.tienQuyDauCaSauXuLy !== undefined &&
                     Number(currentShift?.tienQuyDauCaSauXuLy) !== Number(currentShift?.tienGiaoDauCa) ? (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/35 whitespace-nowrap flex items-center gap-1.5 shadow-sm">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/35 whitespace-nowrap flex items-center gap-1.5 shadow-sm">
                         <FontAwesomeIcon icon={faShieldHalved} className="text-[9px]" />
                         Đã xử lý lệch quỹ & Đang chạy
                       </span>
                     ) : (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
                         Đã khớp quỹ & Đang chạy
                       </span>
                     )
@@ -755,18 +789,18 @@ export default function ShiftsPage() {
                 </div>
 
                 {/* Profile Thu Ngân Trực Ca */}
-                <div className="flex items-center gap-3.5 p-3 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+                <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[#F3F0E9] dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.06]">
                   <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-[#d4af37]/30 to-[#00844e]/40 p-[1.5px] shrink-0">
-                    <div className="w-full h-full rounded-xl bg-[#070e0a] flex items-center justify-center font-bold text-xs text-[#d4af37]">
+                    <div className="w-full h-full rounded-xl bg-[#F3F0E9] dark:bg-[#070e0a] flex items-center justify-center font-bold text-xs text-[#9a741e] dark:text-[#d4af37]">
                       {currentShift?.cashier?.name ? currentShift.cashier.name.substring(0, 2).toUpperCase() : 'TN'}
                     </div>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <span className="text-[10px] text-stone-400 block font-light">Thu ngân phụ trách:</span>
-                    <h4 className="text-sm font-semibold text-white tracking-wide truncate">
+                    <span className="text-[10px] text-slate-600 dark:text-stone-400 block font-light">Thu ngân phụ trách:</span>
+                    <h4 className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide truncate">
                       {currentShift?.cashier?.name}
                     </h4>
-                    <span className="text-[10px] font-mono text-[#d4af37]">
+                    <span className="text-[10px] font-mono text-[#9a741e] dark:text-[#d4af37]">
                       Mã NV: #{currentShift?.cashier?.staffCode}
                     </span>
                   </div>
@@ -774,9 +808,9 @@ export default function ShiftsPage() {
 
                 {/* Thông tin bàn giao ca */}
                 <div className="space-y-2.5 text-xs">
-                  <div className="flex justify-between items-center text-stone-300">
-                    <span className="text-stone-400">Người bàn giao:</span>
-                    <span className="text-[#d4af37] font-medium">
+                  <div className="flex justify-between items-center text-slate-600 dark:text-stone-300">
+                    <span className="text-slate-600 dark:text-stone-400">Người bàn giao:</span>
+                    <span className="text-[#9a741e] dark:text-[#d4af37] font-medium">
                       {currentShift?.openedByAdminId
                         ? `Admin ${currentShift?.opener?.name || '#' + currentShift?.openedByAdminId}`
                         : currentShift?.previousShiftId
@@ -785,37 +819,37 @@ export default function ShiftsPage() {
                     </span>
                   </div>
 
-                  <div className="flex justify-between items-center text-stone-300">
-                    <span className="text-stone-400">Thời điểm mở ca:</span>
-                    <span className="font-mono text-stone-200">
+                  <div className="flex justify-between items-center text-slate-600 dark:text-stone-300">
+                    <span className="text-slate-600 dark:text-stone-400">Thời điểm mở ca:</span>
+                    <span className="font-mono text-slate-900 dark:text-stone-200">
                       {currentShift?.openedAt ? new Date(currentShift.openedAt).toLocaleString('vi-VN') : ''}
                     </span>
                   </div>
 
-                  <div className="flex justify-between items-center text-stone-300">
-                    <span className="text-stone-400">Xác nhận nhận két:</span>
+                  <div className="flex justify-between items-center text-slate-600 dark:text-stone-300">
+                    <span className="text-slate-600 dark:text-stone-400">Xác nhận nhận két:</span>
                     {currentShift?.openingConfirmer ? (
-                      <span className="text-emerald-400 font-medium">
+                      <span className="text-emerald-700 dark:text-emerald-400 font-medium">
                         {currentShift.openingConfirmer.name} (#{currentShift.openingConfirmer.staffCode})
                       </span>
                     ) : currentShift?.openingCashStatus === 'confirmed' && currentShift?.cashier ? (
-                      <span className="text-emerald-400 font-medium">
+                      <span className="text-emerald-700 dark:text-emerald-400 font-medium">
                         {currentShift.cashier.name} (#{currentShift.cashier.staffCode})
                       </span>
                     ) : (
-                      <span className="text-amber-400 font-medium italic">
+                      <span className="text-amber-700 dark:text-amber-400 font-medium italic">
                         {currentShift?.openingCashStatus === 'discrepancy' ? 'Đang báo lệch quỹ' : 'Chưa xác nhận (Chờ đếm)'}
                       </span>
                     )}
                   </div>
 
                   {currentShift?.note && (
-                    <div className="p-3 rounded-xl bg-[#d4af37]/[0.05] border border-[#d4af37]/20 text-[11px] space-y-1">
-                      <div className="text-[#d4af37] font-semibold flex items-center gap-1.5">
+                    <div className="p-3 rounded-xl bg-[#d4af37]/[0.05] border border-[#b38f28]/25 dark:border-[#d4af37]/20 text-[11px] space-y-1">
+                      <div className="text-[#9a741e] dark:text-[#d4af37] font-semibold flex items-center gap-1.5">
                         <FontAwesomeIcon icon={faCalendarDay} />
                         <span>Phân Ca & Ghi Chú:</span>
                       </div>
-                      <div className="text-white font-mono leading-relaxed">
+                      <div className="text-slate-900 dark:text-white font-mono leading-relaxed">
                         {currentShift.note}
                       </div>
                     </div>
@@ -826,13 +860,13 @@ export default function ShiftsPage() {
                     currentShift?.tienQuyDauCaSauXuLy !== undefined &&
                     Number(currentShift?.tienQuyDauCaSauXuLy) !== Number(currentShift?.tienGiaoDauCa) && (
                       <div className="p-3.5 rounded-xl bg-gradient-to-r from-amber-950/30 via-red-950/20 to-black/60 border border-amber-500/30 text-xs space-y-1.5 shadow-md">
-                        <div className="flex items-center gap-2 font-semibold text-amber-400 text-[11px]">
+                        <div className="flex items-center gap-2 font-semibold text-amber-700 dark:text-amber-400 text-[11px]">
                           <FontAwesomeIcon icon={faShieldHalved} />
                           <span>Ca Đang Chạy Diện Đặc Biệt (Admin Đã Phê Duyệt Mở Ca Sau Lệch Quỹ)</span>
                         </div>
-                        <p className="text-[11px] text-stone-300 leading-relaxed font-light">
-                          Hệ thống ghi nhận quỹ bàn giao gốc là <strong className="text-white font-mono">{formatVND(currentShift.tienGiaoDauCa)}</strong>, thu ngân thực đếm chỉ có <strong className="text-amber-300 font-mono">{formatVND(currentShift.tienMatDemDuocKhiNhanCa)}</strong> (Thất thoát / Chênh lệch: <strong className="text-red-400 font-mono">{formatVND(Number(currentShift.tienMatDemDuocKhiNhanCa) - Number(currentShift.tienGiaoDauCa))}</strong>).
-                          Admin đã duyệt mở ca bán hàng với quỹ thực có <strong className="text-emerald-400 font-mono">{formatVND(currentShift.tienQuyDauCaSauXuLy)}</strong>. Vụ việc lệch quỹ đang được lưu hồ sơ đối soát để điều tra riêng.
+                        <p className="text-[11px] text-slate-600 dark:text-stone-300 leading-relaxed font-light">
+                          Hệ thống ghi nhận quỹ bàn giao gốc là <strong className="text-slate-900 dark:text-white font-mono">{formatVND(currentShift.tienGiaoDauCa)}</strong>, thu ngân thực đếm chỉ có <strong className="text-amber-700 dark:text-amber-300 font-mono">{formatVND(currentShift.tienMatDemDuocKhiNhanCa)}</strong> (Thất thoát / Chênh lệch: <strong className="text-red-400 font-mono">{formatVND(Number(currentShift.tienMatDemDuocKhiNhanCa) - Number(currentShift.tienGiaoDauCa))}</strong>).
+                          Admin đã duyệt mở ca bán hàng với quỹ thực có <strong className="text-emerald-700 dark:text-emerald-400 font-mono">{formatVND(currentShift.tienQuyDauCaSauXuLy)}</strong>. Vụ việc lệch quỹ đang được lưu hồ sơ đối soát để điều tra riêng.
                         </p>
                       </div>
                     )}
@@ -842,17 +876,17 @@ export default function ShiftsPage() {
                   currentShift?.tienQuyDauCaSauXuLy !== undefined &&
                   Number(currentShift?.tienQuyDauCaSauXuLy) !== Number(currentShift?.tienGiaoDauCa) ? (
                     <div className="grid grid-cols-3 gap-2.5 pt-2">
-                      <div className="p-3 rounded-xl bg-black/50 border border-white/[0.06] space-y-0.5">
-                        <span className="text-stone-400 text-[10px] block font-light">Quỹ Giao Gốc:</span>
-                        <span className="font-mono font-bold text-[#d4af37] text-xs sm:text-sm block">
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] space-y-0.5">
+                        <span className="text-slate-600 dark:text-stone-400 text-[10px] block font-light">Quỹ Giao Gốc:</span>
+                        <span className="font-mono font-bold text-[#9a741e] dark:text-[#d4af37] text-xs sm:text-sm block">
                           {formatVND(currentShift?.tienGiaoDauCa)}
                         </span>
-                        <span className="text-[9px] text-stone-500 block truncate font-sans">Từ {getShiftDisplayName(currentShift?.previousShift)}</span>
+                        <span className="text-[9px] text-slate-500 dark:text-stone-500 block truncate font-sans">Từ {getShiftDisplayName(currentShift?.previousShift)}</span>
                       </div>
 
-                      <div className="p-3 rounded-xl bg-black/50 border border-red-500/20 space-y-0.5">
-                        <span className="text-stone-400 text-[10px] block font-light">Thực Đếm Nhận:</span>
-                        <span className="font-mono font-bold text-amber-300 text-xs sm:text-sm block">
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-black/50 border border-red-500/20 space-y-0.5">
+                        <span className="text-slate-600 dark:text-stone-400 text-[10px] block font-light">Thực Đếm Nhận:</span>
+                        <span className="font-mono font-bold text-amber-700 dark:text-amber-300 text-xs sm:text-sm block">
                           {formatVND(currentShift?.tienMatDemDuocKhiNhanCa)}
                         </span>
                         <span className="text-[9px] text-red-400 font-mono block truncate">
@@ -861,8 +895,8 @@ export default function ShiftsPage() {
                       </div>
 
                       <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 space-y-0.5">
-                        <span className="text-emerald-400 text-[10px] block font-medium">Quỹ Duyệt Bán:</span>
-                        <span className="font-mono font-bold text-emerald-300 text-xs sm:text-sm block">
+                        <span className="text-emerald-700 dark:text-emerald-400 text-[10px] block font-medium">Quỹ Duyệt Bán:</span>
+                        <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm block">
                           {formatVND(currentShift?.tienQuyDauCaSauXuLy)}
                         </span>
                         <span className="text-[9px] text-emerald-400/80 block truncate font-sans">Cơ sở tính két POS</span>
@@ -870,16 +904,16 @@ export default function ShiftsPage() {
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-3 pt-2">
-                      <div className="p-3 rounded-xl bg-black/50 border border-white/[0.06]">
-                        <span className="text-stone-400 text-[10px] block">Quỹ Bàn Giao:</span>
-                        <span className="font-mono font-bold text-[#d4af37] text-sm block mt-1">
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06]">
+                        <span className="text-slate-600 dark:text-stone-400 text-[10px] block">Quỹ Bàn Giao:</span>
+                        <span className="font-mono font-bold text-[#9a741e] dark:text-[#d4af37] text-sm block mt-1">
                           {formatVND(currentShift?.tienGiaoDauCa)}
                         </span>
                       </div>
 
-                      <div className="p-3 rounded-xl bg-black/50 border border-white/[0.06]">
-                        <span className="text-stone-400 text-[10px] block">Thực Đếm Nhận Ca:</span>
-                        <span className="font-mono font-bold text-white text-sm block mt-1">
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06]">
+                        <span className="text-slate-600 dark:text-stone-400 text-[10px] block">Thực Đếm Nhận Ca:</span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white text-sm block mt-1">
                           {currentShift?.tienMatDemDuocKhiNhanCa !== null
                             ? formatVND(currentShift?.tienMatDemDuocKhiNhanCa)
                             : 'Chờ đếm...'}
@@ -890,7 +924,7 @@ export default function ShiftsPage() {
                 </div>
 
                 {/* Cashier Action Buttons */}
-                <div className="pt-3 border-t border-white/[0.08] space-y-2">
+                <div className="pt-3 border-t border-slate-200 dark:border-white/[0.08] space-y-2">
                   {canActOnShift ? (
                     <>
                       {currentShift?.openingCashStatus === 'pending' && (
@@ -910,7 +944,7 @@ export default function ShiftsPage() {
                         <div className="space-y-2">
                           <Link
                             href="/orders"
-                            className="w-full py-2.5 bg-gradient-to-r from-[#00844e] to-[#006039] hover:from-[#009b5c] hover:to-[#007345] text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/40 border border-emerald-400/30 transition-all cursor-pointer"
+                            className="w-full py-2.5 bg-gradient-to-r from-[#00844e] to-[#006039] hover:from-[#009b5c] hover:to-[#007345] text-slate-900 dark:text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/40 border border-emerald-400/30 transition-all cursor-pointer"
                           >
                             <FontAwesomeIcon icon={faCartShopping} />
                             <span>Đến Quầy Bán Hàng & Tạo Đơn (POS)</span>
@@ -929,22 +963,22 @@ export default function ShiftsPage() {
                       )}
                     </>
                   ) : (
-                    <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs space-y-1.5">
-                      <div className="flex items-center gap-1.5 font-semibold text-amber-400">
+                    <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs space-y-1.5">
+                      <div className="flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-400">
                         <FontAwesomeIcon icon={faShieldHalved} />
                         <span>Quyền Kiểm Soát Ca Trực</span>
                       </div>
-                      <p className="text-[11px] text-stone-300 leading-relaxed">
+                      <p className="text-[11px] text-slate-600 dark:text-stone-300 leading-relaxed">
                         Ca này được chỉ định cho thu ngân{' '}
-                        <strong className="text-white">{currentShift?.cashier?.name}</strong>{' '}
-                        <span className="font-mono text-stone-400">({currentShift?.cashier?.staffCode})</span>.
+                        <strong className="text-slate-900 dark:text-white">{currentShift?.cashier?.name}</strong>{' '}
+                        <span className="font-mono text-slate-600 dark:text-stone-400">({currentShift?.cashier?.staffCode})</span>.
                         Bạn đang đăng nhập bằng tài khoản{' '}
-                        <strong className="text-amber-400">{admin?.name}</strong>. Chỉ thu ngân phụ trách ca hoặc Quản lý (Admin) mới có quyền kiểm đếm nhận ca hoặc chốt ca.
+                        <strong className="text-amber-700 dark:text-amber-400">{admin?.name}</strong>. Chỉ thu ngân phụ trách ca hoặc Quản lý (Admin) mới có quyền kiểm đếm nhận ca hoặc chốt ca.
                       </p>
                       {currentShift?.openingCashStatus === 'confirmed' && (
                         <Link
                           href="/orders"
-                          className="mt-2 w-full py-2 bg-white/[0.05] hover:bg-white/[0.1] text-stone-200 font-medium text-xs rounded-lg border border-white/[0.1] flex items-center justify-center gap-2 transition-all block text-center"
+                          className="mt-2 w-full py-2 bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-900 dark:text-stone-200 font-medium text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] flex items-center justify-center gap-2 transition-all block text-center"
                         >
                           <FontAwesomeIcon icon={faCartShopping} />
                           <span>Đến Quầy Bán Hàng & Tạo Đơn (POS)</span>
@@ -958,13 +992,13 @@ export default function ShiftsPage() {
 
             {/* Cột Phải: Bóc Tách Dòng Tiền & Đối Soát 2 Chiều (7 cols) */}
             <div className="lg:col-span-7 space-y-5">
-              <div className="luxury-card p-6 rounded-2xl border border-white/[0.08] bg-[#08100c] space-y-5 shadow-lg">
-                <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-stone-200 flex items-center gap-2">
-                    <FontAwesomeIcon icon={faCoins} className="text-[#d4af37]" />
+              <div className="luxury-card p-6 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#08100c] space-y-5 shadow-lg">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/[0.08]">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-stone-200 flex items-center gap-2">
+                    <FontAwesomeIcon icon={faCoins} className="text-[#9a741e] dark:text-[#d4af37]" />
                     <span>Bóc Tách Dòng Tiền Thực Tế & Đối Soát Két</span>
                   </h4>
-                  <span className="text-xs font-mono font-semibold text-[#d4af37] bg-[#d4af37]/10 px-2.5 py-0.5 rounded-full border border-[#d4af37]/25">
+                  <span className="text-xs font-mono font-semibold text-[#9a741e] dark:text-[#d4af37] bg-[#d4af37]/10 px-2.5 py-0.5 rounded-full border border-[#d4af37]/25">
                     {activeShiftSummary.ordersCount} đơn hoàn tất
                   </span>
                 </div>
@@ -973,23 +1007,23 @@ export default function ShiftsPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Tiền mặt trong két */}
                   <div className="p-4 rounded-xl border border-emerald-500/40 bg-gradient-to-b from-emerald-950/20 to-black/40 space-y-1.5 shadow-md">
-                    <span className="text-[11px] uppercase tracking-wider text-emerald-400 font-bold block flex items-center gap-1.5">
+                    <span className="text-[11px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-bold block flex items-center gap-1.5">
                       <FontAwesomeIcon icon={faMoneyBillWave} />
                       Tiền Mặt Phải Có Trong Két
                     </span>
-                    <div className="text-2xl font-mono font-bold text-[#d4af37]">
+                    <div className="text-2xl font-mono font-bold text-[#9a741e] dark:text-[#d4af37]">
                       {formatVND(activeShiftSummary.expectedCashInDrawer)}
                     </div>
-                    <span className="text-[10px] text-stone-400 block pt-1 border-t border-emerald-500/20 font-mono">
+                    <span className="text-[10px] text-slate-600 dark:text-stone-400 block pt-1 border-t border-emerald-500/20 font-mono">
                       = Quỹ Bàn Giao ({formatVND(activeShiftSummary.initialCash)}) + Thu ({formatVND(activeShiftSummary.cashIn)})
                     </span>
                     {currentShift?.tienQuyDauCaSauXuLy !== null &&
                       currentShift?.tienQuyDauCaSauXuLy !== undefined &&
                       Number(currentShift?.tienQuyDauCaSauXuLy) !== Number(currentShift?.tienGiaoDauCa) && (
                         <div className="pt-1.5 mt-1 border-t border-amber-500/20 text-[10px] text-amber-300/90 font-sans flex items-start gap-1.5">
-                          <FontAwesomeIcon icon={faShieldHalved} className="text-amber-400 text-[9px] mt-0.5 shrink-0" />
+                          <FontAwesomeIcon icon={faShieldHalved} className="text-amber-700 dark:text-amber-400 text-[9px] mt-0.5 shrink-0" />
                           <span>
-                            Thực đếm nhận ca: <strong className="text-white font-mono">{formatVND(currentShift.tienMatDemDuocKhiNhanCa)}</strong> (Thiếu hụt <strong className="text-red-400 font-mono">{formatVND(Number(currentShift.tienMatDemDuocKhiNhanCa) - Number(currentShift.tienGiaoDauCa))}</strong>). Thu ngân chịu trách nhiệm bồi hoàn / giải trình khi chốt ca.
+                            Thực đếm nhận ca: <strong className="text-slate-900 dark:text-white font-mono">{formatVND(currentShift.tienMatDemDuocKhiNhanCa)}</strong> (Thiếu hụt <strong className="text-red-400 font-mono">{formatVND(Number(currentShift.tienMatDemDuocKhiNhanCa) - Number(currentShift.tienGiaoDauCa))}</strong>). Thu ngân chịu trách nhiệm bồi hoàn / giải trình khi chốt ca.
                           </span>
                         </div>
                     )}
@@ -1001,7 +1035,7 @@ export default function ShiftsPage() {
                       <FontAwesomeIcon icon={faBuildingColumns} />
                       Chuyển Khoản Ngân Hàng / QR
                     </span>
-                    <div className="text-2xl font-mono font-bold text-sky-300">
+                    <div className="text-2xl font-mono font-bold text-sky-700 dark:text-sky-300">
                       {formatVND(activeShiftSummary.bankIn)}
                     </div>
                     <span className="text-[10px] text-sky-400/80 block pt-1 border-t border-sky-500/20">
@@ -1011,42 +1045,42 @@ export default function ShiftsPage() {
                 </div>
 
                 {/* Thanh công thức đối soát két trực quan */}
-                <div className="p-3.5 rounded-xl bg-black/60 border border-white/[0.08] flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-stone-400 text-[11px]">Quỹ Bàn Giao:</span>
-                    <span className="font-mono text-stone-200 font-semibold">{formatVND(activeShiftSummary.initialCash)}</span>
+                    <span className="text-slate-600 dark:text-stone-400 text-[11px]">Quỹ Bàn Giao:</span>
+                    <span className="font-mono text-slate-900 dark:text-stone-200 font-semibold">{formatVND(activeShiftSummary.initialCash)}</span>
                   </div>
-                  <span className="text-emerald-400 font-bold text-sm">+</span>
+                  <span className="text-emerald-700 dark:text-emerald-400 font-bold text-sm">+</span>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-stone-400 text-[11px]">Tiền Mặt Thu:</span>
-                    <span className="font-mono text-emerald-400 font-semibold">+{formatVND(activeShiftSummary.cashIn)}</span>
+                    <span className="text-slate-600 dark:text-stone-400 text-[11px]">Tiền Mặt Thu:</span>
+                    <span className="font-mono text-emerald-700 dark:text-emerald-400 font-semibold">+{formatVND(activeShiftSummary.cashIn)}</span>
                   </div>
-                  <span className="text-stone-500 font-bold text-sm">=</span>
+                  <span className="text-slate-500 dark:text-stone-500 font-bold text-sm">=</span>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[#d4af37] text-[11px] font-semibold">Tiền Két Phải Có:</span>
-                    <span className="font-mono text-[#d4af37] font-bold text-sm">{formatVND(activeShiftSummary.expectedCashInDrawer)}</span>
+                    <span className="text-[#9a741e] dark:text-[#d4af37] text-[11px] font-semibold">Tiền Két Phải Có:</span>
+                    <span className="font-mono text-[#9a741e] dark:text-[#d4af37] font-bold text-sm">{formatVND(activeShiftSummary.expectedCashInDrawer)}</span>
                   </div>
                 </div>
 
                 {/* 3 Thẻ chỉ số chi tiết */}
                 <div className="grid grid-cols-3 gap-3 pt-1 text-xs">
-                  <div className="p-3.5 rounded-xl bg-black/50 border border-white/[0.06] space-y-1">
-                    <span className="text-stone-400 text-[10px] block">Tiền Mặt Thu Vào:</span>
-                    <span className="font-mono font-bold text-emerald-400 text-sm block">
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] space-y-1">
+                    <span className="text-slate-600 dark:text-stone-400 text-[10px] block">Tiền Mặt Thu Vào:</span>
+                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 text-sm block">
                       +{formatVND(activeShiftSummary.cashIn)}
                     </span>
                   </div>
 
-                  <div className="p-3.5 rounded-xl bg-black/50 border border-white/[0.06] space-y-1">
-                    <span className="text-stone-400 text-[10px] block">Quẹt Thẻ / Khác:</span>
-                    <span className="font-mono font-bold text-purple-300 text-sm block">
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] space-y-1">
+                    <span className="text-slate-600 dark:text-stone-400 text-[10px] block">Quẹt Thẻ / Khác:</span>
+                    <span className="font-mono font-bold text-purple-700 dark:text-purple-300 text-sm block">
                       +{formatVND(activeShiftSummary.cardIn + activeShiftSummary.otherIn)}
                     </span>
                   </div>
 
-                  <div className="p-3.5 rounded-xl bg-black/50 border border-white/[0.06] space-y-1">
-                    <span className="text-stone-400 text-[10px] block">Tổng Doanh Thu Ca:</span>
-                    <span className="font-mono font-bold text-white text-sm block">
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] space-y-1">
+                    <span className="text-slate-600 dark:text-stone-400 text-[10px] block">Tổng Doanh Thu Ca:</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-white text-sm block">
                       {formatVND(activeShiftSummary.totalRevenueInShift)}
                     </span>
                   </div>
@@ -1056,13 +1090,13 @@ export default function ShiftsPage() {
           </div>
         ) : (
           /* Khi chưa có ca nào mở: Empty State sang trọng & Action Cards */
-          <div className="luxury-card p-10 rounded-2xl border border-white/[0.08] text-center space-y-5 bg-[#08100c] shadow-xl">
-            <div className="w-16 h-16 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center mx-auto text-[#d4af37] shadow-[0_0_20px_rgba(212,175,55,0.15)]">
+          <div className="luxury-card p-10 rounded-2xl border border-slate-200 dark:border-white/[0.08] text-center space-y-5 bg-white dark:bg-[#08100c] shadow-xl">
+            <div className="w-16 h-16 rounded-2xl bg-[#F3F0E9] dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] flex items-center justify-center mx-auto text-[#9a741e] dark:text-[#d4af37] shadow-[0_0_20px_rgba(212,175,55,0.15)]">
               <FontAwesomeIcon icon={faLock} className="text-2xl" />
             </div>
             <div className="space-y-1.5 max-w-md mx-auto">
-              <h3 className="text-base font-bold text-white tracking-wide">Hiện Chưa Có Ca Làm Việc Nào Đang Mở</h3>
-              <p className="text-xs text-stone-400 leading-relaxed font-light">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-wide">Hiện Chưa Có Ca Làm Việc Nào Đang Mở</h3>
+              <p className="text-xs text-slate-600 dark:text-stone-400 leading-relaxed font-light">
                 Két sắt boutique đang được niêm phong an toàn. Quản lý có thể mở ca đầu tiên trong ngày hoặc thu ngân nhận ca tiếp theo để kế thừa số dư từ ca trước.
               </p>
             </div>
@@ -1082,7 +1116,7 @@ export default function ShiftsPage() {
               )}
               <button
                 onClick={() => setIsOpenSubsequentModal(true)}
-                className="px-5 py-2.5 bg-gradient-to-r from-[#00844e] to-[#006039] hover:from-[#009b5c] hover:to-[#007345] text-white text-xs font-semibold rounded-xl flex items-center gap-2 shadow-lg shadow-emerald-950/40 border border-emerald-400/30 transition-all cursor-pointer"
+                className="px-5 py-2.5 bg-gradient-to-r from-[#00844e] to-[#006039] hover:from-[#009b5c] hover:to-[#007345] text-slate-900 dark:text-white text-xs font-semibold rounded-xl flex items-center gap-2 shadow-lg shadow-emerald-950/40 border border-emerald-400/30 transition-all cursor-pointer"
               >
                 <FontAwesomeIcon icon={faClock} />
                 <span>Nhận Ca Sau (Kế Thừa Ca Trước)</span>
@@ -1090,14 +1124,14 @@ export default function ShiftsPage() {
             </div>
 
             {shiftHistory.length > 0 && (
-              <div className="pt-4 border-t border-white/[0.06] text-xs text-stone-400 max-w-lg mx-auto flex items-center justify-center gap-2">
-                <FontAwesomeIcon icon={faHistory} className="text-[#d4af37]" />
+              <div className="pt-4 border-t border-slate-200 dark:border-white/[0.06] text-xs text-slate-600 dark:text-stone-400 max-w-lg mx-auto flex items-center justify-center gap-2">
+                <FontAwesomeIcon icon={faHistory} className="text-[#9a741e] dark:text-[#d4af37]" />
                 <span>Ca gần nhất:</span>
-                <strong className="text-white">{getShiftDisplayName(shiftHistory[0])} (#{shiftHistory[0].id})</strong>
+                <strong className="text-slate-900 dark:text-white">{getShiftDisplayName(shiftHistory[0])} (#{shiftHistory[0].id})</strong>
                 <span>• Thu ngân:</span>
-                <strong className="text-stone-200">{shiftHistory[0].cashier?.name}</strong>
+                <strong className="text-slate-900 dark:text-stone-200">{shiftHistory[0].cashier?.name}</strong>
                 <span>• Số dư két chốt:</span>
-                <strong className="text-[#d4af37] font-mono">
+                <strong className="text-[#9a741e] dark:text-[#d4af37] font-mono">
                   {formatVND(shiftHistory[0].tienMatDemDuocKhiChotCa || 0)}
                 </strong>
               </div>
@@ -1108,34 +1142,59 @@ export default function ShiftsPage() {
         {/* =========================================================================
             5. BẢNG NHẬT KÝ ĐỐI SOÁT CÁC CA (SHIFT AUDIT HISTORY)
         ========================================================================= */}
-        <div className="luxury-card rounded-2xl border border-white/[0.08] overflow-hidden bg-[#08100c] shadow-lg">
-          <div className="p-4 border-b border-white/[0.08] flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
-              <FontAwesomeIcon icon={faHistory} className="text-[#d4af37]" />
+        <div className="luxury-card rounded-2xl border border-slate-200 dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#08100c] shadow-lg">
+          <div className="p-4 border-b border-slate-200 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+              <FontAwesomeIcon icon={faHistory} className="text-[#9a741e] dark:text-[#d4af37]" />
               <span>Nhật Ký Lịch Sử Ca Làm Việc & Đối Soát Két Tiền</span>
             </h3>
-            <span className="text-xs font-mono font-medium text-stone-400 bg-white/[0.04] px-2.5 py-1 rounded-lg border border-white/[0.06]">
-              {filteredShifts.length === shiftHistory.length
-                ? `${shiftHistory.length} ca gần nhất`
-                : `${filteredShifts.length} / ${shiftHistory.length} ca phù hợp`}
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() =>
+                  setFilterStatus((prev) =>
+                    prev === 'closing_discrepancy' ? 'all' : 'closing_discrepancy'
+                  )
+                }
+                className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                  filterStatus === 'closing_discrepancy'
+                    ? 'bg-rose-500 text-white border-rose-400 shadow-md'
+                    : closingDiscrepancyCount > 0
+                    ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40 hover:bg-rose-500/25'
+                    : 'bg-[#F3F0E9] dark:bg-white/[0.04] text-slate-600 dark:text-stone-400 border-slate-200 dark:border-white/[0.08] hover:border-rose-400/50'
+                }`}
+                title="Lọc nhanh các ca đã chốt nhưng tiền thực đếm lệch với tiền két phải có"
+              >
+                <FontAwesomeIcon icon={faTriangleExclamation} className="text-[11px]" />
+                <span>Ca Chốt Lệch Tiền</span>
+                <span className="font-mono font-bold px-1.5 py-0.2 rounded bg-black/15 dark:bg-black/30">
+                  {closingDiscrepancyCount}
+                </span>
+              </button>
+
+              <span className="text-xs font-mono font-medium text-slate-600 dark:text-stone-400 bg-[#F3F0E9] dark:bg-white/[0.04] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/[0.06]">
+                {filteredShifts.length === shiftHistory.length
+                  ? `${shiftHistory.length} ca gần nhất`
+                  : `${filteredShifts.length} / ${shiftHistory.length} ca phù hợp`}
+              </span>
+            </div>
           </div>
 
           {/* Thanh công cụ tìm kiếm & Bộ lọc đa năng (Multi-filter Toolbar) */}
-          <div className="p-4 border-b border-white/[0.08] bg-black/40 space-y-3">
+          <div className="p-4 border-b border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-black/40 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               {/* 1. Ô tìm kiếm thông minh */}
               <div className="relative">
                 <FontAwesomeIcon
                   icon={faMagnifyingGlass}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-xs"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600 dark:text-stone-400 text-xs"
                 />
                 <input
                   type="text"
                   placeholder="Tìm thu ngân, người đóng, mã ca..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white placeholder-stone-500 focus:outline-none focus:border-[#d4af37] text-xs font-sans"
+                  className="w-full pl-8 pr-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white placeholder-stone-500 focus:outline-none focus:border-[#d4af37] text-xs font-sans"
                 />
               </div>
 
@@ -1145,7 +1204,7 @@ export default function ShiftsPage() {
                   type="date"
                   value={filterDate}
                   onChange={(e) => setFilterDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-stone-200 focus:outline-none focus:border-[#d4af37] text-xs font-mono"
+                  className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37] text-xs font-mono"
                 />
               </div>
 
@@ -1154,7 +1213,7 @@ export default function ShiftsPage() {
                 <select
                   value={filterShiftType}
                   onChange={(e) => setFilterShiftType(e.target.value)}
-                  className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-stone-200 focus:outline-none focus:border-[#d4af37] text-xs font-sans"
+                  className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37] text-xs font-sans"
                 >
                   <option value="all">Tất cả phân ca</option>
                   <option value="ca1">Ca 1 - Sáng</option>
@@ -1169,21 +1228,22 @@ export default function ShiftsPage() {
                 <select
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value)}
-                  className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-stone-200 focus:outline-none focus:border-[#d4af37] text-xs font-sans"
+                  className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-slate-900 dark:text-stone-200 focus:outline-none focus:border-[#d4af37] text-xs font-sans"
                 >
                   <option value="all">Tất cả trạng thái</option>
                   <option value="open">Đang trực ca</option>
                   <option value="closed">Đã chốt ca</option>
-                  <option value="discrepancy">Có xử lý sai lệch quỹ</option>
+                  <option value="closing_discrepancy">Chốt ca lệch tiền két</option>
+                  <option value="discrepancy">Có xử lý sai lệch đầu ca</option>
                 </select>
               </div>
             </div>
 
             {/* Thông tin đếm & nút xóa bộ lọc */}
             {(searchQuery || filterDate || filterShiftType !== 'all' || filterStatus !== 'all') && (
-              <div className="flex items-center justify-between pt-2 border-t border-white/[0.04] text-[11px]">
-                <div className="text-stone-400">
-                  Kết quả lọc: <strong className="text-[#d4af37]">{filteredShifts.length}</strong> ca (trên tổng số {shiftHistory.length} ca)
+              <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-white/[0.04] text-[11px]">
+                <div className="text-slate-600 dark:text-stone-400">
+                  Kết quả lọc: <strong className="text-[#9a741e] dark:text-[#d4af37]">{filteredShifts.length}</strong> ca (trên tổng số {shiftHistory.length} ca)
                 </div>
                 <button
                   type="button"
@@ -1193,7 +1253,7 @@ export default function ShiftsPage() {
                     setFilterShiftType('all');
                     setFilterStatus('all');
                   }}
-                  className="text-[#d4af37] hover:underline flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="text-[#9a741e] dark:text-[#d4af37] hover:underline flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <FontAwesomeIcon icon={faArrowsRotate} className="text-[10px]" />
                   <span>Xóa bộ lọc & Xem tất cả</span>
@@ -1204,7 +1264,7 @@ export default function ShiftsPage() {
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#0c1611]/80 border-b border-white/[0.08] text-stone-400 uppercase tracking-wider text-[10px]">
+              <thead className="bg-white/80 dark:bg-[#0c1611]/80 border-b border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-stone-400 uppercase tracking-wider text-[10px]">
                 <tr>
                   <th className="py-3.5 px-4 whitespace-nowrap">Mã Ca & Ngày</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Thu Ngân Phụ Trách</th>
@@ -1216,17 +1276,17 @@ export default function ShiftsPage() {
                   <th className="py-3.5 px-4 whitespace-nowrap text-center">Trạng Thái</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.04]">
+              <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04]">
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="text-center py-10 text-stone-400 whitespace-nowrap">
-                      <FontAwesomeIcon icon={faArrowsRotate} className="animate-spin text-lg text-[#d4af37] mb-2 block mx-auto" />
+                    <td colSpan={8} className="text-center py-10 text-slate-600 dark:text-stone-400 whitespace-nowrap">
+                      <FontAwesomeIcon icon={faArrowsRotate} className="animate-spin text-lg text-[#9a741e] dark:text-[#d4af37] mb-2 block mx-auto" />
                       Đang tải nhật ký ca...
                     </td>
                   </tr>
                 ) : filteredShifts.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="text-center py-10 text-stone-500 whitespace-nowrap">
+                    <td colSpan={8} className="text-center py-10 text-slate-500 dark:text-stone-500 whitespace-nowrap">
                       {shiftHistory.length === 0
                         ? 'Chưa có ca làm việc nào được ghi nhận trong hệ thống'
                         : 'Không tìm thấy ca làm việc nào phù hợp với bộ lọc tìm kiếm'}
@@ -1234,58 +1294,58 @@ export default function ShiftsPage() {
                   </tr>
                 ) : (
                   filteredShifts.map((s) => (
-                    <tr key={s.id} className="hover:bg-white/[0.02] transition-colors">
+                    <tr key={s.id} className="hover:bg-slate-100 dark:hover:bg-white/[0.02] transition-colors">
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="font-bold text-sm text-[#d4af37]">
+                        <div className="font-bold text-sm text-[#9a741e] dark:text-[#d4af37]">
                           {getShiftDisplayName(s)}
                         </div>
-                        <div className="text-[10px] text-stone-400 font-mono mt-0.5">
+                        <div className="text-[10px] text-slate-600 dark:text-stone-400 font-mono mt-0.5">
                           Mã ca: #{s.id}
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap text-white">
-                        <div className="font-semibold text-stone-200">{s.cashier?.name}</div>
-                        <span className="text-[10px] text-stone-500 font-mono">#{s.cashier?.staffCode}</span>
+                      <td className="py-3.5 px-4 whitespace-nowrap text-slate-900 dark:text-white">
+                        <div className="font-semibold text-slate-900 dark:text-stone-200">{s.cashier?.name}</div>
+                        <span className="text-[10px] text-slate-500 dark:text-stone-500 font-mono">#{s.cashier?.staffCode}</span>
                       </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap text-stone-300 text-[11px] font-mono">
+                      <td className="py-3.5 px-4 whitespace-nowrap text-slate-600 dark:text-stone-300 text-[11px] font-mono">
                         <div>{new Date(s.openedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</div>
                         {s.closedAt ? (
                           <>
-                            <div className="text-[10px] text-stone-500">
+                            <div className="text-[10px] text-slate-500 dark:text-stone-500">
                               → {new Date(s.closedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
                             </div>
                             {s.closer && (
                               <div className="text-[10px] text-amber-400/90 font-sans mt-0.5 flex items-center gap-1">
                                 <span>Đóng: {s.closer.name}</span>
-                                <span className="text-stone-500 font-mono">({s.closer.staffCode})</span>
+                                <span className="text-slate-500 dark:text-stone-500 font-mono">({s.closer.staffCode})</span>
                               </div>
                             )}
                           </>
                         ) : (
-                          <div className="text-[10px] text-emerald-400">Đang trực ca</div>
+                          <div className="text-[10px] text-emerald-700 dark:text-emerald-400">Đang trực ca</div>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap text-stone-300 text-[11px]" title={s.note || ''}>
+                      <td className="py-3.5 px-4 whitespace-nowrap text-slate-600 dark:text-stone-300 text-[11px]" title={s.note || ''}>
                         <div className="flex flex-col items-start gap-1 max-w-xs">
                           {(s.note?.toLowerCase().includes('tiếp quản') || s.note?.toLowerCase().includes('lần 2')) && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 whitespace-nowrap">
                               <FontAwesomeIcon icon={faShieldHalved} className="text-[9px]" />
                               Lần 2 - Tiếp Quản
                             </span>
                           )}
                           {s.note ? (
-                            <span className="font-mono text-emerald-300 bg-emerald-950/30 px-2 py-0.5 rounded-md border border-emerald-500/20 truncate w-full inline-block">
+                            <span className="font-mono text-emerald-700 dark:text-emerald-300 bg-emerald-950/30 px-2 py-0.5 rounded-md border border-emerald-500/20 truncate w-full inline-block">
                               {s.note}
                             </span>
                           ) : (
-                            <span className="text-stone-500 italic">Không có ghi chú</span>
+                            <span className="text-slate-500 dark:text-stone-500 italic">Không có ghi chú</span>
                           )}
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap font-mono text-right text-stone-200">
+                      <td className="py-3.5 px-4 whitespace-nowrap font-mono text-right text-slate-900 dark:text-stone-200">
                         <div>{formatVND(s.tienGiaoDauCa)}</div>
                         {s.tienQuyDauCaSauXuLy !== null && s.tienQuyDauCaSauXuLy !== undefined && Number(s.tienQuyDauCaSauXuLy) !== Number(s.tienGiaoDauCa) && (
-                          <div className="text-[10px] text-amber-400 font-sans mt-0.5">
+                          <div className="text-[10px] text-amber-700 dark:text-amber-400 font-sans mt-0.5">
                             Duyệt bán: {formatVND(s.tienQuyDauCaSauXuLy)}
                           </div>
                         )}
@@ -1294,55 +1354,55 @@ export default function ShiftsPage() {
                         {s.openingCashStatus === 'confirmed' ? (
                           <div className="space-y-0.5">
                             {s.tienQuyDauCaSauXuLy !== null && s.tienQuyDauCaSauXuLy !== undefined && Number(s.tienQuyDauCaSauXuLy) !== Number(s.tienGiaoDauCa) ? (
-                              <span className="text-amber-400 font-mono font-medium inline-flex items-center gap-1 whitespace-nowrap bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/25 text-[10px]">
+                              <span className="text-amber-700 dark:text-amber-400 font-mono font-medium inline-flex items-center gap-1 whitespace-nowrap bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/25 text-[10px]">
                                 <FontAwesomeIcon icon={faShieldHalved} className="text-[9px]" />
                                 Đã xử lý lệch
                               </span>
                             ) : (
-                              <span className="text-emerald-400 font-mono font-medium inline-flex items-center gap-1.5 whitespace-nowrap bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 text-[10px]">
+                              <span className="text-emerald-700 dark:text-emerald-400 font-mono font-medium inline-flex items-center gap-1.5 whitespace-nowrap bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 text-[10px]">
                                 <FontAwesomeIcon icon={faCircleCheck} className="text-[9px]" />
                                 Khớp 100%
                               </span>
                             )}
                             {(s.openingConfirmer || s.cashier) && (
-                              <div className="text-[10px] text-stone-400 font-mono">
+                              <div className="text-[10px] text-slate-600 dark:text-stone-400 font-mono">
                                 Duyệt: {(s.openingConfirmer || s.cashier)?.name}
                               </div>
                             )}
                           </div>
                         ) : s.openingCashStatus === 'discrepancy' ? (
                           <div className="space-y-0.5">
-                            <span className="text-rose-400 font-mono font-medium inline-flex items-center gap-1.5 whitespace-nowrap bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20 text-[10px]">
+                            <span className="text-rose-700 dark:text-rose-400 font-mono font-medium inline-flex items-center gap-1.5 whitespace-nowrap bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20 text-[10px]">
                               <FontAwesomeIcon icon={faTriangleExclamation} className="text-[9px]" />
                               Lệch tiền
                             </span>
                             {(s.openingConfirmer || s.cashier) && (
-                              <div className="text-[10px] text-stone-400 font-mono">
+                              <div className="text-[10px] text-slate-600 dark:text-stone-400 font-mono">
                                 Báo: {(s.openingConfirmer || s.cashier)?.name}
                               </div>
                             )}
                           </div>
                         ) : (
-                          <span className="text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 text-[10px] whitespace-nowrap">
+                          <span className="text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 text-[10px] whitespace-nowrap">
                             Chờ đếm
                           </span>
                         )}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap font-mono text-right">
                         {s.tienMatDemDuocKhiChotCa !== null ? (
-                          <span className="text-[#d4af37] font-semibold">{formatVND(s.tienMatDemDuocKhiChotCa)}</span>
+                          <span className="text-[#9a741e] dark:text-[#d4af37] font-semibold">{formatVND(s.tienMatDemDuocKhiChotCa)}</span>
                         ) : (
-                          <span className="text-stone-500 italic text-[11px]">Đang hoạt động</span>
+                          <span className="text-slate-500 dark:text-stone-500 italic text-[11px]">Đang hoạt động</span>
                         )}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap text-center">
                         {s.status === 'open' ? (
-                          <span className="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/35">
+                          <span className="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/35">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5 shrink-0 animate-pulse" />
                             Đang mở
                           </span>
                         ) : (
-                          <span className="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-medium bg-stone-500/15 text-stone-400 border border-stone-500/30">
+                          <span className="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-medium bg-stone-500/15 text-slate-600 dark:text-stone-400 border border-stone-500/30">
                             <span className="w-1.5 h-1.5 rounded-full bg-stone-500 mr-1.5 shrink-0" />
                             Đã chốt ca
                           </span>
@@ -1361,20 +1421,20 @@ export default function ShiftsPage() {
         ========================================================================= */}
         {isOpenFirstShiftModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-            <div className="luxury-card w-full max-w-lg p-6 rounded-2xl border border-white/[0.1] bg-[#0c130e] space-y-4 max-h-[90vh] overflow-y-auto">
-              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+            <div className="luxury-card w-full max-w-lg p-6 rounded-2xl border border-slate-200 dark:border-white/[0.1] bg-[#0c130e] space-y-4 max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] pb-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-white tracking-wide uppercase flex items-center gap-2">
-                    <FontAwesomeIcon icon={faCashRegister} className="text-[#d4af37]" />
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide uppercase flex items-center gap-2">
+                    <FontAwesomeIcon icon={faCashRegister} className="text-[#9a741e] dark:text-[#d4af37]" />
                     Mở Ca Đầu Tiên Trong Ngày (Admin)
                   </h3>
-                  <span className="text-[11px] text-stone-400">
+                  <span className="text-[11px] text-slate-600 dark:text-stone-400">
                     Bàn giao tiền quỹ ban đầu và ghi nhận ngày ca vào hệ thống
                   </span>
                 </div>
                 <button
                   onClick={() => setIsOpenFirstShiftModal(false)}
-                  className="p-1 text-stone-400 hover:text-white"
+                  className="p-1 text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white"
                 >
                   <FontAwesomeIcon icon={faXmark} />
                 </button>
@@ -1382,11 +1442,11 @@ export default function ShiftsPage() {
 
               <form onSubmit={handleOpenFirstShift} className="space-y-4 text-xs">
                 {/* 1. Ngày & Ca Trực */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-black/40 border border-white/[0.06]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-black/40 border border-slate-200 dark:border-white/[0.06]">
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="text-stone-300 font-medium flex items-center gap-1.5">
-                        <FontAwesomeIcon icon={faCalendarDay} className="text-[#d4af37]" />
+                      <label className="text-slate-600 dark:text-stone-300 font-medium flex items-center gap-1.5">
+                        <FontAwesomeIcon icon={faCalendarDay} className="text-[#9a741e] dark:text-[#d4af37]" />
                         Ngày Làm Việc:
                       </label>
 
@@ -1428,19 +1488,19 @@ export default function ShiftsPage() {
                       required
                       value={firstShiftDate}
                       onChange={(e) => setFirstShiftDate(e.target.value)}
-                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-mono focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white font-mono focus:outline-none focus:border-[#d4af37]"
                     />
                   </div>
 
                   <div>
-                    <label className="text-stone-300 block mb-1.5 font-medium flex items-center gap-1.5">
-                      <FontAwesomeIcon icon={faClock} className="text-[#d4af37]" />
+                    <label className="text-slate-600 dark:text-stone-300 block mb-1.5 font-medium flex items-center gap-1.5">
+                      <FontAwesomeIcon icon={faClock} className="text-[#9a741e] dark:text-[#d4af37]" />
                       Phân Ca Trực:
                     </label>
                     <select
                       value={firstShiftType}
                       onChange={(e) => setFirstShiftType(e.target.value)}
-                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
                     >
                       <option value="Ca 1 - Sáng (09:00 - 13:00)">Ca 1 - Sáng (09:00 - 13:00)</option>
                       <option value="Ca 2 - Trưa / Chiều (13:00 - 15:00)">Ca 2 - Trưa / Chiều (13:00 - 15:00)</option>
@@ -1451,15 +1511,15 @@ export default function ShiftsPage() {
 
                 {/* 2. Chọn Thu Ngân */}
                 <div>
-                  <label className="text-stone-300 block mb-1 font-medium flex items-center gap-1.5">
-                    <FontAwesomeIcon icon={faUserTie} className="text-[#d4af37]" />
+                  <label className="text-slate-600 dark:text-stone-300 block mb-1 font-medium flex items-center gap-1.5">
+                    <FontAwesomeIcon icon={faUserTie} className="text-[#9a741e] dark:text-[#d4af37]" />
                     Chọn Thu Ngân Phụ Trách Ca (Chỉ Sales & Quản lý):
                   </label>
                   <select
                     required
                     value={firstShiftCashierId}
                     onChange={(e) => setFirstShiftCashierId(e.target.value)}
-                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
                   >
                     {staffList.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -1467,20 +1527,20 @@ export default function ShiftsPage() {
                       </option>
                     ))}
                   </select>
-                  <div className="flex items-center justify-between text-[11px] text-stone-400 mt-1">
+                  <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-stone-400 mt-1">
                     <span>
-                      Nhân viên đã chọn: <strong className="text-white">
+                      Nhân viên đã chọn: <strong className="text-slate-900 dark:text-white">
                         {staffList.find((s) => String(s.id) === String(firstShiftCashierId))?.name || 'Chưa chọn'}
                       </strong>
                     </span>
-                    <span className="text-[#d4af37]">{staffList.length} nhân sự đủ thẩm quyền</span>
+                    <span className="text-[#9a741e] dark:text-[#d4af37]">{staffList.length} nhân sự đủ thẩm quyền</span>
                   </div>
                 </div>
 
                 {/* 3. Tiền Quỹ */}
                 <div>
-                  <label className="text-stone-300 block mb-1 font-medium flex items-center gap-1.5">
-                    <FontAwesomeIcon icon={faCoins} className="text-[#d4af37]" />
+                  <label className="text-slate-600 dark:text-stone-300 block mb-1 font-medium flex items-center gap-1.5">
+                    <FontAwesomeIcon icon={faCoins} className="text-[#9a741e] dark:text-[#d4af37]" />
                     Số Tiền Quỹ Bàn Giao Đầu Ca (₫):
                   </label>
                   <input
@@ -1489,16 +1549,16 @@ export default function ShiftsPage() {
                     value={firstShiftAmount}
                     onChange={(e) => setFirstShiftAmount(e.target.value)}
                     placeholder="VD: 30000000"
-                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-mono text-sm focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white font-mono text-sm focus:outline-none focus:border-[#d4af37]"
                   />
-                  <span className="text-[11px] text-stone-400 mt-1 block">
-                    Bằng chữ: <strong className="text-[#d4af37]">{formatVND(firstShiftAmount)}</strong>
+                  <span className="text-[11px] text-slate-600 dark:text-stone-400 mt-1 block">
+                    Bằng chữ: <strong className="text-[#9a741e] dark:text-[#d4af37]">{formatVND(firstShiftAmount)}</strong>
                   </span>
                 </div>
 
                 {/* 4. Ghi Chú */}
                 <div>
-                  <label className="text-stone-300 block mb-1 font-medium">
+                  <label className="text-slate-600 dark:text-stone-300 block mb-1 font-medium">
                     Ghi Chú Ban Đầu (Tự động đính kèm Ngày & Phân Ca):
                   </label>
                   <textarea
@@ -1506,18 +1566,18 @@ export default function ShiftsPage() {
                     value={firstShiftNote}
                     onChange={(e) => setFirstShiftNote(e.target.value)}
                     placeholder={`[${firstShiftType}${firstShiftDate ? ` | Ngày ${formatDateDisplay(firstShiftDate)}` : ''}] Nhập thêm lưu ý số tiền lẻ, tình trạng két...`}
-                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
                   />
-                  <span className="text-[10px] text-stone-400 mt-1 block">
-                    ⚡ Hệ thống sẽ tự động lưu rõ vết: <span className="text-white font-mono font-medium">[{firstShiftType}{firstShiftDate ? ` | Ngày ${formatDateDisplay(firstShiftDate)}` : ''}]</span>
+                  <span className="text-[10px] text-slate-600 dark:text-stone-400 mt-1 block">
+                    ⚡ Hệ thống sẽ tự động lưu rõ vết: <span className="text-slate-900 dark:text-white font-mono font-medium">[{firstShiftType}{firstShiftDate ? ` | Ngày ${formatDateDisplay(firstShiftDate)}` : ''}]</span>
                   </span>
                 </div>
 
-                <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                <div className="pt-4 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setIsOpenFirstShiftModal(false)}
-                    className="px-4 py-2 bg-white/[0.05] hover:bg-white/[0.08] rounded-lg text-stone-300"
+                    className="px-4 py-2 bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-slate-100 dark:hover:bg-white/[0.08] rounded-lg text-slate-600 dark:text-stone-300"
                   >
                     Hủy
                   </button>
@@ -1540,20 +1600,20 @@ export default function ShiftsPage() {
         ========================================================================= */}
         {isOpenSubsequentModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-            <div className="luxury-card w-full max-w-lg p-6 rounded-2xl border border-white/[0.1] bg-[#0c130e] space-y-4 max-h-[90vh] overflow-y-auto">
-              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+            <div className="luxury-card w-full max-w-lg p-6 rounded-2xl border border-slate-200 dark:border-white/[0.1] bg-[#0c130e] space-y-4 max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] pb-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-white tracking-wide uppercase flex items-center gap-2">
-                    <FontAwesomeIcon icon={faClock} className="text-emerald-400" />
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide uppercase flex items-center gap-2">
+                    <FontAwesomeIcon icon={faClock} className="text-emerald-700 dark:text-emerald-400" />
                     Nhận Ca Làm Việc Tiếp Theo (Kế Thừa Ca Trước)
                   </h3>
-                  <span className="text-[11px] text-stone-400">
+                  <span className="text-[11px] text-slate-600 dark:text-stone-400">
                     Tự động nhận bàn giao tiền chốt từ ca trước mà không cần Admin can thiệp
                   </span>
                 </div>
                 <button
                   onClick={() => setIsOpenSubsequentModal(false)}
-                  className="p-1 text-stone-400 hover:text-white"
+                  className="p-1 text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white"
                 >
                   <FontAwesomeIcon icon={faXmark} />
                 </button>
@@ -1561,14 +1621,14 @@ export default function ShiftsPage() {
 
               <form onSubmit={handleOpenSubsequentShift} className="space-y-4 text-xs">
                 {/* 1. Ngày & Phân Ca Tiếp Theo (Ngày bị khóa chặt theo ca trước) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-black/40 border border-white/[0.06]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-black/40 border border-slate-200 dark:border-white/[0.06]">
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="text-stone-300 font-medium flex items-center gap-1.5">
-                        <FontAwesomeIcon icon={faLock} className="text-amber-400" />
+                      <label className="text-slate-600 dark:text-stone-300 font-medium flex items-center gap-1.5">
+                        <FontAwesomeIcon icon={faLock} className="text-amber-700 dark:text-amber-400" />
                         Ngày Làm Việc:
                       </label>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
                         Khóa theo ca trước
                       </span>
                     </div>
@@ -1577,28 +1637,28 @@ export default function ShiftsPage() {
                       readOnly
                       disabled
                       value={subsequentDate}
-                      className="w-full px-3 py-2 bg-stone-900/80 border border-stone-700/60 rounded-lg text-stone-300 font-mono cursor-not-allowed opacity-90 select-none"
+                      className="w-full px-3 py-2 bg-stone-900/80 border border-stone-700/60 rounded-lg text-slate-600 dark:text-stone-300 font-mono cursor-not-allowed opacity-90 select-none"
                     />
-                    <span className="text-[10px] text-stone-400 mt-1 block">
+                    <span className="text-[10px] text-slate-600 dark:text-stone-400 mt-1 block">
                       Ngày bắt buộc kế thừa từ ca trước ({formatDateDisplay(subsequentDate)})
                     </span>
                   </div>
 
                   <div>
-                    <label className="text-stone-300 block mb-1.5 font-medium flex items-center gap-1.5">
-                      <FontAwesomeIcon icon={faClock} className="text-emerald-400" />
+                    <label className="text-slate-600 dark:text-stone-300 block mb-1.5 font-medium flex items-center gap-1.5">
+                      <FontAwesomeIcon icon={faClock} className="text-emerald-700 dark:text-emerald-400" />
                       Chọn Ca Tiếp Theo:
                     </label>
                     <select
                       value={subsequentType}
                       onChange={(e) => setSubsequentType(e.target.value)}
-                      className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-emerald-500"
+                      className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-emerald-500"
                     >
                       <option value="Ca 1 - Sáng (08:30 - 13:00)">Ca 1 - Sáng (08:30 - 13:00)</option>
                       <option value="Ca 2 - Trưa / Chiều (13:00 - 15:00)">Ca 2 - Trưa / Chiều (13:00 - 15:00)</option>
                       <option value="Ca 3 - Chiều / Tối (15:00 - 21:00)">Ca 3 - Chiều / Tối (15:00 - 21:00)</option>
                     </select>
-                    <span className="text-[10px] text-stone-400 mt-1 block">
+                    <span className="text-[10px] text-slate-600 dark:text-stone-400 mt-1 block">
                       Hệ thống tự động phát hiện tiếp quản nếu phân ca này đã mở trước đó
                     </span>
                   </div>
@@ -1610,7 +1670,7 @@ export default function ShiftsPage() {
                   if (!takeoverShift) return null;
                   return (
                     <div className="p-3.5 rounded-xl bg-purple-950/30 border border-purple-500/40 text-purple-200 text-xs space-y-1">
-                      <div className="flex items-center gap-2 font-bold text-purple-300">
+                      <div className="flex items-center gap-2 font-bold text-purple-700 dark:text-purple-300">
                         <FontAwesomeIcon icon={faShieldHalved} />
                         <span>Phát hiện tiếp quản ca giữa chừng (Lần 2 - Đổi người)</span>
                       </div>
@@ -1625,33 +1685,33 @@ export default function ShiftsPage() {
                 })()}
 
                 {/* 2. Thu Ngân Nhận Ca: Tự động ghi nhận nhân viên đang đăng nhập */}
-                <div className="p-3.5 rounded-xl bg-black/50 border border-emerald-500/20 flex items-center justify-between">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-black/50 border border-emerald-500/20 flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
+                    <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
                       <FontAwesomeIcon icon={faUserTie} />
                     </div>
                     <div>
-                      <span className="text-[10px] uppercase tracking-wider text-stone-400 block">
+                      <span className="text-[10px] uppercase tracking-wider text-slate-600 dark:text-stone-400 block">
                         Thu Ngân Đang Đăng Nhập Nhận Ca:
                       </span>
-                      <span className="text-white font-semibold text-xs flex items-center gap-1.5 mt-0.5">
+                      <span className="text-slate-900 dark:text-white font-semibold text-xs flex items-center gap-1.5 mt-0.5">
                         {admin?.name || 'Nhân Viên Thu Ngân'}
-                        <span className="text-emerald-400 font-mono font-normal">
+                        <span className="text-emerald-700 dark:text-emerald-400 font-mono font-normal">
                           ({admin?.staffCode || 'STAFF'})
                         </span>
-                        <span className="text-stone-400 font-light text-[11px]">
+                        <span className="text-slate-600 dark:text-stone-400 font-light text-[11px]">
                           - {admin?.position || admin?.role}
                         </span>
                       </span>
                     </div>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shrink-0">
                     Tự Động Ghi Nhận
                   </span>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-[#006039]/15 border border-emerald-500/30 text-stone-200 leading-relaxed space-y-1">
-                  <div className="font-semibold text-emerald-300">Cơ chế bàn giao tự động:</div>
+                <div className="p-3.5 rounded-xl bg-[#006039]/15 border border-emerald-500/30 text-slate-900 dark:text-stone-200 leading-relaxed space-y-1">
+                  <div className="font-semibold text-emerald-700 dark:text-emerald-300">Cơ chế bàn giao tự động:</div>
                   <div>
                     Hệ thống sẽ <strong>tự động kế thừa số tiền thực đếm khi chốt két của ca trước</strong> làm số tiền
                     bàn giao đầu ca cho bạn. Sau khi mở ca, bạn chỉ cần đếm lại tiền két để bấm xác nhận.
@@ -1659,21 +1719,21 @@ export default function ShiftsPage() {
                 </div>
 
                 <div>
-                  <label className="text-stone-300 block mb-1 font-medium">Ghi Chú Khi Nhận Ca:</label>
+                  <label className="text-slate-600 dark:text-stone-300 block mb-1 font-medium">Ghi Chú Khi Nhận Ca:</label>
                   <textarea
                     rows={2}
                     value={subsequentNote}
                     onChange={(e) => setSubsequentNote(e.target.value)}
                     placeholder={`[${subsequentType}${subsequentDate ? ` | Ngày ${formatDateDisplay(subsequentDate)}` : ''}] Ghi chú bàn giao ca...`}
-                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
 
-                <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                <div className="pt-4 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setIsOpenSubsequentModal(false)}
-                    className="px-4 py-2 bg-white/[0.05] hover:bg-white/[0.08] rounded-lg text-stone-300"
+                    className="px-4 py-2 bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-slate-100 dark:hover:bg-white/[0.08] rounded-lg text-slate-600 dark:text-stone-300"
                   >
                     Hủy
                   </button>
@@ -1696,30 +1756,30 @@ export default function ShiftsPage() {
         ========================================================================= */}
         {isOpenCountModal && currentShift && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-            <div className="luxury-card w-full max-w-md p-6 rounded-2xl border border-white/[0.1] bg-[#0c130e] space-y-4">
-              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-                <h3 className="text-sm font-semibold text-white tracking-wide uppercase flex items-center gap-2">
-                  <FontAwesomeIcon icon={faCalculator} className="text-[#d4af37]" />
+            <div className="luxury-card w-full max-w-md p-6 rounded-2xl border border-slate-200 dark:border-white/[0.1] bg-[#0c130e] space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] pb-3">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide uppercase flex items-center gap-2">
+                  <FontAwesomeIcon icon={faCalculator} className="text-[#9a741e] dark:text-[#d4af37]" />
                   Kiểm Đếm Tiền Quỹ Đầu {getShiftDisplayName(currentShift)} (#{currentShift.id})
                 </h3>
                 <button
                   onClick={() => setIsOpenCountModal(false)}
-                  className="p-1 text-stone-400 hover:text-white"
+                  className="p-1 text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white"
                 >
                   <FontAwesomeIcon icon={faXmark} />
                 </button>
               </div>
 
               <form onSubmit={handleConfirmCash} className="space-y-4 text-xs">
-                <div className="p-3 rounded-lg bg-black/50 border border-white/[0.06] flex items-center justify-between">
-                  <span className="text-stone-400">Số tiền hệ thống bàn giao:</span>
-                  <span className="text-sm font-mono font-bold text-[#d4af37]">
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] flex items-center justify-between">
+                  <span className="text-slate-600 dark:text-stone-400">Số tiền hệ thống bàn giao:</span>
+                  <span className="text-sm font-mono font-bold text-[#9a741e] dark:text-[#d4af37]">
                     {formatVND(currentShift.tienGiaoDauCa)}
                   </span>
                 </div>
 
                 <div>
-                  <label className="text-stone-300 block mb-1">
+                  <label className="text-slate-600 dark:text-stone-300 block mb-1">
                     Số Tiền Thực Tế Bạn Đếm Được Trong Két (₫):
                   </label>
                   <input
@@ -1727,7 +1787,7 @@ export default function ShiftsPage() {
                     required
                     value={countedAmount}
                     onChange={(e) => setCountedAmount(e.target.value)}
-                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-mono text-sm focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white font-mono text-sm focus:outline-none focus:border-[#d4af37]"
                   />
                 </div>
 
@@ -1741,7 +1801,7 @@ export default function ShiftsPage() {
                   >
                     {openingDelta === 0 ? (
                       <div className="flex items-center gap-2 font-medium">
-                        <FontAwesomeIcon icon={faCircleCheck} className="text-emerald-400 text-sm" />
+                        <FontAwesomeIcon icon={faCircleCheck} className="text-emerald-700 dark:text-emerald-400 text-sm" />
                         <span>Số tiền đếm được KHỚP 100% với số tiền bàn giao!</span>
                       </div>
                     ) : (
@@ -1753,7 +1813,7 @@ export default function ShiftsPage() {
                             {formatVND(openingDelta)}
                           </span>
                         </div>
-                        <p className="text-[11px] text-stone-300">
+                        <p className="text-[11px] text-slate-600 dark:text-stone-300">
                           {openingDelta < 0
                             ? `Két đang thiếu ${formatVND(Math.abs(openingDelta))} so với tiền bàn giao.`
                             : `Két đang thừa ${formatVND(openingDelta)} so với tiền bàn giao.`}
@@ -1765,7 +1825,7 @@ export default function ShiftsPage() {
                 )}
 
                 <div>
-                  <label className="text-stone-300 block mb-1">
+                  <label className="text-slate-600 dark:text-stone-300 block mb-1">
                     Ghi Chú / Giải Trình (Bắt buộc nếu bị lệch):
                   </label>
                   <textarea
@@ -1778,15 +1838,15 @@ export default function ShiftsPage() {
                         ? 'Ghi chú kiểm két (nếu có)...'
                         : 'Giải trình lý do chênh lệch tiền gửi Admin...'
                     }
-                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
                   />
                 </div>
 
-                <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                <div className="pt-4 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setIsOpenCountModal(false)}
-                    className="px-4 py-2 bg-white/[0.05] hover:bg-white/[0.08] rounded-lg text-stone-300"
+                    className="px-4 py-2 bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-slate-100 dark:hover:bg-white/[0.08] rounded-lg text-slate-600 dark:text-stone-300"
                   >
                     Hủy
                   </button>
@@ -1815,36 +1875,36 @@ export default function ShiftsPage() {
         ========================================================================= */}
         {isOpenResolveModal && currentShift && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-            <div className="luxury-card w-full max-w-md p-6 rounded-2xl border border-white/[0.1] bg-[#0c130e] space-y-4">
-              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-                <h3 className="text-sm font-semibold text-white tracking-wide uppercase flex items-center gap-2">
+            <div className="luxury-card w-full max-w-md p-6 rounded-2xl border border-slate-200 dark:border-white/[0.1] bg-[#0c130e] space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] pb-3">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide uppercase flex items-center gap-2">
                   <FontAwesomeIcon icon={faShieldHalved} className="text-red-400" />
                   Xử Lý Sai Lệch Quỹ Đầu {getShiftDisplayName(currentShift)} (#{currentShift.id})
                 </h3>
                 <button
                   onClick={() => setIsOpenResolveModal(false)}
-                  className="p-1 text-stone-400 hover:text-white"
+                  className="p-1 text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white"
                 >
                   <FontAwesomeIcon icon={faXmark} />
                 </button>
               </div>
 
               <form onSubmit={handleResolveDiscrepancy} className="space-y-4 text-xs">
-                <div className="p-3 rounded-lg bg-black/50 border border-white/[0.06] space-y-1 text-stone-300">
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] space-y-1 text-slate-600 dark:text-stone-300">
                   <div className="flex justify-between">
                     <span>Tiền giao ban đầu:</span>
-                    <span className="font-mono text-white">{formatVND(currentShift.tienGiaoDauCa)}</span>
+                    <span className="font-mono text-slate-900 dark:text-white">{formatVND(currentShift.tienGiaoDauCa)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Thu ngân thực đếm:</span>
-                    <span className="font-mono text-amber-400 font-semibold">
+                    <span className="font-mono text-amber-700 dark:text-amber-400 font-semibold">
                       {formatVND(currentShift.tienMatDemDuocKhiNhanCa)}
                     </span>
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-stone-300 block mb-1">
+                  <label className="text-slate-600 dark:text-stone-300 block mb-1">
                     Số Tiền Quỹ Chính Thức Được Admin Phê Duyệt (₫):
                   </label>
                   <input
@@ -1852,30 +1912,30 @@ export default function ShiftsPage() {
                     required
                     value={resolvedAmount}
                     onChange={(e) => setResolvedAmount(e.target.value)}
-                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-mono focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white font-mono focus:outline-none focus:border-[#d4af37]"
                   />
-                  <span className="text-[11px] text-stone-400 mt-1 block">
-                    Được duyệt: <strong className="text-emerald-400">{formatVND(resolvedAmount)}</strong>
+                  <span className="text-[11px] text-slate-600 dark:text-stone-400 mt-1 block">
+                    Được duyệt: <strong className="text-emerald-700 dark:text-emerald-400">{formatVND(resolvedAmount)}</strong>
                   </span>
                 </div>
 
                 <div>
-                  <label className="text-stone-300 block mb-1">Phương Án & Ghi Chú Của Admin:</label>
+                  <label className="text-slate-600 dark:text-stone-300 block mb-1">Phương Án & Ghi Chú Của Admin:</label>
                   <textarea
                     rows={2}
                     required
                     value={resolveNote}
                     onChange={(e) => setResolveNote(e.target.value)}
                     placeholder="VD: Đã kiểm tra lại két cùng thu ngân, bù thêm tiền thiếu hoặc đồng ý mức thực đếm..."
-                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
                   />
                 </div>
 
-                <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                <div className="pt-4 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setIsOpenResolveModal(false)}
-                    className="px-4 py-2 bg-white/[0.05] hover:bg-white/[0.08] rounded-lg text-stone-300"
+                    className="px-4 py-2 bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-slate-100 dark:hover:bg-white/[0.08] rounded-lg text-slate-600 dark:text-stone-300"
                   >
                     Hủy
                   </button>
@@ -1897,31 +1957,31 @@ export default function ShiftsPage() {
         ========================================================================= */}
         {isOpenCloseModal && activeShiftSummary && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-            <div className="luxury-card w-full max-w-md p-6 rounded-2xl border border-white/[0.1] bg-[#0c130e] space-y-4">
-              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-                <h3 className="text-sm font-semibold text-white tracking-wide uppercase flex items-center gap-2">
-                  <FontAwesomeIcon icon={faLock} className="text-[#d4af37]" />
+            <div className="luxury-card w-full max-w-md p-6 rounded-2xl border border-slate-200 dark:border-white/[0.1] bg-[#0c130e] space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] pb-3">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide uppercase flex items-center gap-2">
+                  <FontAwesomeIcon icon={faLock} className="text-[#9a741e] dark:text-[#d4af37]" />
                   Chốt {getShiftDisplayName(activeShiftSummary.shift)} (#{activeShiftSummary.shift.id})
                 </h3>
                 <button
                   onClick={() => setIsOpenCloseModal(false)}
-                  className="p-1 text-stone-400 hover:text-white"
+                  className="p-1 text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white"
                 >
                   <FontAwesomeIcon icon={faXmark} />
                 </button>
               </div>
 
               <form onSubmit={handleCloseShift} className="space-y-4 text-xs">
-                <div className="p-3 rounded-lg bg-black/50 border border-white/[0.06] space-y-1.5 text-stone-300">
-                  <div className="flex justify-between pb-1.5 border-b border-white/[0.04]">
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/[0.06] space-y-1.5 text-slate-600 dark:text-stone-300">
+                  <div className="flex justify-between pb-1.5 border-b border-slate-200 dark:border-white/[0.04]">
                     <span>Người chốt đóng ca:</span>
-                    <span className="font-semibold text-white">
-                      {admin?.name} <span className="font-mono text-emerald-400">({admin?.staffCode})</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      {admin?.name} <span className="font-mono text-emerald-700 dark:text-emerald-400">({admin?.staffCode})</span>
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span>Tiền mặt phải có trong két:</span>
-                    <span className="font-mono text-emerald-400 font-bold">
+                    <span className="font-mono text-emerald-700 dark:text-emerald-400 font-bold">
                       {formatVND(activeShiftSummary.expectedCashInDrawer)}
                     </span>
                   </div>
@@ -1934,7 +1994,7 @@ export default function ShiftsPage() {
                 </div>
 
                 <div>
-                  <label className="text-stone-300 block mb-1">
+                  <label className="text-slate-600 dark:text-stone-300 block mb-1">
                     Tiền Mặt Thực Tế Bạn Đếm Được Trong Két Lúc Chốt (₫):
                   </label>
                   <input
@@ -1942,7 +2002,7 @@ export default function ShiftsPage() {
                     required
                     value={closeCountedCash}
                     onChange={(e) => setCloseCountedCash(e.target.value)}
-                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white font-mono text-sm focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white font-mono text-sm focus:outline-none focus:border-[#d4af37]"
                   />
                 </div>
 
@@ -1965,21 +2025,21 @@ export default function ShiftsPage() {
                 )}
 
                 <div>
-                  <label className="text-stone-300 block mb-1">Ghi Chú Bàn Giao Cuối Ca:</label>
+                  <label className="text-slate-600 dark:text-stone-300 block mb-1">Ghi Chú Bàn Giao Cuối Ca:</label>
                   <textarea
                     rows={2}
                     value={closeNote}
                     onChange={(e) => setCloseNote(e.target.value)}
                     placeholder="Ghi chú số tiền mặt lẻ, dặn dò cho ca tiếp theo..."
-                    className="w-full px-3 py-2 bg-black/60 border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 bg-white dark:bg-black/60 border border-slate-200 dark:border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-[#d4af37]"
                   />
                 </div>
 
-                <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                <div className="pt-4 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setIsOpenCloseModal(false)}
-                    className="px-4 py-2 bg-white/[0.05] hover:bg-white/[0.08] rounded-lg text-stone-300"
+                    className="px-4 py-2 bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-slate-100 dark:hover:bg-white/[0.08] rounded-lg text-slate-600 dark:text-stone-300"
                   >
                     Hủy
                   </button>

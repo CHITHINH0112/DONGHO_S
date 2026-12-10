@@ -60,7 +60,7 @@ const SERVICE_TYPE_CONFIG: Record<
 > = {
   battery: {
     label: 'Thay Pin Bộ Máy',
-    badge: 'bg-amber-500/10 text-amber-400 border-amber-500/25',
+    badge: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25',
     icon: faBolt,
   },
   strap: {
@@ -85,12 +85,12 @@ const SERVICE_TYPE_CONFIG: Record<
   },
   repair: {
     label: 'Sửa Chữa & Cân Chỉnh Sai Số',
-    badge: 'bg-rose-500/10 text-rose-400 border-rose-500/25',
+    badge: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/25',
     icon: faScrewdriverWrench,
   },
   service: {
     label: 'Bảo Dưỡng Định Kỳ (Overhaul)',
-    badge: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
+    badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25',
     icon: faWrench,
   },
 };
@@ -375,12 +375,12 @@ export default function ServicesPage() {
           >
             <FontAwesomeIcon
               icon={toast.type === 'success' ? faCircleCheck : faCircleExclamation}
-              className={toast.type === 'success' ? 'text-emerald-400 text-sm' : 'text-rose-400 text-sm'}
+              className={toast.type === 'success' ? 'text-emerald-700 dark:text-emerald-400 text-sm' : 'text-rose-700 dark:text-rose-400 text-sm'}
             />
             <span>{toast.message}</span>
             <button
               onClick={() => setToast(null)}
-              className="ml-2 text-stone-400 hover:text-white"
+              className="ml-2 text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white"
             >
               <FontAwesomeIcon icon={faXmark} />
             </button>
@@ -390,17 +390,17 @@ export default function ServicesPage() {
         {/* =========================================================================
             HEADER & ACTIONS
         ========================================================================= */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-white/[0.08] pb-5">
           <div>
             <div className="flex items-center gap-2.5">
-              <span className="p-2.5 rounded-xl bg-[#d4af37]/10 text-[#d4af37] border border-[#d4af37]/20">
+              <span className="p-2.5 rounded-xl bg-[#d4af37]/10 text-[#9a741e] dark:text-[#d4af37] border border-[#b38f28]/25 dark:border-[#d4af37]/20">
                 <FontAwesomeIcon icon={faWrench} className="text-base" />
               </span>
               <div>
-                <h1 className="text-xl font-bold tracking-wide uppercase text-white">
+                <h1 className="text-xl font-bold tracking-wide uppercase text-slate-900 dark:text-white">
                   Quản Lý Dịch Vụ Kỹ Thuật
                 </h1>
-                <p className="text-xs text-stone-400 mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-stone-400 mt-0.5">
                   Danh mục định mức chi phí, thời gian dự kiến và chính sách bảo hành tại Workshop & Phòng Lab
                 </p>
               </div>
@@ -411,7 +411,7 @@ export default function ServicesPage() {
             <button
               onClick={fetchServices}
               disabled={loading}
-              className="px-3.5 py-2 rounded-xl text-xs font-medium bg-white/[0.03] text-stone-300 hover:text-white border border-white/[0.08] hover:border-white/[0.15] transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-2 rounded-xl text-xs font-medium bg-[#F3F0E9] dark:bg-white/[0.03] text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-white/[0.08] hover:border-white/[0.15] transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
               title="Làm mới bảng giá"
             >
               <FontAwesomeIcon icon={faArrowsRotate} className={loading ? 'animate-spin' : ''} />
@@ -434,62 +434,62 @@ export default function ServicesPage() {
             KPI CARDS
         ========================================================================= */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="luxury-card p-4 rounded-2xl bg-[#08100c] border border-white/[0.06] shadow-sm flex items-center justify-between">
+          <div className="luxury-card p-4 rounded-2xl bg-white dark:bg-[#08100c] border border-slate-200 dark:border-white/[0.06] shadow-sm flex items-center justify-between">
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-stone-400 font-medium">
+              <p className="text-[11px] uppercase tracking-wider text-slate-600 dark:text-stone-400 font-medium">
                 Tổng Dịch Vụ
               </p>
-              <p className="text-2xl font-bold font-mono text-white mt-1">
+              <p className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-1">
                 {stats.total}
               </p>
-              <span className="text-[10px] text-stone-500">Đã thiết lập trong hệ thống</span>
+              <span className="text-[10px] text-slate-500 dark:text-stone-500">Đã thiết lập trong hệ thống</span>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-center text-[#d4af37]">
+            <div className="w-10 h-10 rounded-xl bg-[#F3F0E9] dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.06] flex items-center justify-center text-[#9a741e] dark:text-[#d4af37]">
               <FontAwesomeIcon icon={faTag} />
             </div>
           </div>
 
-          <div className="luxury-card p-4 rounded-2xl bg-[#08100c] border border-white/[0.06] shadow-sm flex items-center justify-between">
+          <div className="luxury-card p-4 rounded-2xl bg-white dark:bg-[#08100c] border border-slate-200 dark:border-white/[0.06] shadow-sm flex items-center justify-between">
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-stone-400 font-medium">
+              <p className="text-[11px] uppercase tracking-wider text-slate-600 dark:text-stone-400 font-medium">
                 Đang Hoạt Động
               </p>
-              <p className="text-2xl font-bold font-mono text-emerald-400 mt-1">
+              <p className="text-2xl font-bold font-mono text-emerald-700 dark:text-emerald-400 mt-1">
                 {stats.active}
               </p>
-              <span className="text-[10px] text-stone-500">Sẵn sàng tiếp nhận máy</span>
+              <span className="text-[10px] text-slate-500 dark:text-stone-500">Sẵn sàng tiếp nhận máy</span>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-700 dark:text-emerald-400">
               <FontAwesomeIcon icon={faCircleCheck} />
             </div>
           </div>
 
-          <div className="luxury-card p-4 rounded-2xl bg-[#08100c] border border-white/[0.06] shadow-sm flex items-center justify-between">
+          <div className="luxury-card p-4 rounded-2xl bg-white dark:bg-[#08100c] border border-slate-200 dark:border-white/[0.06] shadow-sm flex items-center justify-between">
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-stone-400 font-medium">
+              <p className="text-[11px] uppercase tracking-wider text-slate-600 dark:text-stone-400 font-medium">
                 Bảo Hành Miễn Phí
               </p>
               <p className="text-2xl font-bold font-mono text-cyan-400 mt-1">
                 {stats.warrantyEligible}
               </p>
-              <span className="text-[10px] text-stone-500">Được hãng tài trợ chi phí</span>
+              <span className="text-[10px] text-slate-500 dark:text-stone-500">Được hãng tài trợ chi phí</span>
             </div>
             <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
               <FontAwesomeIcon icon={faShieldHalved} />
             </div>
           </div>
 
-          <div className="luxury-card p-4 rounded-2xl bg-[#08100c] border border-white/[0.06] shadow-sm flex items-center justify-between">
+          <div className="luxury-card p-4 rounded-2xl bg-white dark:bg-[#08100c] border border-slate-200 dark:border-white/[0.06] shadow-sm flex items-center justify-between">
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-stone-400 font-medium">
+              <p className="text-[11px] uppercase tracking-wider text-slate-600 dark:text-stone-400 font-medium">
                 Đơn Giá Trung Bình
               </p>
-              <p className="text-lg font-bold font-mono text-[#d4af37] mt-1.5">
+              <p className="text-lg font-bold font-mono text-[#9a741e] dark:text-[#d4af37] mt-1.5">
                 {formatVND(stats.avgPrice)}
               </p>
-              <span className="text-[10px] text-stone-500">Trung bình các hạng mục</span>
+              <span className="text-[10px] text-slate-500 dark:text-stone-500">Trung bình các hạng mục</span>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-[#d4af37]/10 border border-[#d4af37]/20 flex items-center justify-center text-[#d4af37]">
+            <div className="w-10 h-10 rounded-xl bg-[#d4af37]/10 border border-[#b38f28]/25 dark:border-[#d4af37]/20 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37]">
               <FontAwesomeIcon icon={faCoins} />
             </div>
           </div>
@@ -498,25 +498,25 @@ export default function ServicesPage() {
         {/* =========================================================================
             FILTER & SEARCH BAR
         ========================================================================= */}
-        <div className="luxury-card p-4 rounded-2xl bg-[#08100c] border border-white/[0.08] shadow-md space-y-3">
+        <div className="luxury-card p-4 rounded-2xl bg-white dark:bg-[#08100c] border border-slate-200 dark:border-white/[0.08] shadow-md space-y-3">
           <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
             {/* Search Input */}
             <div className="relative flex-1">
               <FontAwesomeIcon
                 icon={faMagnifyingGlass}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 text-xs"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 dark:text-stone-400 text-xs"
               />
               <input
                 type="text"
                 placeholder="Tìm dịch vụ theo tên gói (pin, dây, lau dầu, đánh bóng...)"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-8 py-2 bg-[#0c1611] text-xs text-white rounded-xl border border-white/[0.08] focus:border-[#d4af37]/50 focus:outline-none transition-all placeholder:text-stone-500"
+                className="w-full pl-9 pr-8 py-2 bg-white dark:bg-[#0c1611] text-xs text-slate-900 dark:text-white rounded-xl border border-slate-200 dark:border-white/[0.08] focus:border-[#d4af37]/50 focus:outline-none transition-all placeholder:text-slate-400 dark:placeholder:text-stone-500"
               />
               {searchTerm && (
                 <button
                   onClick={() => setSearchTerm('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-white"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white"
                 >
                   <FontAwesomeIcon icon={faXmark} className="text-xs" />
                 </button>
@@ -526,73 +526,73 @@ export default function ServicesPage() {
             {/* Filters */}
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {/* Type Filter */}
-              <div className="flex items-center gap-1.5 bg-[#0c1611] px-2.5 py-1.5 rounded-xl border border-white/[0.08]">
-                <FontAwesomeIcon icon={faFilter} className="text-[#d4af37] text-[10px]" />
+              <div className="flex items-center gap-1.5 bg-white dark:bg-[#0c1611] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08]">
+                <FontAwesomeIcon icon={faFilter} className="text-[#9a741e] dark:text-[#d4af37] text-[10px]" />
                 <select
                   value={typeFilter}
                   onChange={(e) => setTypeFilter(e.target.value)}
-                  className="bg-transparent text-stone-300 focus:outline-none cursor-pointer"
+                  className="bg-transparent text-slate-600 dark:text-stone-300 focus:outline-none cursor-pointer"
                 >
-                  <option value="all" className="bg-[#0c1611] text-stone-200">
+                  <option value="all" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Tất cả phân loại
                   </option>
-                  <option value="battery" className="bg-[#0c1611] text-stone-200">
+                  <option value="battery" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Thay Pin
                   </option>
-                  <option value="strap" className="bg-[#0c1611] text-stone-200">
+                  <option value="strap" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Thay Dây
                   </option>
-                  <option value="resize" className="bg-[#0c1611] text-stone-200">
+                  <option value="resize" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Cắt Mắt Dây
                   </option>
-                  <option value="polish" className="bg-[#0c1611] text-stone-200">
+                  <option value="polish" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Đánh Bóng
                   </option>
-                  <option value="waterproof" className="bg-[#0c1611] text-stone-200">
+                  <option value="waterproof" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Chống Nước
                   </option>
-                  <option value="repair" className="bg-[#0c1611] text-stone-200">
+                  <option value="repair" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Sửa Máy
                   </option>
-                  <option value="service" className="bg-[#0c1611] text-stone-200">
+                  <option value="service" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Bảo Dưỡng Overhaul
                   </option>
                 </select>
               </div>
 
               {/* Status Filter */}
-              <div className="flex items-center gap-1.5 bg-[#0c1611] px-2.5 py-1.5 rounded-xl border border-white/[0.08]">
+              <div className="flex items-center gap-1.5 bg-white dark:bg-[#0c1611] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08]">
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="bg-transparent text-stone-300 focus:outline-none cursor-pointer"
+                  className="bg-transparent text-slate-600 dark:text-stone-300 focus:outline-none cursor-pointer"
                 >
-                  <option value="all" className="bg-[#0c1611] text-stone-200">
+                  <option value="all" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Tất cả trạng thái
                   </option>
-                  <option value="active" className="bg-[#0c1611] text-stone-200">
+                  <option value="active" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Đang hoạt động
                   </option>
-                  <option value="inactive" className="bg-[#0c1611] text-stone-200">
+                  <option value="inactive" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Ngưng hoạt động
                   </option>
                 </select>
               </div>
 
               {/* Warranty Policy Filter */}
-              <div className="flex items-center gap-1.5 bg-[#0c1611] px-2.5 py-1.5 rounded-xl border border-white/[0.08]">
+              <div className="flex items-center gap-1.5 bg-white dark:bg-[#0c1611] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08]">
                 <select
                   value={warrantyFilter}
                   onChange={(e) => setWarrantyFilter(e.target.value)}
-                  className="bg-transparent text-stone-300 focus:outline-none cursor-pointer"
+                  className="bg-transparent text-slate-600 dark:text-stone-300 focus:outline-none cursor-pointer"
                 >
-                  <option value="all" className="bg-[#0c1611] text-stone-200">
+                  <option value="all" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Tất cả chính sách
                   </option>
-                  <option value="eligible" className="bg-[#0c1611] text-stone-200">
+                  <option value="eligible" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Áp dụng BH miễn phí
                   </option>
-                  <option value="paid" className="bg-[#0c1611] text-stone-200">
+                  <option value="paid" className="bg-white dark:bg-[#0c1611] text-slate-900 dark:text-stone-200">
                     Luôn tính phí
                   </option>
                 </select>
@@ -604,10 +604,10 @@ export default function ServicesPage() {
         {/* =========================================================================
             SERVICES TABLE
         ========================================================================= */}
-        <div className="luxury-card rounded-2xl border border-white/[0.08] overflow-hidden bg-[#08100c] shadow-xl">
+        <div className="luxury-card rounded-2xl border border-slate-200 dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#08100c] shadow-xl">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#0c1611] border-b border-white/[0.08] text-stone-400 uppercase tracking-wider text-[10px]">
+              <thead className="bg-white dark:bg-[#0c1611] border-b border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-stone-400 uppercase tracking-wider text-[10px]">
                 <tr>
                   <th className="py-3.5 px-4 w-12 text-center">ID</th>
                   <th className="py-3.5 px-4">Tên Gói Dịch Vụ Kỹ Thuật</th>
@@ -619,20 +619,20 @@ export default function ServicesPage() {
                   <th className="py-3.5 px-4 text-right w-28">Thao Tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.04]">
+              <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04]">
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-stone-400">
-                      <FontAwesomeIcon icon={faSpinner} className="animate-spin text-xl text-[#d4af37] mb-2" />
+                    <td colSpan={8} className="py-12 text-center text-slate-600 dark:text-stone-400">
+                      <FontAwesomeIcon icon={faSpinner} className="animate-spin text-xl text-[#9a741e] dark:text-[#d4af37] mb-2" />
                       <p>Đang tải danh mục dịch vụ kỹ thuật...</p>
                     </td>
                   </tr>
                 ) : filteredServices.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-stone-500">
+                    <td colSpan={8} className="py-12 text-center text-slate-500 dark:text-stone-500">
                       <FontAwesomeIcon icon={faWrench} className="text-3xl text-stone-600 mb-2" />
-                      <p className="text-stone-400 font-medium">Không tìm thấy dịch vụ nào</p>
-                      <p className="text-[11px] text-stone-500 mt-0.5">
+                      <p className="text-slate-600 dark:text-stone-400 font-medium">Không tìm thấy dịch vụ nào</p>
+                      <p className="text-[11px] text-slate-500 dark:text-stone-500 mt-0.5">
                         Thử thay đổi bộ lọc tìm kiếm hoặc thêm dịch vụ mới
                       </p>
                     </td>
@@ -641,24 +641,24 @@ export default function ServicesPage() {
                   filteredServices.map((service) => {
                     const typeConfig = SERVICE_TYPE_CONFIG[service.serviceType] || {
                       label: service.serviceType,
-                      badge: 'bg-stone-500/10 text-stone-400 border-stone-500/20',
+                      badge: 'bg-stone-500/10 text-slate-600 dark:text-stone-400 border-stone-500/20',
                       icon: faTag,
                     };
 
                     return (
                       <tr
                         key={service.id}
-                        className="hover:bg-white/[0.02] transition-colors group"
+                        className="hover:bg-slate-100 dark:hover:bg-white/[0.02] transition-colors group"
                       >
                         {/* ID */}
-                        <td className="py-3.5 px-4 text-center font-mono text-stone-500 text-[11px]">
+                        <td className="py-3.5 px-4 text-center font-mono text-slate-500 dark:text-stone-500 text-[11px]">
                           #{service.id}
                         </td>
 
                         {/* Name */}
-                        <td className="py-3.5 px-4 font-semibold text-white">
+                        <td className="py-3.5 px-4 font-semibold text-slate-900 dark:text-white">
                           <div className="flex items-center gap-2.5">
-                            <span className="w-7 h-7 rounded-lg bg-white/[0.03] border border-white/[0.06] flex items-center justify-center text-[#d4af37] text-xs">
+                            <span className="w-7 h-7 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.06] flex items-center justify-center text-[#9a741e] dark:text-[#d4af37] text-xs">
                               <FontAwesomeIcon icon={typeConfig.icon} />
                             </span>
                             <div>
@@ -678,14 +678,14 @@ export default function ServicesPage() {
                         </td>
 
                         {/* Base Price */}
-                        <td className="py-3.5 px-4 text-right font-mono font-bold text-[#d4af37]">
+                        <td className="py-3.5 px-4 text-right font-mono font-bold text-[#9a741e] dark:text-[#d4af37]">
                           {formatVND(service.basePrice)}
                         </td>
 
                         {/* Estimated Days */}
-                        <td className="py-3.5 px-4 text-center font-mono text-stone-300">
+                        <td className="py-3.5 px-4 text-center font-mono text-slate-600 dark:text-stone-300">
                           <span className="inline-flex items-center gap-1 text-[11px]">
-                            <FontAwesomeIcon icon={faClock} className="text-stone-500 text-[10px]" />
+                            <FontAwesomeIcon icon={faClock} className="text-slate-500 dark:text-stone-500 text-[10px]" />
                             {service.estimatedDays} ngày
                           </span>
                         </td>
@@ -693,12 +693,12 @@ export default function ServicesPage() {
                         {/* Warranty Policy */}
                         <td className="py-3.5 px-4 text-center">
                           {service.isWarrantyEligible ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
                               <FontAwesomeIcon icon={faShieldHalved} className="text-[9px]" />
                               Áp dụng BH Miễn Phí
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] text-stone-400 bg-white/[0.03] border border-white/[0.06]">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] text-slate-600 dark:text-stone-400 bg-[#F3F0E9] dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.06]">
                               <FontAwesomeIcon icon={faCoins} className="text-[9px]" />
                               Luôn tính phí
                             </span>
@@ -736,7 +736,7 @@ export default function ServicesPage() {
                               <>
                                 <button
                                   onClick={() => handleOpenEdit(service)}
-                                  className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] transition-all cursor-pointer"
+                                  className="p-1.5 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-all cursor-pointer"
                                   title="Chỉnh sửa dịch vụ"
                                 >
                                   <FontAwesomeIcon icon={faPenToSquare} className="text-xs" />
@@ -744,7 +744,7 @@ export default function ServicesPage() {
                                 {canDeleteService && (
                                   <button
                                     onClick={() => setDeleteConfirm(service)}
-                                    className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-rose-500/10 transition-all cursor-pointer"
+                                    className="p-1.5 rounded-lg text-slate-500 dark:text-stone-500 hover:text-rose-400 hover:bg-rose-500/10 transition-all cursor-pointer"
                                     title="Xóa dịch vụ"
                                   >
                                     <FontAwesomeIcon icon={faTrashCan} className="text-xs" />
@@ -768,24 +768,24 @@ export default function ServicesPage() {
         ========================================================================= */}
         {showModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in">
-            <div className="luxury-card w-full max-w-xl p-6 rounded-2xl border border-white/[0.1] bg-[#0c140f] space-y-5 shadow-2xl">
-              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+            <div className="luxury-card w-full max-w-xl p-6 rounded-2xl border border-slate-200 dark:border-white/[0.1] bg-[#0c140f] space-y-5 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] pb-3">
                 <div>
-                  <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                    <FontAwesomeIcon icon={faWrench} className="text-[#d4af37]" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
+                    <FontAwesomeIcon icon={faWrench} className="text-[#9a741e] dark:text-[#d4af37]" />
                     <span>
                       {editingService
                         ? `Cập Nhật Gói Dịch Vụ: ${editingService.name}`
                         : 'Thêm Gói Dịch Vụ Kỹ Thuật Mới'}
                     </span>
                   </h3>
-                  <span className="text-[11px] text-stone-400">
+                  <span className="text-[11px] text-slate-600 dark:text-stone-400">
                     Áp dụng cho định mức bảng giá và tính phí khi tiếp nhận máy
                   </span>
                 </div>
                 <button
                   onClick={() => setShowModal(false)}
-                  className="p-1 text-stone-400 hover:text-white"
+                  className="p-1 text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white"
                 >
                   <FontAwesomeIcon icon={faXmark} />
                 </button>
@@ -794,8 +794,8 @@ export default function ServicesPage() {
               <form onSubmit={handleSubmit} className="space-y-4">
                 {/* Tên dịch vụ */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-stone-300">
-                    Tên Gói Dịch Vụ <span className="text-rose-400">*</span>
+                  <label className="text-xs font-medium text-slate-600 dark:text-stone-300">
+                    Tên Gói Dịch Vụ <span className="text-rose-700 dark:text-rose-400">*</span>
                   </label>
                   <input
                     type="text"
@@ -803,15 +803,15 @@ export default function ServicesPage() {
                     placeholder="Ví dụ: Thay pin Thụy Sĩ Renata, Đánh bóng vỏ vàng khối 18K..."
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#08100c] text-xs text-white rounded-xl border border-white/[0.08] focus:border-[#d4af37]/50 focus:outline-none transition-all placeholder:text-stone-500"
+                    className="w-full px-3.5 py-2.5 bg-white dark:bg-[#08100c] text-xs text-slate-900 dark:text-white rounded-xl border border-slate-200 dark:border-white/[0.08] focus:border-[#d4af37]/50 focus:outline-none transition-all placeholder:text-slate-400 dark:placeholder:text-stone-500"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Phân loại kỹ thuật */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-stone-300">
-                      Phân Loại Kỹ Thuật <span className="text-rose-400">*</span>
+                    <label className="text-xs font-medium text-slate-600 dark:text-stone-300">
+                      Phân Loại Kỹ Thuật <span className="text-rose-700 dark:text-rose-400">*</span>
                     </label>
                     <select
                       value={formData.serviceType}
@@ -821,7 +821,7 @@ export default function ServicesPage() {
                           serviceType: e.target.value as WatchServiceType,
                         })
                       }
-                      className="w-full px-3.5 py-2.5 bg-[#08100c] text-xs text-white rounded-xl border border-white/[0.08] focus:border-[#d4af37]/50 focus:outline-none transition-all cursor-pointer"
+                      className="w-full px-3.5 py-2.5 bg-white dark:bg-[#08100c] text-xs text-slate-900 dark:text-white rounded-xl border border-slate-200 dark:border-white/[0.08] focus:border-[#d4af37]/50 focus:outline-none transition-all cursor-pointer"
                     >
                       <option value="battery">Thay Pin Bộ Máy (battery)</option>
                       <option value="strap">Thay & Gia Công Dây (strap)</option>
@@ -835,8 +835,8 @@ export default function ServicesPage() {
 
                   {/* Đơn giá niêm yết */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-stone-300">
-                      Đơn Giá Niêm Yết (VNĐ) <span className="text-rose-400">*</span>
+                    <label className="text-xs font-medium text-slate-600 dark:text-stone-300">
+                      Đơn Giá Niêm Yết (VNĐ) <span className="text-rose-700 dark:text-rose-400">*</span>
                     </label>
                     <input
                       type="number"
@@ -846,10 +846,10 @@ export default function ServicesPage() {
                       placeholder="Ví dụ: 300000"
                       value={formData.basePrice}
                       onChange={(e) => setFormData({ ...formData, basePrice: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-[#08100c] text-xs text-white rounded-xl border border-white/[0.08] focus:border-[#d4af37]/50 focus:outline-none transition-all font-mono"
+                      className="w-full px-3.5 py-2.5 bg-white dark:bg-[#08100c] text-xs text-slate-900 dark:text-white rounded-xl border border-slate-200 dark:border-white/[0.08] focus:border-[#d4af37]/50 focus:outline-none transition-all font-mono"
                     />
                     {formData.basePrice && (
-                      <p className="text-[10px] text-[#d4af37] font-mono">
+                      <p className="text-[10px] text-[#9a741e] dark:text-[#d4af37] font-mono">
                         Xem trước: {formatVND(formData.basePrice)}
                       </p>
                     )}
@@ -859,8 +859,8 @@ export default function ServicesPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Thời gian dự kiến (ngày) */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-stone-300">
-                      Thời Gian Dự Kiến Hoàn Thành (Ngày) <span className="text-rose-400">*</span>
+                    <label className="text-xs font-medium text-slate-600 dark:text-stone-300">
+                      Thời Gian Dự Kiến Hoàn Thành (Ngày) <span className="text-rose-700 dark:text-rose-400">*</span>
                     </label>
                     <input
                       type="number"
@@ -874,13 +874,13 @@ export default function ServicesPage() {
                           estimatedDays: parseInt(e.target.value) || 1,
                         })
                       }
-                      className="w-full px-3.5 py-2.5 bg-[#08100c] text-xs text-white rounded-xl border border-white/[0.08] focus:border-[#d4af37]/50 focus:outline-none transition-all font-mono"
+                      className="w-full px-3.5 py-2.5 bg-white dark:bg-[#08100c] text-xs text-slate-900 dark:text-white rounded-xl border border-slate-200 dark:border-white/[0.08] focus:border-[#d4af37]/50 focus:outline-none transition-all font-mono"
                     />
                   </div>
 
                   {/* Trạng thái hoạt động */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-stone-300">
+                    <label className="text-xs font-medium text-slate-600 dark:text-stone-300">
                       Trạng Thái Hoạt Động
                     </label>
                     <div className="pt-2">
@@ -891,9 +891,9 @@ export default function ServicesPage() {
                           onChange={(e) =>
                             setFormData({ ...formData, isActive: e.target.checked })
                           }
-                          className="w-4 h-4 rounded bg-[#08100c] border border-white/20 text-[#d4af37] focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                          className="w-4 h-4 rounded bg-white dark:bg-[#08100c] border border-slate-200 dark:border-white/20 text-[#9a741e] dark:text-[#d4af37] focus:ring-0 focus:ring-offset-0 cursor-pointer"
                         />
-                        <span className="text-xs text-stone-300">
+                        <span className="text-xs text-slate-600 dark:text-stone-300">
                           {formData.isActive ? 'Đang hoạt động (Hiển thị)' : 'Tạm ngưng cung cấp'}
                         </span>
                       </label>
@@ -902,7 +902,7 @@ export default function ServicesPage() {
                 </div>
 
                 {/* Chính sách bảo hành */}
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06] space-y-2">
+                <div className="p-3.5 rounded-xl bg-[#F3F0E9] dark:bg-white/[0.02] border border-slate-200 dark:border-white/[0.06] space-y-2">
                   <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -910,13 +910,13 @@ export default function ServicesPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, isWarrantyEligible: e.target.checked })
                       }
-                      className="w-4 h-4 rounded bg-[#08100c] border border-white/20 text-[#d4af37] focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                      className="w-4 h-4 rounded bg-white dark:bg-[#08100c] border border-slate-200 dark:border-white/20 text-[#9a741e] dark:text-[#d4af37] focus:ring-0 focus:ring-offset-0 cursor-pointer"
                     />
                     <div>
-                      <span className="text-xs font-semibold text-white">
+                      <span className="text-xs font-semibold text-slate-900 dark:text-white">
                         Áp dụng bảo hành miễn phí (Hãng tài trợ chi phí)
                       </span>
-                      <p className="text-[11px] text-stone-400 mt-0.5">
+                      <p className="text-[11px] text-slate-600 dark:text-stone-400 mt-0.5">
                         Nếu bật, khách hàng còn hạn bảo hành chính hãng sẽ được miễn phí hoàn toàn hạng mục này (0 đ). Nếu tắt, dịch vụ này sẽ luôn tính phí.
                       </p>
                     </div>
@@ -924,11 +924,11 @@ export default function ServicesPage() {
                 </div>
 
                 {/* Modal Buttons */}
-                <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/[0.08]">
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-white/[0.08]">
                   <button
                     type="button"
                     onClick={() => setShowModal(false)}
-                    className="px-4 py-2 rounded-xl text-xs font-medium text-stone-400 hover:text-white bg-white/[0.03] hover:bg-white/[0.06] transition-all"
+                    className="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white bg-[#F3F0E9] dark:bg-white/[0.03] hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-all"
                   >
                     Hủy Bỏ
                   </button>
@@ -961,33 +961,33 @@ export default function ServicesPage() {
         {deleteConfirm && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in">
             <div className="luxury-card w-full max-w-md p-6 rounded-2xl border border-rose-500/30 bg-[#120a0a] space-y-4 shadow-2xl">
-              <div className="flex items-center gap-3 text-rose-400">
+              <div className="flex items-center gap-3 text-rose-700 dark:text-rose-400">
                 <span className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-lg">
                   <FontAwesomeIcon icon={faTriangleExclamation} />
                 </span>
                 <div>
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-white">
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                     Xác Nhận Xóa Dịch Vụ
                   </h3>
-                  <span className="text-[11px] text-stone-400">Hành động này không thể hoàn tác</span>
+                  <span className="text-[11px] text-slate-600 dark:text-stone-400">Hành động này không thể hoàn tác</span>
                 </div>
               </div>
 
-              <p className="text-xs text-stone-300 leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-stone-300 leading-relaxed">
                 Bạn có chắc chắn muốn xóa dịch vụ{' '}
-                <span className="font-semibold text-rose-300">"{deleteConfirm.name}"</span> (Đơn giá:{' '}
+                <span className="font-semibold text-rose-700 dark:text-rose-300">"{deleteConfirm.name}"</span> (Đơn giá:{' '}
                 {formatVND(deleteConfirm.basePrice)}) khỏi hệ thống không?
               </p>
 
-              <p className="text-[11px] text-stone-500 italic">
+              <p className="text-[11px] text-slate-500 dark:text-stone-500 italic">
                 * Nếu dịch vụ đã từng được sử dụng trong phiếu sửa chữa hoặc lịch hẹn, hệ thống sẽ từ chối xóa để bảo toàn dữ liệu lịch sử.
               </p>
 
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/[0.08]">
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => setDeleteConfirm(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-medium text-stone-400 hover:text-white bg-white/[0.03] hover:bg-white/[0.06] transition-all"
+                  className="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white bg-[#F3F0E9] dark:bg-white/[0.03] hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-all"
                 >
                   Hủy Bỏ
                 </button>

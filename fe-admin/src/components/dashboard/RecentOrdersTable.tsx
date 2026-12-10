@@ -32,14 +32,14 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
     switch (status) {
       case 'COMPLETED':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
             <FontAwesomeIcon icon={faCircleCheck} className="text-[9px]" />
             Hoàn Tất Giao Nhận
           </span>
         );
       case 'PAID':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/30">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-[#d4af37]/15 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/30">
             <FontAwesomeIcon icon={faCircleCheck} className="text-[9px]" />
             Đã Thanh Toán 100%
           </span>
@@ -54,7 +54,7 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
       case 'PENDING':
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30">
             <FontAwesomeIcon icon={faClock} className="text-[9px]" />
             Chờ Khách Cọc VIP
           </span>
@@ -66,14 +66,14 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
     switch (method) {
       case 'CHUYEN_KHOAN':
         return (
-          <span className="inline-flex items-center gap-1 text-[11px] text-stone-300">
-            <FontAwesomeIcon icon={faBuildingColumns} className="text-stone-400 text-[10px]" />
+          <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-stone-300">
+            <FontAwesomeIcon icon={faBuildingColumns} className="text-slate-600 dark:text-stone-400 text-[10px]" />
             Chuyển Khoản
           </span>
         );
       case 'TIEN_MAT':
         return (
-          <span className="inline-flex items-center gap-1 text-[11px] text-[#d4af37]">
+          <span className="inline-flex items-center gap-1 text-[11px] text-[#9a741e] dark:text-[#d4af37]">
             <FontAwesomeIcon icon={faMoneyBillWave} className="text-[#d4af37]/80 text-[10px]" />
             Tiền Mặt Két
           </span>
@@ -92,15 +92,15 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
   return (
     <div className="luxury-card rounded-xl overflow-hidden">
       {/* Table Header Controls */}
-      <div className="p-5 lg:p-6 border-b border-white/[0.05] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="p-5 lg:p-6 border-b border-slate-200 dark:border-white/[0.05] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <h3 className="text-sm font-semibold text-white tracking-wide uppercase">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide uppercase">
               Đơn Hàng Giao Dịch Gần Nhất
             </h3>
           </div>
-          <p className="text-[11px] text-stone-300 mt-1 font-light">
+          <p className="text-[11px] text-slate-600 dark:text-stone-300 mt-1 font-light">
             Nhật ký ghi nhận giao dịch tại boutique và hệ thống đặt cọc trực tuyến
           </p>
         </div>
@@ -132,7 +132,7 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b border-white/[0.06] bg-[#070e0a]/60 text-[11px] uppercase tracking-wider text-stone-300 font-medium">
+            <tr className="border-b border-slate-200 dark:border-white/[0.06] bg-[#F3F0E9]/60 dark:bg-[#070e0a]/60 text-[11px] uppercase tracking-wider text-slate-600 dark:text-stone-300 font-medium">
               <th className="py-3 px-6">Mã Đơn & Thời Gian</th>
               <th className="py-3 px-4">Khách Hàng</th>
               <th className="py-3 px-4">Mẫu Đồng Hồ & Serial</th>
@@ -142,33 +142,33 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
               <th className="py-3 px-6 text-right">Thao Tác</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.04] text-xs">
+          <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04] text-xs">
             {filteredOrders.map((ord) => (
               <tr
                 key={ord.id}
-                className="hover:bg-white/[0.02] transition-colors group"
+                className="hover:bg-slate-100 dark:hover:bg-white/[0.02] transition-colors group"
               >
                 {/* Order Code & Time */}
                 <td className="py-4 px-6">
-                  <div className="font-mono font-medium text-[#d4af37] group-hover:underline cursor-pointer">
+                  <div className="font-mono font-medium text-[#9a741e] dark:text-[#d4af37] group-hover:underline cursor-pointer">
                     {ord.orderCode}
                   </div>
-                  <div className="text-[10px] text-stone-400 font-light mt-0.5">
+                  <div className="text-[10px] text-slate-600 dark:text-stone-400 font-light mt-0.5">
                     {ord.createdAt}
                   </div>
                 </td>
 
                 {/* Customer */}
                 <td className="py-4 px-4">
-                  <div className="font-medium text-stone-100">{ord.customerName}</div>
-                  <div className="text-[11px] text-stone-400 font-mono mt-0.5">
+                  <div className="font-medium text-slate-900 dark:text-stone-100">{ord.customerName}</div>
+                  <div className="text-[11px] text-slate-600 dark:text-stone-400 font-mono mt-0.5">
                     {ord.customerPhone}
                   </div>
                 </td>
 
                 {/* Watch Model & Serial */}
                 <td className="py-4 px-4 max-w-[280px]">
-                  <div className="font-medium text-stone-200 truncate" title={ord.watchModel}>
+                  <div className="font-medium text-slate-900 dark:text-stone-200 truncate" title={ord.watchModel}>
                     {ord.watchModel}
                   </div>
                   <div className="text-[10px] text-emerald-400/90 font-mono mt-0.5 flex items-center gap-1">
@@ -184,7 +184,7 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
 
                 {/* Total Value */}
                 <td className="py-4 px-4">
-                  <div className="font-serif font-semibold text-stone-100 text-sm">
+                  <div className="font-serif font-semibold text-slate-900 dark:text-stone-100 text-sm">
                     {ord.totalAmount.toLocaleString('vi-VN')} ₫
                   </div>
                 </td>
@@ -199,13 +199,13 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
                   <div className="flex items-center justify-end gap-2">
                     <button
                       title="Xem phiếu chi tiết"
-                      className="p-1.5 rounded-md text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+                      className="p-1.5 rounded-md text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
                     >
                       <FontAwesomeIcon icon={faEye} className="text-xs" />
                     </button>
                     <button
                       title="In hóa đơn VAT & Chứng nhận Thụy Sĩ"
-                      className="p-1.5 rounded-md text-stone-400 hover:text-[#d4af37] hover:bg-white/[0.06] transition-colors"
+                      className="p-1.5 rounded-md text-slate-600 dark:text-stone-400 hover:text-[#d4af37] hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
                     >
                       <FontAwesomeIcon icon={faPrint} className="text-xs" />
                     </button>
@@ -218,9 +218,9 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
       </div>
 
       {/* Table Footer */}
-      <div className="p-4 border-t border-white/[0.05] bg-[#070e0a]/40 flex items-center justify-between text-xs text-stone-400">
+      <div className="p-4 border-t border-slate-200 dark:border-white/[0.05] bg-[#F3F0E9]/40 dark:bg-[#070e0a]/40 flex items-center justify-between text-xs text-slate-600 dark:text-stone-400">
         <span>Hiển thị {filteredOrders.length} trên tổng số {orders.length} giao dịch gần nhất</span>
-        <button className="flex items-center gap-1.5 text-stone-300 hover:text-[#d4af37] font-medium transition-colors">
+        <button className="flex items-center gap-1.5 text-slate-600 dark:text-stone-300 hover:text-[#d4af37] font-medium transition-colors">
           <span>Xem tất cả sổ cái đơn hàng</span>
           <FontAwesomeIcon icon={faChevronRight} className="text-[10px]" />
         </button>

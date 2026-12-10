@@ -97,7 +97,7 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#070e0a] text-stone-100 flex flex-col justify-center items-center p-4 relative overflow-hidden">
+    <div className="min-h-screen bg-[#F3F0E9] dark:bg-[#070e0a] text-slate-900 dark:text-stone-100 flex flex-col justify-center items-center p-4 relative overflow-hidden">
       {/* Ambient background lighting */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[700px] h-[400px] bg-emerald-950/25 rounded-full blur-[160px] pointer-events-none" />
       <div className="absolute top-10 left-10 w-[300px] h-[300px] bg-[#d4af37]/5 rounded-full blur-[140px] pointer-events-none" />
@@ -105,19 +105,19 @@ export default function AdminLoginPage() {
       {/* Main Login Card */}
       <div className="w-full max-w-md luxury-card rounded-2xl p-8 relative z-10 border border-[#d4af37]/25 shadow-[0_20px_50px_rgba(0,0,0,0.8)]">
         {/* Brand Header */}
-        <div className="text-center space-y-3 pb-6 border-b border-white/[0.06]">
+        <div className="text-center space-y-3 pb-6 border-b border-slate-200 dark:border-white/[0.06]">
           <div className="inline-flex w-14 h-14 rounded-2xl bg-gradient-to-br from-[#122319] to-[#070e0a] border border-[#d4af37]/40 items-center justify-center shadow-[0_0_25px_rgba(212,175,55,0.25)]">
-            <FontAwesomeIcon icon={faCrown} className="text-[#d4af37] text-2xl" />
+            <FontAwesomeIcon icon={faCrown} className="text-[#9a741e] dark:text-[#d4af37] text-2xl" />
           </div>
 
           <div>
-            <h1 className="text-xl font-semibold tracking-[0.2em] text-white uppercase font-sans">
-              BRU_WATCH<span className="text-[#d4af37]"></span>
+            <h1 className="text-xl font-semibold tracking-[0.2em] text-slate-900 dark:text-white uppercase font-sans">
+              BRU_WATCH<span className="text-[#9a741e] dark:text-[#d4af37]"></span>
             </h1>
             <div className="text-[11px] tracking-[0.3em] text-[#d4af37]/80 uppercase mt-0.5">
               Quản Trị Hệ Thống
             </div>
-            <p className="text-xs text-stone-400 mt-2 font-light">
+            <p className="text-xs text-slate-600 dark:text-stone-400 mt-2 font-light">
               KHU VỰC NỘI BỘ
             </p>
           </div>
@@ -132,8 +132,8 @@ export default function AdminLoginPage() {
         )}
 
         {successMessage && (
-          <div className="mt-5 p-3 rounded-lg bg-emerald-950/40 border border-emerald-500/30 text-xs text-emerald-300 flex items-start gap-2.5">
-            <FontAwesomeIcon icon={faCircleCheck} className="text-emerald-400 text-sm mt-0.5 shrink-0" />
+          <div className="mt-5 p-3 rounded-lg bg-emerald-950/40 border border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-300 flex items-start gap-2.5">
+            <FontAwesomeIcon icon={faCircleCheck} className="text-emerald-700 dark:text-emerald-400 text-sm mt-0.5 shrink-0" />
             <span className="leading-relaxed">{successMessage}</span>
           </div>
         )}
@@ -141,11 +141,11 @@ export default function AdminLoginPage() {
         {/* Login Form (NO REGISTER FORM - Strict Requirement) */}
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="text-[11px] uppercase tracking-wider text-stone-300 block mb-1.5 font-medium">
+            <label className="text-[11px] uppercase tracking-wider text-slate-600 dark:text-stone-300 block mb-1.5 font-medium">
               Email / Số Điện Thoại / Mã NV
             </label>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-600 dark:text-stone-400">
                 <FontAwesomeIcon icon={faUserTie} className="text-xs" />
               </div>
               <input
@@ -154,17 +154,17 @@ export default function AdminLoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="ten.nhanvien@watchshop.local, SĐT hoặc Mã NV"
-                className="w-full pl-10 pr-3 py-2.5 bg-[#070e0a] rounded-lg border border-white/[0.1] text-xs text-white placeholder-stone-400 focus:border-[#d4af37] focus:outline-none focus:ring-1 focus:ring-[#d4af37]/30 transition-all font-sans"
+                className="w-full pl-10 pr-3 py-2.5 bg-[#F3F0E9] dark:bg-[#070e0a] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-900 dark:text-white placeholder-stone-400 focus:border-[#d4af37] focus:outline-none focus:ring-1 focus:ring-[#d4af37]/30 transition-all font-sans"
               />
             </div>
           </div>
 
           <div>
-            <label className="text-[11px] uppercase tracking-wider text-stone-300 block mb-1.5 font-medium">
+            <label className="text-[11px] uppercase tracking-wider text-slate-600 dark:text-stone-300 block mb-1.5 font-medium">
               Mật Khẩu Xác Thực
             </label>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-600 dark:text-stone-400">
                 <FontAwesomeIcon icon={faLock} className="text-xs" />
               </div>
               <input
@@ -173,12 +173,12 @@ export default function AdminLoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Nhập mật khẩu an toàn..."
-                className="w-full pl-10 pr-10 py-2.5 bg-[#070e0a] rounded-lg border border-white/[0.1] text-xs text-white placeholder-stone-400 focus:border-[#d4af37] focus:outline-none focus:ring-1 focus:ring-[#d4af37]/30 transition-all font-sans"
+                className="w-full pl-10 pr-10 py-2.5 bg-[#F3F0E9] dark:bg-[#070e0a] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-900 dark:text-white placeholder-stone-400 focus:border-[#d4af37] focus:outline-none focus:ring-1 focus:ring-[#d4af37]/30 transition-all font-sans"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-stone-400 hover:text-white"
+                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white"
               >
                 <FontAwesomeIcon icon={showPassword ? faEyeSlash : faEye} className="text-xs" />
               </button>
@@ -188,7 +188,7 @@ export default function AdminLoginPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full mt-2 py-3 px-4 rounded-lg bg-gradient-to-r from-[#00844e] to-[#006039] hover:from-[#009b5c] hover:to-[#007345] text-white text-xs font-semibold tracking-wider uppercase flex items-center justify-center gap-2 shadow-[0_4px_20px_rgba(0,132,78,0.35)] border border-emerald-400/30 transition-all disabled:opacity-50"
+            className="w-full mt-2 py-3 px-4 rounded-lg bg-gradient-to-r from-[#00844e] to-[#006039] hover:from-[#009b5c] hover:to-[#007345] text-slate-900 dark:text-white text-xs font-semibold tracking-wider uppercase flex items-center justify-center gap-2 shadow-[0_4px_20px_rgba(0,132,78,0.35)] border border-emerald-400/30 transition-all disabled:opacity-50"
           >
             {isSubmitting ? (
               <>
@@ -205,8 +205,8 @@ export default function AdminLoginPage() {
         </form>
 
         {/* Quick Credentials Helper for Testing */}
-        <div className="mt-6 pt-5 border-t border-white/[0.06] space-y-2.5">
-          <div className="text-[10px] uppercase tracking-wider text-stone-400 text-center font-medium">
+        <div className="mt-6 pt-5 border-t border-slate-200 dark:border-white/[0.06] space-y-2.5">
+          <div className="text-[10px] uppercase tracking-wider text-slate-600 dark:text-stone-400 text-center font-medium">
             Tài Khoản Kiểm Thử Phân Quyền Nhanh
           </div>
 
@@ -214,9 +214,9 @@ export default function AdminLoginPage() {
             <button
               type="button"
               onClick={() => handleQuickFill('admin@watchshop.local', 'admin123456')}
-              className="p-2 rounded bg-white/[0.04] hover:bg-white/[0.08] border border-[#d4af37]/25 text-left text-stone-200 transition-colors"
+              className="p-2 rounded bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-[#d4af37]/25 text-left text-slate-900 dark:text-stone-200 transition-colors"
             >
-              <div className="font-semibold text-[#d4af37] flex items-center gap-1">
+              <div className="font-semibold text-[#9a741e] dark:text-[#d4af37] flex items-center gap-1">
                 <FontAwesomeIcon icon={faCrown} className="text-[9px]" />
                 Admin (Manager)
               </div>
@@ -226,9 +226,9 @@ export default function AdminLoginPage() {
             <button
               type="button"
               onClick={() => handleQuickFill('staff6@watchshop.local', 'staff123')}
-              className="p-2 rounded bg-white/[0.04] hover:bg-white/[0.08] border border-emerald-500/25 text-left text-stone-200 transition-colors"
+              className="p-2 rounded bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-emerald-500/25 text-left text-slate-900 dark:text-stone-200 transition-colors"
             >
-              <div className="font-semibold text-emerald-400 flex items-center gap-1">
+              <div className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
                 <FontAwesomeIcon icon={faUserTie} className="text-[9px]" />
                 Thu Ngân (Sales)
               </div>
@@ -238,9 +238,9 @@ export default function AdminLoginPage() {
             <button
               type="button"
               onClick={() => handleQuickFill('staff8@watchshop.local', 'staff123')}
-              className="p-2 rounded bg-white/[0.04] hover:bg-white/[0.08] border border-amber-500/25 text-left text-stone-200 transition-colors"
+              className="p-2 rounded bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-amber-500/25 text-left text-slate-900 dark:text-stone-200 transition-colors"
             >
-              <div className="font-semibold text-amber-400 flex items-center gap-1">
+              <div className="font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1">
                 <FontAwesomeIcon icon={faBoxesStacked} className="text-[9px]" />
                 Thủ Kho (Warehouse)
               </div>
@@ -250,7 +250,7 @@ export default function AdminLoginPage() {
             <button
               type="button"
               onClick={() => handleQuickFill('tech@watchshop.local', 'tech123')}
-              className="p-2 rounded bg-white/[0.04] hover:bg-white/[0.08] border border-sky-500/25 text-left text-stone-200 transition-colors"
+              className="p-2 rounded bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-sky-500/25 text-left text-slate-900 dark:text-stone-200 transition-colors"
             >
               <div className="font-semibold text-sky-400 flex items-center gap-1">
                 <FontAwesomeIcon icon={faShieldHalved} className="text-[9px]" />

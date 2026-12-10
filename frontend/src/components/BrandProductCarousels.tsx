@@ -215,7 +215,7 @@ export default function BrandProductCarousels() {
   return (
     <section
       id="luxury-catalog"
-      className="py-16 bg-[#fbf9f5] dark:bg-[#070e0a] relative transition-colors duration-400"
+      className="py-16 bg-[#F3F0E9] dark:bg-[#070e0a] relative transition-colors duration-400"
     >
       <div className="max-w-7xl mx-auto px-6 sm:px-12 relative z-10 space-y-12">
         {/* Section Heading */}

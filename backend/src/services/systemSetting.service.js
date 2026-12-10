@@ -17,8 +17,6 @@ export const getSystemSettings = async () => {
       storeAddress: 'Số 88 Đồng Khởi, Phường Bến Nghé, Quận 1, TP. HCM',
     });
   }
-  emitAdminEvent({ topic: 'settings', action: 'updated', entityId: settings.id });
-
   return settings;
 };
 

@@ -1,15 +1,12 @@
 import { Op } from 'sequelize';
 import {
   Warranty,
-  WarrantyClaim,
-  WatchService,
   SerialNumber,
   ProductVariant,
   ProductVariantImage,
   Product,
   Brand,
   User,
-  Admin,
 } from '../models/index.js';
 import { emitAdminEvent } from './realtime.service.js';
 
@@ -49,28 +46,22 @@ export const checkWarranty = async (rawIdentifier) => {
     },
   ];
 
-  // 1. Tìm chính xác hoặc gần đúng theo mã thẻ bảo hành (cardCode)
+  if (!identifier || identifier.length < 4) {
+    return [];
+  }
+
+  // 1. Tìm chính xác theo mã thẻ bảo hành (cardCode)
   let warranties = await Warranty.findAll({
-    where: {
-      [Op.or]: [
-        { cardCode: identifier },
-        { cardCode: { [Op.like]: `%${identifier}%` } },
-      ],
-    },
+    where: { cardCode: identifier },
     order: [['id', 'DESC']],
     include: defaultIncludes,
   });
 
   if (warranties && warranties.length > 0) return warranties;
 
-  // 2. Tìm theo số Serial máy (SerialNumber) - Tìm chính xác hoặc chứa chuỗi (Fuzzy / Partial match)
+  // 2. Tìm chính xác theo số Serial máy (SerialNumber)
   const matchedSerials = await SerialNumber.findAll({
-    where: {
-      [Op.or]: [
-        { serialNumber: identifier },
-        { serialNumber: { [Op.like]: `%${identifier}%` } },
-      ],
-    },
+    where: { serialNumber: identifier },
     order: [['id', 'DESC']],
   });
 
@@ -84,16 +75,11 @@ export const checkWarranty = async (rawIdentifier) => {
     if (warranties && warranties.length > 0) return warranties;
   }
 
-  // 3. Tìm theo Mã Đơn Hàng (orderCode - VD: ORD-2026-4998)
+  // 3. Tìm chính xác theo Mã Đơn Hàng (orderCode - VD: ORD-2026-4998)
   try {
     const { Order } = await import('../models/index.js');
     const matchedOrders = await Order.findAll({
-      where: {
-        [Op.or]: [
-          { orderCode: identifier },
-          { orderCode: { [Op.like]: `%${identifier}%` } },
-        ],
-      },
+      where: { orderCode: identifier },
       order: [['id', 'DESC']],
     });
 
@@ -177,73 +163,6 @@ export const createWarranty = async (data) => {
   return await Warranty.create(data);
 };
 
-export const createWarrantyClaim = async (data) => {
-  const claim = await WarrantyClaim.create(data);
-  emitAdminEvent({
-    topic: 'warranties',
-    action: 'claim_created',
-    entityId: claim.id,
-    positions: ['technician', 'sales'],
-  });
-  return claim;
-};
-
-export const getWarrantyClaims = async (query = {}, reqUser = null) => {
-  const where = {};
-  if (query.status) where.status = query.status;
-  if (reqUser && reqUser.role === 'customer') {
-    where.customerId = reqUser.id;
-  }
-
-  return await WarrantyClaim.findAll({
-    where,
-    order: [['id', 'DESC']],
-    include: [
-      {
-        model: SerialNumber,
-        as: 'serialNumber',
-      },
-      {
-        model: Warranty,
-        as: 'warranty',
-      },
-      {
-        model: WatchService,
-        as: 'service',
-        attributes: ['id', 'name', 'serviceType', 'basePrice', 'isWarrantyEligible'],
-      },
-      {
-        model: User,
-        as: 'customer',
-        attributes: ['id', 'name', 'phone'],
-      },
-      {
-        model: Admin,
-        as: 'staff',
-        attributes: ['id', 'staffCode', 'name'],
-      },
-    ],
-  });
-};
-
-export const updateClaimStatus = async (id, { status, returnedDate, note }) => {
-  const claim = await WarrantyClaim.findByPk(id);
-  if (!claim) return null;
-
-  if (status) claim.status = status;
-  if (returnedDate !== undefined) claim.returnedDate = returnedDate;
-  if (note !== undefined) claim.note = note;
-
-  await claim.save();
-  emitAdminEvent({
-    topic: 'warranties',
-    action: 'claim_updated',
-    entityId: claim.id,
-    positions: ['technician', 'sales'],
-  });
-  return claim;
-};
-
 /**
  * Lấy danh sách thẻ bảo hành của riêng tài khoản khách hàng
  */
@@ -264,14 +183,24 @@ export const getUserWarranties = async (userId) => {
             as: 'variant',
             include: [
               {
+                model: ProductVariantImage,
+                as: 'images',
+                attributes: ['id', 'imageUrl'],
+              },
+              {
                 model: Product,
                 as: 'product',
                 attributes: ['id', 'name', 'slug', 'imageUrl', 'warrantyMonths', 'chatLieuKinh', 'khaNangChongNuoc'],
-              include: [{ model: Brand, as: 'brand', attributes: ['id', 'name'] }],
+                include: [{ model: Brand, as: 'brand', attributes: ['id', 'name'] }],
               },
             ],
           },
         ],
+      },
+      {
+        model: User,
+        as: 'user',
+        attributes: ['id', 'name', 'phone'],
       },
     ],
   });
@@ -346,9 +275,6 @@ export default {
   checkWarranty,
   getAllWarranties,
   createWarranty,
-  createWarrantyClaim,
-  getWarrantyClaims,
-  updateClaimStatus,
   getUserWarranties,
   activateWarranty,
 };

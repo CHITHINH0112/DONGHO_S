@@ -105,7 +105,14 @@ export const verifyReturnUrl = async (vnp_Params) => {
   const hmac = crypto.createHmac('sha512', secretKey);
   const signed = hmac.update(Buffer.from(signData, 'utf-8')).digest('hex');
 
-  const isSuccess = secureHash === signed && vnp_Params['vnp_ResponseCode'] === '00';
+  const expectedTmn = process.env.VNP_TMN_CODE || 'FLGXK8RF';
+  const hashMatch =
+    typeof secureHash === 'string' &&
+    secureHash.length === signed.length &&
+    crypto.timingSafeEqual(Buffer.from(secureHash, 'utf8'), Buffer.from(signed, 'utf8'));
+  const tmnMatch = !vnp_Params['vnp_TmnCode'] || vnp_Params['vnp_TmnCode'] === expectedTmn;
+  const txnStatusOk = !vnp_Params['vnp_TransactionStatus'] || vnp_Params['vnp_TransactionStatus'] === '00';
+  const isSuccess = hashMatch && tmnMatch && txnStatusOk && vnp_Params['vnp_ResponseCode'] === '00';
   const rawTxnRef = String(vnp_Params['vnp_TxnRef'] || '');
   const orderId = rawTxnRef.includes('_') ? rawTxnRef.split('_')[0] : rawTxnRef;
   const paidAmountVND = Number(vnp_Params['vnp_Amount'] || 0) / 100;

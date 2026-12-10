@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
+import { Lora, Be_Vietnam_Pro } from "next/font/google";
 import "./globals.css";
 import "@fortawesome/fontawesome-svg-core/styles.css";
 import { config } from "@fortawesome/fontawesome-svg-core";
@@ -17,16 +17,19 @@ import WatchCompareModal from "@/components/WatchCompareModal";
 import VipBookingModal from "@/components/VipBookingModal";
 import AuthModal from "@/components/AuthModal";
 import LuxuryToast from "@/components/LuxuryToast";
+import AiConciergeWidget from "@/components/AiConciergeWidget";
 
-const playfair = Playfair_Display({
+const lora = Lora({
   variable: "--font-serif",
-  subsets: ["latin"],
+  subsets: ["vietnamese", "latin"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
-const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-jakarta",
-  subsets: ["latin"],
+const beVietnamPro = Be_Vietnam_Pro({
+  variable: "--font-sans",
+  subsets: ["vietnamese", "latin"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
@@ -54,7 +57,7 @@ export default function RootLayout({
     <html
       lang="vi"
       data-theme="dark"
-      className={`${playfair.variable} ${jakarta.variable} dark scroll-smooth`}
+      className={`${lora.variable} ${beVietnamPro.variable} dark scroll-smooth`}
       suppressHydrationWarning
     >
       <body className="min-h-screen flex flex-col font-sans bg-background text-foreground transition-colors duration-400 selection:bg-emerald-700 selection:text-white">
@@ -74,6 +77,7 @@ export default function RootLayout({
                 <VipBookingModal />
                 <AuthModal />
                 <LuxuryToast />
+                <AiConciergeWidget />
               </CartProvider>
             </AuthProvider>
           </StoreSettingsProvider>

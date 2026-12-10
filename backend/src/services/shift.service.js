@@ -285,6 +285,11 @@ export const confirmOpeningCash = async ({ shiftId, cashierId, tienMatDemDuoc, n
   }
 
   const countedCash = Number(tienMatDemDuoc);
+  if (!Number.isFinite(countedCash) || countedCash < 0) {
+    const error = new Error('Số tiền mặt đếm được không hợp lệ');
+    error.statusCode = 400;
+    throw error;
+  }
   const expectedCash = Number(shift.tienGiaoDauCa || 0);
   const delta = countedCash - expectedCash;
 
@@ -451,7 +456,7 @@ export const getShiftFinancialSummary = async (shiftId) => {
   // Nghiệp vụ kế toán tài sản & chống thất thoát:
   // Tiền mặt BẮT BUỘC PHẢI CÓ trong két luôn luôn được tính toán dựa trên Quỹ bàn giao gốc (32.000.000đ).
   // Nếu lúc nhận ca đếm thiếu thì nhân viên/ca trực chịu trách nhiệm bồi hoàn/đền bù khi chốt ca.
-  const initialCash = Number(shift.tienGiaoDauCa || 0);
+  const initialCash = Number(shift.tienQuyDauCaSauXuLy ?? shift.tienGiaoDauCa ?? 0);
   const netCashChange = cashIn - cashOut;
   const expectedCashInDrawer = initialCash + netCashChange;
 
@@ -522,8 +527,13 @@ export const closeShift = async ({ shiftId, cashierId, tienMatDemDuocKhiChotCa, 
   // Lấy số tiền phải có theo tính toán của hệ thống
   // Lấy số tiền phải có theo tính toán của hệ thống (căn cứ trên Quỹ bàn giao 32tr + tiền thu)
   const summary = await getShiftFinancialSummary(shiftId);
-  const expectedCash = summary ? summary.expectedCashInDrawer : Number(shift.tienGiaoDauCa || 0);
-  const countedCash = Number(tienMatDemDuocKhiChotCa) || 0;
+  const expectedCash = summary ? summary.expectedCashInDrawer : Number(shift.tienQuyDauCaSauXuLy ?? shift.tienGiaoDauCa ?? 0);
+  const countedCash = Number(tienMatDemDuocKhiChotCa);
+  if (!Number.isFinite(countedCash) || countedCash < 0) {
+    const error = new Error('Số tiền mặt đếm được khi chốt ca không hợp lệ');
+    error.statusCode = 400;
+    throw error;
+  }
   const delta = countedCash - expectedCash;
 
   shift.tienPhaiCoKhiChotCa = expectedCash;

@@ -1,6 +1,7 @@
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import watchServiceService from '../services/watchService.service.js';
+import { OrderItemSerial, OrderItem, Order } from '../models/index.js';
 
 export const getServices = asyncHandler(async (req, res) => {
   const services = await watchServiceService.getAllServices(req.query);
@@ -52,62 +53,11 @@ export const deleteService = asyncHandler(async (req, res) => {
   });
 });
 
-export const getRepairTickets = asyncHandler(async (req, res) => {
-  const tickets = await watchServiceService.getRepairTickets(req.query, req.user);
-  return successResponse(res, {
-    message: 'Lấy danh sách phiếu sửa chữa thành công',
-    data: tickets,
-  });
-});
-
-export const createRepairTicket = asyncHandler(async (req, res) => {
-  const isStaffOrAdmin =
-    req.user?.role === 'staff' ||
-    req.user?.role === 'admin' ||
-    Boolean(req.user?.position);
-  const staffId = isStaffOrAdmin ? req.user.id : null;
-  const customerId = isStaffOrAdmin ? (req.body.customerId || null) : req.user.id;
-
-  const payload = isStaffOrAdmin
-    ? { ...req.body, staffId, customerId }
-    : {
-        serialNumberId: req.body.serialNumberId,
-        serviceId: req.body.serviceId,
-        issueDescription: req.body.issueDescription,
-        appointmentDate: req.body.appointmentDate,
-        note: req.body.note,
-        staffId: null,
-        customerId,
-      };
-
-  const ticket = await watchServiceService.createRepairTicket(payload);
-
-  return successResponse(res, {
-    statusCode: 201,
-    message: 'Tạo phiếu sửa chữa đồng hồ thành công',
-    data: ticket,
-  });
-});
-
-export const updateTicketStatus = asyncHandler(async (req, res) => {
-  const { id } = req.params;
-
-  const ticket = await watchServiceService.updateRepairTicketStatus(id, req.body);
-  if (!ticket) {
-    return errorResponse(res, {
-      statusCode: 404,
-      message: `Không tìm thấy phiếu sửa chữa ID '${id}'`,
-    });
-  }
-
-  return successResponse(res, {
-    message: 'Cập nhật trạng thái sửa chữa thành công',
-    data: ticket,
-  });
-});
-
 export const createBooking = asyncHandler(async (req, res) => {
-  const userId = req.user?.role === 'customer' ? req.user.id : (req.body.userId || null);
+  const isStaffOrAdmin = Boolean(
+    req.user && (req.user.userType === 'admin' || req.user.role === 'admin' || req.user.position)
+  );
+  const userId = isStaffOrAdmin ? (req.body.userId || null) : (req.user?.id || null);
   const {
     customerName,
     customerPhone,
@@ -126,6 +76,19 @@ export const createBooking = asyncHandler(async (req, res) => {
       statusCode: 400,
       message: 'Vui lòng cung cấp Họ tên, Số điện thoại và Ngày hẹn mong muốn.',
     });
+  }
+
+  if (!isStaffOrAdmin && serialNumberId) {
+    if (!req.user?.id) {
+      return errorResponse(res, { statusCode: 403, message: 'Vui lòng đăng nhập để gắn mã Serial vào lịch hẹn' });
+    }
+    const ownedSerial = await OrderItemSerial.findOne({
+      where: { serialNumberId: Number(serialNumberId) },
+      include: [{ model: OrderItem, as: 'orderItem', required: true, include: [{ model: Order, as: 'order', where: { userId: req.user.id }, required: true }] }],
+    });
+    if (!ownedSerial) {
+      return errorResponse(res, { statusCode: 403, message: 'Mã Serial này không thuộc tài khoản của bạn' });
+    }
   }
 
   const booking = await watchServiceService.createServiceBooking({
@@ -178,9 +141,6 @@ export default {
   getServices,
   createService,
   updateService,
-  getRepairTickets,
-  createRepairTicket,
-  updateTicketStatus,
   createBooking,
   getBookings,
   updateBookingStatus,

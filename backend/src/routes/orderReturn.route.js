@@ -39,9 +39,9 @@ router.put('/:id/inspect', authorizePositions('manager', 'technician'), inspectR
 router.put('/:id/approve', authorizePositions('manager'), approveReturn);
 
 // 8. Bước 3.5: Nhân viên Sale tạo Đơn Đổi Sản Phẩm Mới tại quầy POS (POS Counter Exchange)
-router.post('/:id/pos-exchange', finalizePosExchange);
+router.post('/:id/pos-exchange', authorizePositions('manager', 'sales'), finalizePosExchange);
 
 // 9. Bước 4: Hoàn tất kho & hạch toán ca thu ngân (Warehouse & Cashier Completion)
-router.put('/:id/complete', completeReturn);
+router.put('/:id/complete', authorizePositions('manager', 'sales', 'warehouse'), completeReturn);
 
 export default router;

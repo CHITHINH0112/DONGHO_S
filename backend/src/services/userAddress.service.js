@@ -30,7 +30,8 @@ export const updateAddress = async (id, userId, data) => {
   const address = await UserAddress.findOne({ where: { id, userId } });
   if (!address) return null;
 
-  const payload = { ...data };
+  const { userId: _ignoredUserId, id: _ignoredId, ...safeData } = data || {};
+  const payload = { ...safeData };
   if (payload.phone) {
     payload.phone = normalizeVietnamPhone(payload.phone);
     if (!isValidVietnamPhone(payload.phone)) {

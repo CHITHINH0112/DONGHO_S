@@ -53,7 +53,7 @@ export default function BestSellersSection() {
   }
 
   return (
-    <section id="best-sellers" className="py-28 bg-[#fbf9f5] dark:bg-[#050a07] relative overflow-hidden transition-colors duration-400">
+    <section id="best-sellers" className="py-28 bg-[#F3F0E9] dark:bg-[#050a07] relative overflow-hidden transition-colors duration-400">
       {/* Ambient background glow */}
       <div className="absolute top-1/3 right-10 w-[600px] h-[600px] bg-[#006039]/5 dark:bg-[#006039]/10 rounded-full blur-[200px] pointer-events-none" />
 
@@ -90,7 +90,7 @@ export default function BestSellersSection() {
               className="luxury-card group rounded-3xl flex flex-col justify-between overflow-hidden"
             >
               {/* Image & Badges */}
-              <div className="relative aspect-square w-full bg-black/[0.03] dark:bg-black/40 overflow-hidden p-6 flex items-center justify-center">
+              <div className="relative aspect-square w-full bg-[#e5e7eb] dark:bg-black/45 border-b border-slate-200 dark:border-white/[0.06] overflow-hidden p-6 flex items-center justify-center">
                 <Image
                   src={watch.image}
                   alt={watch.name}
@@ -139,23 +139,23 @@ export default function BestSellersSection() {
                   </div>
 
                   <Link href={`/products/${watch.id}`}>
-                    <h3 className="font-serif text-lg font-normal text-foreground dark:text-white group-hover:text-[#006039] dark:group-hover:text-[#a7f3d0] transition-colors cursor-pointer line-clamp-1">
+                    <h3 className="font-serif text-lg font-medium text-foreground dark:text-white group-hover:text-[#006039] dark:group-hover:text-[#a7f3d0] transition-colors cursor-pointer line-clamp-1">
                       {watch.name}
                     </h3>
                   </Link>
 
-                  <p className="mt-2 text-xs text-muted-foreground dark:text-white/55 line-clamp-2 leading-relaxed font-sans font-light">
+                  <p className="mt-2 text-xs text-muted-foreground dark:text-white/55 line-clamp-2 leading-relaxed font-sans">
                     {watch.description}
                   </p>
                 </div>
 
                 {/* Price & Actions */}
-                <div className="mt-6 pt-5 border-t border-black/[0.06] dark:border-white/[0.05]">
+                <div className="mt-6 pt-5 border-t border-[#b38f28]/15 dark:border-white/[0.05]">
                   <div className="flex items-baseline justify-between mb-4">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground dark:text-white/40">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground dark:text-white/40 font-medium">
                       Giá Niêm Yết
                     </span>
-                    <span className="font-serif text-xl font-normal text-[#9a741e] dark:text-[#d4af37]">
+                    <span className="font-serif text-xl font-semibold text-[#8a6510] dark:text-[#d4af37]">
                       {formatPrice(watch.priceUSD, watch.priceVND)}
                     </span>
                   </div>

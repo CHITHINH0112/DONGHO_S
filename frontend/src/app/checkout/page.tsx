@@ -75,7 +75,7 @@ export default function CheckoutPage() {
   // Selected delivery option
   const [deliveryMethod, setDeliveryMethod] = useState<"armored" | "salon">("armored");
   // Selected payment method
-  const [paymentMethod, setPaymentMethod] = useState<"vnpay" | "armored_cod" | "credit_card">("vnpay");
+  const [paymentMethod, setPaymentMethod] = useState<"vnpay" | "armored_cod">("vnpay");
 
   // Dynamic Shipping Fee states (GHN Express dynamic rates)
   const [shippingFee, setShippingFee] = useState<number>(28000);
@@ -101,10 +101,20 @@ export default function CheckoutPage() {
     }
   }, [user]);
 
+  const hasAutoSelectedRef = React.useRef(false);
+
   useEffect(() => {
-    if (addresses.length > 0 && selectedAddressId === "custom") {
+    hasAutoSelectedRef.current = false;
+    setSelectedAddressId("custom");
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!hasAutoSelectedRef.current && addresses.length > 0 && selectedAddressId === "custom") {
       const def = addresses.find((a) => a.isDefault) || addresses[0];
-      if (def) setSelectedAddressId(def.id);
+      if (def) {
+        setSelectedAddressId(def.id);
+        hasAutoSelectedRef.current = true;
+      }
     }
   }, [addresses, selectedAddressId]);
 
@@ -224,34 +234,40 @@ export default function CheckoutPage() {
       toWCode = matchedW?.code;
     }
 
+    const timer = setTimeout(() => {
+      setShippingFeeLoading(true);
+      apiClient
+        .post("/shipments/fee", {
+          province: targetProvince,
+          district: targetDistrict,
+          address: targetAddress,
+          toDistrictId: toDistId,
+          toWardCode: toWCode,
+          weight: 500,
+          value: subtotalVND,
+        })
+        .then((res) => {
+          if (isMounted && res.data?.success && res.data.data?.fee) {
+            setShippingFee(Number(res.data.data.fee));
+            if (res.data.data.delivery_type) setShippingDeliveryType(res.data.data.delivery_type);
+            if (res.data.data.estimated_deliver_time) setShippingEstimatedTime(res.data.data.estimated_deliver_time);
+            if (res.data.data.carrier) setShippingCarrier(res.data.data.carrier);
+          }
+        })
+        .catch((err) => {
+          console.warn("GHN Fee calculate fallback:", err);
+          if (isMounted) setShippingFee((prev) => (prev > 0 ? prev : 28000));
+        })
+        .finally(() => {
+          if (isMounted) setShippingFeeLoading(false);
+        });
+    }, 350);
+
     setShippingFeeLoading(true);
-    apiClient
-      .post("/shipments/fee", {
-        province: targetProvince,
-        district: targetDistrict,
-        address: targetAddress,
-        toDistrictId: toDistId,
-        toWardCode: toWCode,
-        weight: 500,
-        value: subtotalVND,
-      })
-      .then((res) => {
-        if (isMounted && res.data?.success && res.data.data?.fee) {
-          setShippingFee(Number(res.data.data.fee));
-          if (res.data.data.delivery_type) setShippingDeliveryType(res.data.data.delivery_type);
-          if (res.data.data.estimated_deliver_time) setShippingEstimatedTime(res.data.data.estimated_deliver_time);
-          if (res.data.data.carrier) setShippingCarrier(res.data.data.carrier);
-        }
-      })
-      .catch((err) => {
-        console.warn("GHN Fee calculate fallback:", err);
-      })
-      .finally(() => {
-        if (isMounted) setShippingFeeLoading(false);
-      });
 
     return () => {
       isMounted = false;
+      clearTimeout(timer);
     };
   }, [selectedProvince, selectedDistrict, selectedWard, customAddress, deliveryMethod, ghnDistricts, ghnWards, subtotalVND, selectedAddressId, addresses]);
 
@@ -348,7 +364,7 @@ export default function CheckoutPage() {
 
   // Sync with applied voucher from Cart / Voucher Drawer
   useEffect(() => {
-    if (appliedVoucher && !selectedVoucher) {
+    if (appliedVoucher) {
       setSelectedVoucher({
         userVoucherId: appliedVoucher.userVoucherId || 0,
         voucherId: appliedVoucher.voucherId,
@@ -365,8 +381,10 @@ export default function CheckoutPage() {
         inapplicableReason: "",
         estimatedDiscount: appliedVoucher.discountAmount,
       });
+    } else {
+      setSelectedVoucher(null);
     }
-  }, [appliedVoucher, selectedVoucher]);
+  }, [appliedVoucher]);
 
   // Fetch Wallet Vouchers for Checkout
   useEffect(() => {
@@ -395,22 +413,30 @@ export default function CheckoutPage() {
     }
   }, [user, subtotalVND]);
 
-  // Calculate voucher discount
+  // Calculate MemberTier auto-discount (khớp Backend order.service.js)
+  const tierDiscountPercent = user
+    ? Math.min(100, Math.max(0, Number(user.tier?.discountPercent ?? user.discountPercent ?? 0)))
+    : 0;
+  const tierDiscountVND =
+    tierDiscountPercent > 0 ? Math.round((subtotalVND * tierDiscountPercent) / 100) : 0;
+  const amountAfterTierVND = Math.max(0, subtotalVND - tierDiscountVND);
+
+  // Calculate voucher discount (trên phần tiền sau ưu đãi hạng)
   let voucherDiscountVND = 0;
   if (selectedVoucher && selectedVoucher.isApplicable) {
     if (selectedVoucher.discountType === "percent") {
-      voucherDiscountVND = (subtotalVND * Number(selectedVoucher.discountValue)) / 100;
+      voucherDiscountVND = (amountAfterTierVND * Number(selectedVoucher.discountValue)) / 100;
       if (selectedVoucher.maxDiscountAmount) {
         voucherDiscountVND = Math.min(voucherDiscountVND, Number(selectedVoucher.maxDiscountAmount));
       }
     } else {
-      voucherDiscountVND = Math.min(subtotalVND, Number(selectedVoucher.discountValue));
+      voucherDiscountVND = Math.min(amountAfterTierVND, Number(selectedVoucher.discountValue));
     }
     voucherDiscountVND = Math.round(voucherDiscountVND);
   }
 
   const effectiveShippingFee = deliveryMethod === "salon" ? 0 : shippingFee;
-  const finalSubtotalVND = Math.max(0, subtotalVND * (1 - discountRate) - voucherDiscountVND + effectiveShippingFee);
+  const finalSubtotalVND = Math.max(0, amountAfterTierVND * (1 - discountRate) - voucherDiscountVND + effectiveShippingFee);
   const exchangeRate = subtotalVND > 0 ? subtotalUSD / subtotalVND : 0.00004;
   const finalSubtotalUSD = Math.max(0, finalSubtotalVND * exchangeRate);
 
@@ -531,7 +557,7 @@ export default function CheckoutPage() {
           variantId: c.selectedVariant!.id,
           quantity: c.quantity,
         })),
-        paymentMethod: paymentMethod === "vnpay" ? "vnpay" : paymentMethod === "armored_cod" ? "cod" : "card",
+        paymentMethod: paymentMethod === "vnpay" ? "vnpay" : "cod",
         banOnlineHoacOffline: "online",
         voucherId: selectedVoucher ? selectedVoucher.voucherId : null,
         shippingFee: effectiveShippingFee,
@@ -572,7 +598,6 @@ export default function CheckoutPage() {
       } else {
         const errorMsg = res.data?.message || "Không thể khởi tạo đơn hàng. Vui lòng kiểm tra lại.";
         showToast(errorMsg);
-        alert(errorMsg);
       }
     } catch (orderErr: any) {
       console.error("Backend order submission error:", orderErr);
@@ -581,7 +606,6 @@ export default function CheckoutPage() {
         orderErr.message ||
         "Lỗi khi gửi đơn hàng lên hệ thống. Quý khách vui lòng kiểm tra lại thông tin.";
       showToast(errorMsg);
-      alert(errorMsg);
     } finally {
       setIsSubmittingOrder(false);
     }
@@ -1012,41 +1036,6 @@ export default function CheckoutPage() {
                 </div>
               </label>
 
-              {/* Option 3: Credit Card */}
-              <label
-                onClick={() => {
-                  watchAudio.tick();
-                  setPaymentMethod("credit_card");
-                }}
-                className={`p-4 sm:p-5 rounded-2xl border transition-all duration-300 cursor-pointer flex items-center justify-between gap-4 ${
-                  paymentMethod === "credit_card"
-                    ? "bg-[#d4af37]/[0.08] border-[#d4af37]/45 shadow-sm"
-                    : "bg-secondary/30 dark:bg-white/[0.02] border-black/[0.06] dark:border-white/[0.06] hover:border-[#d4af37]/30"
-                }`}
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-black/5 dark:bg-black/40 border border-[#d4af37]/20 flex items-center justify-center text-[#d4af37] shrink-0">
-                    <FontAwesomeIcon icon={faLock} className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="font-serif text-base font-medium text-foreground">
-                      Thẻ Tín Dụng Quốc Tế
-                    </h3>
-                    <p className="text-xs sm:text-[13px] text-muted-foreground font-light mt-0.5">
-                      Visa, Mastercard, American Express.
-                    </p>
-                  </div>
-                </div>
-                <div
-                  className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                    paymentMethod === "credit_card"
-                      ? "border-[#d4af37] bg-[#d4af37] text-black text-[10px]"
-                      : "border-black/20 dark:border-white/20"
-                  }`}
-                >
-                  {paymentMethod === "credit_card" && <FontAwesomeIcon icon={faCheck} />}
-                </div>
-              </label>
             </div>
           </section>
         </div>
@@ -1200,6 +1189,13 @@ export default function CheckoutPage() {
                 <span>Tạm tính</span>
                 <span className="tabular-nums text-foreground">{formatPrice(subtotalUSD, subtotalVND)}</span>
               </div>
+
+              {tierDiscountVND > 0 && (
+                <div className="flex justify-between text-[#9a761c] dark:text-[#d4af37] font-light">
+                  <span>Ưu đãi hạng {user?.tier?.name || user?.tierName || "Thành viên"} (-{tierDiscountPercent}%)</span>
+                  <span className="font-medium tabular-nums">-{formatPrice(0, tierDiscountVND)}</span>
+                </div>
+              )}
 
               {voucherDiscountVND > 0 && (
                 <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-light">

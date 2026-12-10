@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { WATCHES, WatchItem, WatchVariant } from "@/data/watches";
 import { useCart } from "@/context/CartContext";
 import { watchAudio } from "@/utils/audio";
@@ -54,9 +55,11 @@ interface ProductDetailViewProps {
 }
 
 export default function ProductDetailView({ watch }: ProductDetailViewProps) {
+  const router = useRouter();
   const {
     formatPrice,
     addToCart,
+    setIsCartOpen,
     toggleWishlist,
     isInWishlist,
     toggleCompare,
@@ -95,12 +98,14 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
     return watch.image;
   });
   const [isCopied, setIsCopied] = useState(false);
+  const [buyingNow, setBuyingNow] = useState(false);
   const [isZooming, setIsZooming] = useState(false);
   const [mousePos, setMousePos] = useState({ x: 50, y: 50 });
 
   // Gallery array
   // Đồng bộ phiên bản và ảnh khi thay đổi sản phẩm
   useEffect(() => {
+    setQuantity(1);
     if (baseVariants.length > 0) {
       setSelectedVariant(baseVariants[0]);
       setActiveImage(baseVariants[0].images?.[0] || watch.image);
@@ -172,7 +177,10 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
     let isMounted = true;
     const fetchRelated = async () => {
       try {
-        const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://127.0.0.1:5000';
+        const backendUrl =
+          (process.env.NEXT_PUBLIC_API_URL
+            ? process.env.NEXT_PUBLIC_API_URL.replace(/\/api\/v1\/?$/, '')
+            : process.env.NEXT_PUBLIC_BACKEND_URL) || 'http://127.0.0.1:5000';
         const res = await fetch(`${backendUrl}/api/v1/products?limit=24&status=active`);
         if (res.ok) {
           const json = await res.json();
@@ -216,6 +224,20 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
 
   const handleAddToCart = () => {
     addToCart(watch, quantity, selectedVariant);
+  };
+
+  const handleBuyNow = async () => {
+    if (buyingNow || currentStock <= 0) return;
+    setBuyingNow(true);
+    try {
+      const ok = await addToCart(watch, quantity, selectedVariant);
+      if (ok) {
+        setIsCartOpen(false);
+        router.push("/cart");
+      }
+    } finally {
+      setBuyingNow(false);
+    }
   };
 
   const handleShare = () => {
@@ -268,7 +290,7 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
               onMouseEnter={() => setIsZooming(true)}
               onMouseLeave={() => setIsZooming(false)}
               onMouseMove={handleMouseMove}
-              className="relative aspect-square rounded-3xl bg-card border border-[#d4af37]/30 overflow-hidden flex items-center justify-center p-8 sm:p-12 shadow-2xl group cursor-crosshair"
+              className="relative aspect-square rounded-3xl bg-[radial-gradient(circle_at_center,_#ffffff_0%,_#faf6ec_60%,_#efe8d8_100%)] dark:bg-[radial-gradient(circle_at_center,_#1f382b_0%,_#0f1c15_60%,_#070e0a_100%)] border border-[#d4af37]/30 overflow-hidden flex items-center justify-center p-8 sm:p-12 shadow-2xl group cursor-crosshair"
             >
               {/* Luxury Ambient Halo Glow */}
               <div className="absolute inset-0 bg-radial-[circle_at_center,_rgba(0,96,57,0.15)_0%,_transparent_75%] pointer-events-none" />
@@ -409,7 +431,7 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
             </h1>
 
             {/* Price Box */}
-            <div className="p-6 rounded-3xl bg-card border border-[#d4af37]/30 shadow-xl flex flex-col sm:flex-row sm:items-baseline justify-between gap-3">
+            <div className="p-6 rounded-3xl bg-card border border-[#d4af37]/30 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 flex-wrap">
               <div>
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   <span className="text-[10px] font-mono uppercase text-muted-foreground tracking-wider">
@@ -427,14 +449,16 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
                   {formatPrice(currentPriceUSD, currentPriceVND)}
                 </div>
               </div>
-              <div className="text-right text-xs font-mono text-muted-foreground">
+              <div className="sm:text-right shrink-0 text-xs font-mono text-muted-foreground">
                 {currentStock > 0 ? (
-                  <span className="text-emerald-500 dark:text-emerald-400 inline-flex items-center gap-1.5 font-semibold bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-xl">
-                    <FontAwesomeIcon icon={faCircleCheck} className="w-3.5 h-3.5" /> Sẵn Sàng Bàn Giao ({currentStock} chiếc)
+                  <span className="text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1.5 whitespace-nowrap font-semibold bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-xl">
+                    <FontAwesomeIcon icon={faCircleCheck} className="w-3.5 h-3.5 shrink-0" />
+                    <span>Sẵn Sàng Bàn Giao ({currentStock} chiếc)</span>
                   </span>
                 ) : (
-                  <span className="text-red-400 inline-flex items-center gap-1.5 font-semibold bg-red-500/10 border border-red-500/25 px-2.5 py-1 rounded-xl">
-                    <FontAwesomeIcon icon={faCircleXmark} className="w-3.5 h-3.5 text-red-400" /> Tạm Hết Hàng Trong Kho
+                  <span className="text-red-500 dark:text-red-400 inline-flex items-center gap-1.5 whitespace-nowrap font-semibold bg-red-500/10 border border-red-500/25 px-3 py-1.5 rounded-xl">
+                    <FontAwesomeIcon icon={faCircleXmark} className="w-3.5 h-3.5 shrink-0 text-red-500 dark:text-red-400" />
+                    <span>Tạm Hết Hàng Trong Kho</span>
                   </span>
                 )}
                 <span className="text-[11px] block mt-1">
@@ -469,10 +493,10 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
                         onClick={() => handleSelectVariant(v)}
                         className={`relative p-3.5 rounded-2xl border text-left transition-all duration-300 flex items-center gap-3.5 cursor-pointer ${isSelected
                           ? "bg-[#d4af37]/15 border-[#d4af37] ring-1 ring-[#d4af37]/40 shadow-md"
-                          : "bg-card/70 border-border/80 hover:border-[#d4af37]/50 hover:bg-black/[0.04] dark:hover:bg-white/[0.04]"
+                          : "bg-white/75 dark:bg-card/70 border-[#d4af37]/20 hover:border-[#d4af37]/50 hover:bg-[#d4af37]/[0.06] dark:hover:bg-white/[0.04]"
                           }`}
                       >
-                        <div className="relative w-12 h-12 rounded-xl bg-black/40 border border-white/[0.08] overflow-hidden shrink-0">
+                        <div className="relative w-12 h-12 rounded-xl bg-[#f3efe6] dark:bg-black/40 border border-black/[0.08] dark:border-white/[0.08] overflow-hidden shrink-0">
                           <Image
                             src={v.images?.[0] || watch.image}
                             alt={v.mauMatSo || watch.name}
@@ -580,10 +604,10 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
                             }`}
                           >
                             <div>
-                              <span className="text-xs font-medium text-amber-300 block">
+                              <span className="text-xs font-medium text-amber-700 dark:text-amber-300 block">
                                 {displayGradeLabel}
                               </span>
-                              <span className="text-[10px] font-mono text-[#d4af37]">
+                              <span className="text-[10px] font-mono text-[#9a761c] dark:text-[#d4af37]">
                                 {formatPrice(rv.priceUSD, rv.priceVND)} • Còn {rv.stockCount}
                               </span>
                             </div>
@@ -755,33 +779,46 @@ export default function ProductDetailView({ watch }: ProductDetailViewProps) {
                 <button
                   type="button"
                   onClick={handleAddToCart}
-                  disabled={currentStock <= 0}
-                  className={`flex-1 py-4 px-6 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 shadow-xl transition-all ${
+                  disabled={currentStock <= 0 || buyingNow}
+                  className={`flex-1 py-4 px-6 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition-all ${
                     currentStock <= 0
-                      ? "bg-stone-800 text-stone-500 border border-white/[0.08] cursor-not-allowed opacity-60"
-                      : "bg-gradient-to-r from-[#d4af37] via-[#c69f2e] to-[#b38f28] hover:from-[#e5c158] hover:to-[#c49f32] text-black shadow-[#d4af37]/25 active:scale-98 cursor-pointer"
+                      ? "bg-stone-200 dark:bg-stone-800 text-stone-500 border border-black/[0.08] dark:border-white/[0.08] cursor-not-allowed opacity-70"
+                      : "bg-[#006039] hover:bg-[#007a48] text-white border border-emerald-500/30 active:scale-98 cursor-pointer"
                   }`}
                 >
                   <FontAwesomeIcon icon={faBagShopping} className="w-4 h-4" />
-                  <span>{currentStock <= 0 ? "Phiên Bản Tạm Hết Hàng" : "Thêm Vào Giỏ Hàng & Đặt Mua"}</span>
+                  <span>{currentStock <= 0 ? "Phiên Bản Tạm Hết Hàng" : "Thêm Vào Giỏ Hàng"}</span>
                 </button>
               </div>
+
+              {/* Buy Now Button -> Redirect to Cart */}
+              {currentStock > 0 && (
+                <button
+                  type="button"
+                  onClick={handleBuyNow}
+                  disabled={buyingNow}
+                  className="w-full py-4 px-6 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 shadow-xl bg-gradient-to-r from-[#d4af37] via-[#c69f2e] to-[#b38f28] hover:from-[#e5c158] hover:to-[#c49f32] text-black shadow-[#d4af37]/25 active:scale-98 transition-all cursor-pointer disabled:opacity-60"
+                >
+                  <FontAwesomeIcon icon={faBolt} className="w-4 h-4" />
+                  <span>{buyingNow ? "Đang Chuyển Đến Giỏ Hàng..." : "Mua Ngay"}</span>
+                </button>
+              )}
             </div>
 
             {/* Guarantees & Security Privileges */}
-            <div className="grid grid-cols-3 gap-3 pt-4 border-t border-border text-center text-xs font-mono text-muted-foreground">
-              <div className="p-3.5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-border">
-                <FontAwesomeIcon icon={faShieldHalved} className="w-4 h-4 text-emerald-500 mx-auto mb-1.5 block" />
+            <div className="p-4 rounded-3xl bg-black/[0.02] dark:bg-white/[0.02] border border-[#d4af37]/25 shadow-sm grid grid-cols-3 gap-3 text-center text-xs font-mono text-muted-foreground">
+              <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-white/[0.03] border border-[#d4af37]/20 shadow-sm">
+                <FontAwesomeIcon icon={faShieldHalved} className="w-4 h-4 text-emerald-600 dark:text-emerald-500 mx-auto mb-1.5 block" />
                 <span className="text-[11px] block text-foreground font-medium">Bảo Hành {watch.warrantyMonths ? `${watch.warrantyMonths} Tháng` : "5 Năm"}</span>
                 <span className="text-[9px] text-muted-foreground">Chứng chỉ quốc tế</span>
               </div>
-              <div className="p-3.5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-border">
-                <FontAwesomeIcon icon={faTruck} className="w-4 h-4 text-[#d4af37] mx-auto mb-1.5 block" />
+              <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-white/[0.03] border border-[#d4af37]/20 shadow-sm">
+                <FontAwesomeIcon icon={faTruck} className="w-4 h-4 text-[#9a741e] dark:text-[#d4af37] mx-auto mb-1.5 block" />
                 <span className="text-[11px] block text-foreground font-medium">Giao Hàng Tận Nơi</span>
                 <span className="text-[9px] text-muted-foreground">An toàn & bảo mật</span>
               </div>
-              <div className="p-3.5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-border">
-                <FontAwesomeIcon icon={faAward} className="w-4 h-4 text-emerald-500 mx-auto mb-1.5 block" />
+              <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-white/[0.03] border border-[#d4af37]/20 shadow-sm">
+                <FontAwesomeIcon icon={faAward} className="w-4 h-4 text-emerald-600 dark:text-emerald-500 mx-auto mb-1.5 block" />
                 <span className="text-[11px] block text-foreground font-medium">Chuẩn Thụy Sĩ</span>
                 <span className="text-[9px] text-muted-foreground">Giám định COSC</span>
               </div>

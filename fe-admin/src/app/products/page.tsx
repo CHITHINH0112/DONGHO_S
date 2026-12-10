@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import AdminShell from '@/components/layout/AdminShell';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -20,6 +20,9 @@ import {
   faSpinner,
   faChevronDown,
   faChevronUp,
+  faChevronLeft,
+  faChevronRight,
+  faArrowDownWideShort,
   faGem,
   faWrench,
   faCoins,
@@ -171,7 +174,11 @@ export default function ProductsPage() {
   // Bộ lọc & Tìm kiếm
   const [search, setSearch] = useState<string>('');
   const [selectedBrand, setSelectedBrand] = useState<string>('all');
+  const [priceRange, setPriceRange] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<'default' | 'price-asc' | 'price-desc' | 'name-asc'>('default');
+  const [currentPage, setCurrentPage] = useState<number>(1);
   const [expandedProductId, setExpandedProductId] = useState<number | null>(null);
+  const listTopRef = useRef<HTMLDivElement | null>(null);
 
   // Modal Thêm / Sửa Sản Phẩm Mới
   const [showProductModal, setShowProductModal] = useState<boolean>(false);
@@ -805,18 +812,78 @@ export default function ProductsPage() {
     }
   };
 
-  // Lọc sản phẩm hiển thị
-  const filteredProducts = products.filter((p) => {
-    const matchSearch =
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.slug.toLowerCase().includes(search.toLowerCase()) ||
-      (p.variants && p.variants.some((v) => v.sku.toLowerCase().includes(search.toLowerCase())));
+  // Lọc & sắp xếp sản phẩm hiển thị
+  const filteredProducts = useMemo(() => {
+    const filtered = products.filter((p) => {
+      const matchSearch =
+        p.name.toLowerCase().includes(search.toLowerCase()) ||
+        p.slug.toLowerCase().includes(search.toLowerCase()) ||
+        (p.variants && p.variants.some((v) => v.sku.toLowerCase().includes(search.toLowerCase())));
 
-    const matchBrand =
-      selectedBrand === 'all' || (p.brandId && String(p.brandId) === selectedBrand);
+      const matchBrand =
+        selectedBrand === 'all' || (p.brandId && String(p.brandId) === selectedBrand);
 
-    return matchSearch && matchBrand;
-  });
+      const price = parseCurrencyInput(p.basePrice);
+      let matchPrice = true;
+      if (priceRange === 'under-100m') matchPrice = price < 100_000_000;
+      else if (priceRange === '100m-500m') matchPrice = price >= 100_000_000 && price <= 500_000_000;
+      else if (priceRange === '500m-1b') matchPrice = price > 500_000_000 && price <= 1_000_000_000;
+      else if (priceRange === 'above-1b') matchPrice = price > 1_000_000_000;
+
+      return matchSearch && matchBrand && matchPrice;
+    });
+
+    if (sortBy === 'default') return filtered;
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'price-asc') {
+        return parseCurrencyInput(a.basePrice) - parseCurrencyInput(b.basePrice);
+      }
+      if (sortBy === 'price-desc') {
+        return parseCurrencyInput(b.basePrice) - parseCurrencyInput(a.basePrice);
+      }
+      if (sortBy === 'name-asc') {
+        return a.name.localeCompare(b.name, 'vi');
+      }
+      return 0;
+    });
+  }, [products, search, selectedBrand, priceRange, sortBy]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, selectedBrand, priceRange, sortBy]);
+
+  const itemsPerPage = 9;
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedProducts = useMemo(() => {
+    const startIdx = (safePage - 1) * itemsPerPage;
+    return filteredProducts.slice(startIdx, startIdx + itemsPerPage);
+  }, [filteredProducts, safePage]);
+
+  const paginationItems = useMemo(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages: (number | 'ellipsis-left' | 'ellipsis-right')[] = [1];
+    if (safePage > 3) pages.push('ellipsis-left');
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    for (let p = start; p <= end; p++) {
+      pages.push(p);
+    }
+    if (safePage < totalPages - 2) pages.push('ellipsis-right');
+    pages.push(totalPages);
+    return pages;
+  }, [totalPages, safePage]);
+
+  const handlePageChange = (page: number) => {
+    if (page < 1 || page > totalPages || page === safePage) return;
+    setCurrentPage(page);
+    setExpandedProductId(null);
+    listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
     <AdminShell
@@ -838,26 +905,26 @@ export default function ProductsPage() {
               className="text-lg"
             />
             <span className="text-xs font-medium">{toast.message}</span>
-            <button onClick={() => setToast(null)} className="ml-2 text-stone-300 hover:text-white">
+            <button onClick={() => setToast(null)} className="ml-2 text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white">
               <FontAwesomeIcon icon={faXmark} className="text-xs" />
             </button>
           </div>
         )}
 
         {/* Top Control Bar */}
-        <div className="luxury-card rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 border border-[#d4af37]/15 bg-[#0a120e]">
+        <div className="luxury-card rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 border border-[#b38f28]/25 dark:border-[#d4af37]/15 bg-white dark:bg-[#0a120e]">
           <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto flex-1">
             <div className="relative flex-1 min-w-[220px] max-w-md">
               <FontAwesomeIcon
                 icon={faMagnifyingGlass}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 text-xs"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 dark:text-stone-400 text-xs"
               />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm theo tên mẫu, mã ref, mã SKU biến thể..."
-                className="w-full pl-9 pr-3 py-2 bg-[#070e0a] rounded-lg border border-white/[0.08] text-xs text-stone-200 placeholder-stone-500 focus:outline-none focus:border-[#d4af37] transition-colors"
+                className="w-full pl-9 pr-3 py-2 bg-[#F3F0E9] dark:bg-[#070e0a] rounded-lg border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-stone-200 placeholder-stone-500 focus:outline-none focus:border-[#d4af37] transition-colors"
               />
             </div>
 
@@ -866,7 +933,7 @@ export default function ProductsPage() {
                 value={selectedBrand}
                 onChange={(e) => setSelectedBrand(e.target.value)}
                 aria-label="Lọc theo thương hiệu đồng hồ"
-                className="px-3 py-2 rounded-lg bg-[#070e0a] text-stone-300 border border-white/[0.08] text-xs focus:outline-none focus:border-[#d4af37] cursor-pointer"
+                className="px-3 py-2 rounded-lg bg-[#F3F0E9] dark:bg-[#070e0a] text-slate-600 dark:text-stone-300 border border-slate-200 dark:border-white/[0.08] text-xs focus:outline-none focus:border-[#d4af37] cursor-pointer"
               >
                 <option value="all">Tất cả thương hiệu</option>
                 {brands.map((b) => (
@@ -877,10 +944,40 @@ export default function ProductsPage() {
               </select>
             </div>
 
+            <div className="relative">
+              <select
+                value={priceRange}
+                onChange={(e) => setPriceRange(e.target.value)}
+                aria-label="Lọc theo khoảng giá"
+                className="px-3 py-2 rounded-lg bg-[#F3F0E9] dark:bg-[#070e0a] text-slate-600 dark:text-stone-300 border border-slate-200 dark:border-white/[0.08] text-xs focus:outline-none focus:border-[#d4af37] cursor-pointer"
+              >
+                <option value="all">Tất cả mức giá</option>
+                <option value="under-100m">Dưới 100 triệu</option>
+                <option value="100m-500m">100 – 500 triệu</option>
+                <option value="500m-1b">500 triệu – 1 tỷ</option>
+                <option value="above-1b">Trên 1 tỷ</option>
+              </select>
+            </div>
+
+            <div className="relative flex items-center gap-1.5">
+              <FontAwesomeIcon icon={faArrowDownWideShort} className="text-[#9a741e] dark:text-[#d4af37] text-xs hidden sm:inline" />
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'default' | 'price-asc' | 'price-desc' | 'name-asc')}
+                aria-label="Sắp xếp theo giá"
+                className="px-3 py-2 rounded-lg bg-[#F3F0E9] dark:bg-[#070e0a] text-slate-600 dark:text-stone-300 border border-slate-200 dark:border-white/[0.08] text-xs focus:outline-none focus:border-[#d4af37] cursor-pointer"
+              >
+                <option value="default">Sắp xếp: Mặc định</option>
+                <option value="price-asc">Giá: Thấp → Cao</option>
+                <option value="price-desc">Giá: Cao → Thấp</option>
+                <option value="name-asc">Tên mẫu: A → Z</option>
+              </select>
+            </div>
+
             <button
               onClick={fetchData}
               title="Làm mới dữ liệu"
-              className="px-3 py-2 rounded-lg bg-white/[0.05] text-stone-300 hover:text-white border border-white/[0.08] text-xs flex items-center gap-1.5 transition-colors"
+              className="px-3 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-white/[0.08] text-xs flex items-center gap-1.5 transition-colors"
             >
               <FontAwesomeIcon icon={faFilter} className="text-[10px]" />
               Làm Mới
@@ -896,9 +993,9 @@ export default function ProductsPage() {
                     setImportResult(null);
                     setShowSerialImportModal(true);
                   }}
-                  className="w-full sm:w-auto px-3.5 py-2.5 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#d4af37] text-xs font-medium flex items-center justify-center gap-2 border border-[#d4af37]/35 shadow-sm transition-all cursor-pointer"
+                  className="w-full sm:w-auto px-3.5 py-2.5 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#9a741e] dark:text-[#d4af37] text-xs font-medium flex items-center justify-center gap-2 border border-[#d4af37]/35 shadow-sm transition-all cursor-pointer"
                 >
-                  <FontAwesomeIcon icon={faFileExcel} className="text-xs text-emerald-400" />
+                  <FontAwesomeIcon icon={faFileExcel} className="text-xs text-emerald-700 dark:text-emerald-400" />
                   Nhập Serial Excel
                 </button>
                 <button
@@ -915,74 +1012,76 @@ export default function ProductsPage() {
 
         {/* Thống kê nhanh */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="luxury-card rounded-xl p-3.5 border border-white/[0.06] bg-[#09100c]">
-            <span className="text-[11px] text-stone-400 flex items-center gap-1.5">
-              <FontAwesomeIcon icon={faClock} className="text-[#d4af37] text-xs" />
+          <div className="luxury-card rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-[#09100c]">
+            <span className="text-[11px] text-slate-600 dark:text-stone-400 flex items-center gap-1.5">
+              <FontAwesomeIcon icon={faClock} className="text-[#9a741e] dark:text-[#d4af37] text-xs" />
               Tổng Mẫu Đồng Hồ
             </span>
-            <p className="text-xl font-bold text-white mt-1 font-mono">{products.length}</p>
+            <p className="text-xl font-bold text-slate-900 dark:text-white mt-1 font-mono">{products.length}</p>
           </div>
-          <div className="luxury-card rounded-xl p-3.5 border border-white/[0.06] bg-[#09100c]">
-            <span className="text-[11px] text-stone-400 flex items-center gap-1.5">
-              <FontAwesomeIcon icon={faBoxesStacked} className="text-emerald-400 text-xs" />
+          <div className="luxury-card rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-[#09100c]">
+            <span className="text-[11px] text-slate-600 dark:text-stone-400 flex items-center gap-1.5">
+              <FontAwesomeIcon icon={faBoxesStacked} className="text-emerald-700 dark:text-emerald-400 text-xs" />
               Tổng Biến Thể SKU
             </span>
-            <p className="text-xl font-bold text-white mt-1 font-mono">
+            <p className="text-xl font-bold text-slate-900 dark:text-white mt-1 font-mono">
               {products.reduce((acc, p) => acc + (p.variants?.length || 0), 0)}
             </p>
           </div>
-          <div className="luxury-card rounded-xl p-3.5 border border-white/[0.06] bg-[#09100c]">
-            <span className="text-[11px] text-stone-400 flex items-center gap-1.5">
-              <FontAwesomeIcon icon={faTag} className="text-[#d4af37] text-xs" />
+          <div className="luxury-card rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-[#09100c]">
+            <span className="text-[11px] text-slate-600 dark:text-stone-400 flex items-center gap-1.5">
+              <FontAwesomeIcon icon={faTag} className="text-[#9a741e] dark:text-[#d4af37] text-xs" />
               Thương Hiệu
             </span>
-            <p className="text-xl font-bold text-white mt-1 font-mono">{brands.length}</p>
+            <p className="text-xl font-bold text-slate-900 dark:text-white mt-1 font-mono">{brands.length}</p>
           </div>
-          <div className="luxury-card rounded-xl p-3.5 border border-white/[0.06] bg-[#09100c]">
-            <span className="text-[11px] text-stone-400 flex items-center gap-1.5">
+          <div className="luxury-card rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-[#09100c]">
+            <span className="text-[11px] text-slate-600 dark:text-stone-400 flex items-center gap-1.5">
               <FontAwesomeIcon icon={faLayerGroup} className="text-sky-400 text-xs" />
               Phân Loại Danh Mục
             </span>
-            <p className="text-xl font-bold text-white mt-1 font-mono">{categories.length}</p>
+            <p className="text-xl font-bold text-slate-900 dark:text-white mt-1 font-mono">{categories.length}</p>
           </div>
         </div>
 
         {/* Loading state */}
         {loading && (
-          <div className="luxury-card rounded-xl p-12 text-center text-stone-400 flex flex-col items-center justify-center gap-3">
-            <FontAwesomeIcon icon={faSpinner} className="fa-spin text-2xl text-[#d4af37]" />
+          <div className="luxury-card rounded-xl p-12 text-center text-slate-600 dark:text-stone-400 flex flex-col items-center justify-center gap-3">
+            <FontAwesomeIcon icon={faSpinner} className="fa-spin text-2xl text-[#9a741e] dark:text-[#d4af37]" />
             <p className="text-xs tracking-wider">Đang đồng bộ dữ liệu cỗ máy từ CSDL MySQL...</p>
           </div>
         )}
 
         {/* Empty state */}
         {!loading && filteredProducts.length === 0 && (
-          <div className="luxury-card rounded-xl p-12 text-center text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-white/[0.1]">
-            <FontAwesomeIcon icon={faClock} className="text-3xl text-stone-500" />
-            <p className="text-sm text-stone-300 font-medium">Không tìm thấy sản phẩm nào phù hợp</p>
-            <p className="text-xs text-stone-500">
+          <div className="luxury-card rounded-xl p-12 text-center text-slate-600 dark:text-stone-400 flex flex-col items-center justify-center gap-3 border border-dashed border-slate-200 dark:border-white/[0.1]">
+            <FontAwesomeIcon icon={faClock} className="text-3xl text-slate-500 dark:text-stone-500" />
+            <p className="text-sm text-slate-600 dark:text-stone-300 font-medium">Không tìm thấy sản phẩm nào phù hợp</p>
+            <p className="text-xs text-slate-500 dark:text-stone-500">
               Bạn có thể bấm &quot;Nhập Mẫu Đồng Hồ Mới&quot; để bổ sung vào danh mục BRU_WATCH.
             </p>
           </div>
         )}
 
         {/* Product Cards List */}
+        <div ref={listTopRef} className="scroll-mt-24" />
         {!loading && filteredProducts.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-            {filteredProducts.map((product) => {
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+              {paginatedProducts.map((product) => {
               const isExpanded = expandedProductId === product.id;
               const variantCount = product.variants?.length || 0;
 
               return (
                 <div
                   key={product.id}
-                  className="luxury-card rounded-xl p-5 flex flex-col justify-between group border border-white/[0.08] hover:border-[#d4af37]/35 bg-[#08100c] transition-all duration-300 shadow-md"
+                  className="luxury-card rounded-xl p-5 flex flex-col justify-between group border border-slate-200 dark:border-white/[0.08] hover:border-[#d4af37]/35 bg-white dark:bg-[#08100c] transition-all duration-300 shadow-md"
                 >
                   <div>
                     {/* Header Card */}
-                    <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
+                    <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/[0.06]">
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] tracking-wider uppercase font-semibold text-[#d4af37] font-mono">
+                        <span className="text-[10px] tracking-wider uppercase font-semibold text-[#9a741e] dark:text-[#d4af37] font-mono">
                           ID: #{product.id} • {product.brand?.name || 'Thương hiệu độc lập'}
                         </span>
                         <span
@@ -1000,14 +1099,14 @@ export default function ProductsPage() {
                           <button
                             onClick={() => openEditProductModal(product)}
                             title="Chỉnh sửa mẫu đồng hồ"
-                            className="w-7 h-7 rounded-lg bg-white/[0.04] hover:bg-[#d4af37]/20 text-stone-400 hover:text-[#d4af37] border border-white/[0.08] hover:border-[#d4af37]/40 flex items-center justify-center text-xs transition-colors cursor-pointer"
+                            className="w-7 h-7 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-[#d4af37]/20 text-slate-600 dark:text-stone-400 hover:text-[#d4af37] border border-slate-200 dark:border-white/[0.08] hover:border-[#d4af37]/40 flex items-center justify-center text-xs transition-colors cursor-pointer"
                           >
                             <FontAwesomeIcon icon={faPenToSquare} />
                           </button>
                           <button
                             onClick={() => setDeletingProduct(product)}
                             title="Xóa mẫu đồng hồ"
-                            className="w-7 h-7 rounded-lg bg-white/[0.04] hover:bg-red-500/20 text-stone-400 hover:text-red-400 border border-white/[0.08] hover:border-red-500/40 flex items-center justify-center text-xs transition-colors cursor-pointer"
+                            className="w-7 h-7 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-red-500/20 text-slate-600 dark:text-stone-400 hover:text-red-400 border border-slate-200 dark:border-white/[0.08] hover:border-red-500/40 flex items-center justify-center text-xs transition-colors cursor-pointer"
                           >
                             <FontAwesomeIcon icon={faTrashCan} />
                           </button>
@@ -1017,7 +1116,7 @@ export default function ProductsPage() {
 
                     {/* Body Card */}
                     <div className="my-4 flex items-start gap-4">
-                      <div className="w-16 h-16 rounded-lg bg-[#040806] border border-[#d4af37]/25 flex items-center justify-center text-[#d4af37] shrink-0 overflow-hidden shadow-inner">
+                      <div className="w-16 h-16 rounded-lg bg-[#040806] border border-[#d4af37]/25 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37] shrink-0 overflow-hidden shadow-inner">
                         {product.imageUrl ? (
                           <img
                             src={product.imageUrl}
@@ -1029,56 +1128,56 @@ export default function ProductsPage() {
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <h4 className="text-sm font-semibold text-white group-hover:text-[#d4af37] transition-colors truncate">
+                        <h4 className="text-sm font-semibold text-slate-900 dark:text-white group-hover:text-[#d4af37] transition-colors truncate">
                           {product.name}
                         </h4>
-                        <p className="text-[11px] text-stone-400 mt-0.5 truncate">
+                        <p className="text-[11px] text-slate-600 dark:text-stone-400 mt-0.5 truncate">
                           {product.category?.name || 'Đồng hồ cao cấp'} • Máy{' '}
-                          <span className="uppercase text-stone-300 font-medium">
+                          <span className="uppercase text-slate-600 dark:text-stone-300 font-medium">
                             {product.loaiBoMay || 'Automatic'}
                           </span>
                         </p>
-                        <p className="text-[10px] text-stone-500 mt-1 font-mono truncate">
+                        <p className="text-[10px] text-slate-500 dark:text-stone-500 mt-1 font-mono truncate">
                           Slug: /{product.slug}
                         </p>
                       </div>
                     </div>
 
                     {/* Thông số kỹ thuật nhanh */}
-                    <div className="grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-[#040806]/60 border border-white/[0.04] text-[11px] mb-2">
+                    <div className="grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-[#040806]/60 border border-slate-200 dark:border-white/[0.04] text-[11px] mb-2">
                       <div>
-                        <span className="text-stone-500 block text-[10px]">Kính:</span>
-                        <span className="text-stone-300 truncate block">
+                        <span className="text-slate-500 dark:text-stone-500 block text-[10px]">Kính:</span>
+                        <span className="text-slate-600 dark:text-stone-300 truncate block">
                           {product.chatLieuKinh || 'Kính Sapphire'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-stone-500 block text-[10px]">Niềng:</span>
-                        <span className="text-stone-300 truncate block">
+                        <span className="text-slate-500 dark:text-stone-500 block text-[10px]">Niềng:</span>
+                        <span className="text-slate-600 dark:text-stone-300 truncate block">
                           {product.chatLieuNieng || 'Thép không gỉ 316L'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-stone-500 block text-[10px]">Dây đeo:</span>
-                        <span className="text-stone-300 truncate block">
+                        <span className="text-slate-500 dark:text-stone-500 block text-[10px]">Dây đeo:</span>
+                        <span className="text-slate-600 dark:text-stone-300 truncate block">
                           {product.chatLieuDayDeo || 'Dây Thép Không Gỉ 316L'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-stone-500 block text-[10px]">Chống nước:</span>
-                        <span className="text-stone-300 truncate block">
+                        <span className="text-slate-500 dark:text-stone-500 block text-[10px]">Chống nước:</span>
+                        <span className="text-slate-600 dark:text-stone-300 truncate block">
                           {product.khaNangChongNuoc || '10 ATM'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-stone-500 block text-[10px]">Đường kính / Dày:</span>
-                        <span className="text-stone-300 truncate block">
+                        <span className="text-slate-500 dark:text-stone-500 block text-[10px]">Đường kính / Dày:</span>
+                        <span className="text-slate-600 dark:text-stone-300 truncate block">
                           {product.duongKinhMatSo ? `${product.duongKinhMatSo} mm` : '40 mm'} / {product.beDayMatSo ? `${product.beDayMatSo} mm` : '10.5 mm'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-stone-500 block text-[10px]">Khối lượng:</span>
-                        <span className="text-stone-300 truncate block">
+                        <span className="text-slate-500 dark:text-stone-500 block text-[10px]">Khối lượng:</span>
+                        <span className="text-slate-600 dark:text-stone-300 truncate block">
                           {product.khoiLuong ? `${product.khoiLuong} g` : '145 g'}
                         </span>
                       </div>
@@ -1088,9 +1187,9 @@ export default function ProductsPage() {
                     <button
                       type="button"
                       onClick={() => setSelectedProductForSpecs(product)}
-                      className="w-full py-1.5 px-2.5 mb-3 rounded-lg bg-white/[0.03] hover:bg-[#d4af37]/15 text-stone-300 hover:text-[#d4af37] border border-white/[0.06] hover:border-[#d4af37]/35 text-[11px] flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                      className="w-full py-1.5 px-2.5 mb-3 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.03] hover:bg-[#d4af37]/15 text-slate-600 dark:text-stone-300 hover:text-[#d4af37] border border-slate-200 dark:border-white/[0.06] hover:border-[#d4af37]/35 text-[11px] flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                     >
-                      <FontAwesomeIcon icon={faTableList} className="text-[#d4af37] text-[10px]" />
+                      <FontAwesomeIcon icon={faTableList} className="text-[#9a741e] dark:text-[#d4af37] text-[10px]" />
                       Bảng Thông Số Chi Tiết
                     </button>
 
@@ -1100,9 +1199,9 @@ export default function ProductsPage() {
                         {product.features.map((feat) => (
                           <span
                             key={feat.id}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#00844e]/15 border border-emerald-500/25 text-[10px] text-emerald-300 font-medium"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#00844e]/15 border border-emerald-500/25 text-[10px] text-emerald-700 dark:text-emerald-300 font-medium"
                           >
-                            <FontAwesomeIcon icon={faWandMagicSparkles} className="text-[8px] text-emerald-400" />
+                            <FontAwesomeIcon icon={faWandMagicSparkles} className="text-[8px] text-emerald-700 dark:text-emerald-400" />
                             {feat.name}
                           </span>
                         ))}
@@ -1110,45 +1209,45 @@ export default function ProductsPage() {
                     )}
 
                     {/* Giá niêm yết */}
-                    <div className="pt-2 border-t border-white/[0.04] flex items-center justify-between">
-                      <span className="text-xs text-stone-400">Giá niêm yết:</span>
+                    <div className="pt-2 border-t border-slate-200 dark:border-white/[0.04] flex items-center justify-between">
+                      <span className="text-xs text-slate-600 dark:text-stone-400">Giá niêm yết:</span>
                       <span className="text-base font-serif font-bold text-amber-200">
                         {Number(product.basePrice).toLocaleString('vi-VN')} ₫
                       </span>
                     </div>
 
                     {/* Biến thể Section Toggle */}
-                    <div className="mt-3 pt-3 border-t border-white/[0.05]">
+                    <div className="mt-3 pt-3 border-t border-slate-200 dark:border-white/[0.05]">
                       <button
                         onClick={() => setExpandedProductId(isExpanded ? null : product.id)}
-                        className="w-full flex items-center justify-between text-xs text-stone-300 hover:text-white py-1 px-2 rounded bg-white/[0.03] hover:bg-white/[0.06] transition-colors"
+                        className="w-full flex items-center justify-between text-xs text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white py-1 px-2 rounded bg-[#F3F0E9] dark:bg-white/[0.03] hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
                       >
                         <span className="flex items-center gap-1.5 font-medium">
-                          <FontAwesomeIcon icon={faBoxesStacked} className="text-[#d4af37] text-[11px]" />
+                          <FontAwesomeIcon icon={faBoxesStacked} className="text-[#9a741e] dark:text-[#d4af37] text-[11px]" />
                           Danh sách biến thể ({variantCount})
                         </span>
                         <FontAwesomeIcon
                           icon={isExpanded ? faChevronUp : faChevronDown}
-                          className="text-[10px] text-stone-400"
+                          className="text-[10px] text-slate-600 dark:text-stone-400"
                         />
                       </button>
 
                       {/* Expandable Variants List */}
                       {isExpanded && (
-                        <div className="mt-2 space-y-2 p-2 rounded-lg bg-[#030604] border border-white/[0.05] animate-fadeIn">
+                        <div className="mt-2 space-y-2 p-2 rounded-lg bg-[#030604] border border-slate-200 dark:border-white/[0.05] animate-fadeIn">
                           {variantCount === 0 ? (
-                            <p className="text-[11px] text-stone-500 italic text-center py-2">
+                            <p className="text-[11px] text-slate-500 dark:text-stone-500 italic text-center py-2">
                               Chưa có biến thể SKU nào.
                             </p>
                           ) : (
                             product.variants?.map((v) => (
                               <div
                                 key={v.id}
-                                className="p-2.5 rounded-lg bg-[#070e0a] border border-white/[0.06] hover:border-[#d4af37]/25 flex flex-col gap-1.5 text-[11px] transition-colors group/item"
+                                className="p-2.5 rounded-lg bg-[#F3F0E9] dark:bg-[#070e0a] border border-slate-200 dark:border-white/[0.06] hover:border-[#d4af37]/25 flex flex-col gap-1.5 text-[11px] transition-colors group/item"
                               >
                                 <div className="flex items-center justify-between gap-2">
                                   <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                                    <span className="font-mono font-semibold text-emerald-400 text-xs truncate">
+                                    <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 text-xs truncate">
                                       {v.sku}
                                     </span>
                                     {v.conditionGrade && (
@@ -1167,7 +1266,7 @@ export default function ProductsPage() {
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-2 shrink-0">
-                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
+                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
                                       Sẵn bán: {v.serialNumbers?.filter((s: any) => s.status === 'available').length || 0} seri
                                     </span>
                                     {canManageProducts && (
@@ -1175,14 +1274,14 @@ export default function ProductsPage() {
                                         <button
                                           onClick={() => openEditVariantModal(product, v)}
                                           title="Chỉnh sửa biến thể SKU này"
-                                          className="w-6 h-6 rounded bg-white/[0.05] hover:bg-[#d4af37]/25 text-stone-400 hover:text-[#d4af37] border border-white/[0.06] flex items-center justify-center text-[10px] transition-colors cursor-pointer"
+                                          className="w-6 h-6 rounded bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-[#d4af37]/25 text-slate-600 dark:text-stone-400 hover:text-[#d4af37] border border-slate-200 dark:border-white/[0.06] flex items-center justify-center text-[10px] transition-colors cursor-pointer"
                                         >
                                           <FontAwesomeIcon icon={faPenToSquare} />
                                         </button>
                                         <button
                                           onClick={() => setDeletingVariant({ product, variant: v })}
                                           title="Xóa biến thể SKU này"
-                                          className="w-6 h-6 rounded bg-white/[0.05] hover:bg-red-500/25 text-stone-400 hover:text-red-400 border border-white/[0.06] flex items-center justify-center text-[10px] transition-colors cursor-pointer"
+                                          className="w-6 h-6 rounded bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-red-500/25 text-slate-600 dark:text-stone-400 hover:text-red-400 border border-slate-200 dark:border-white/[0.06] flex items-center justify-center text-[10px] transition-colors cursor-pointer"
                                         >
                                           <FontAwesomeIcon icon={faTrashCan} />
                                         </button>
@@ -1190,27 +1289,27 @@ export default function ProductsPage() {
                                     )}
                                   </div>
                                 </div>
-                                <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.04] text-[10px]">
-                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-stone-400 min-w-0">
-                                    <span>Mặt: <strong className="text-stone-300 font-normal">{v.mauMatSo || 'Mặt tiêu chuẩn'}</strong></span>
-                                    {v.mauNieng && <span>Niềng: <strong className="text-[#d4af37] font-normal">{v.mauNieng}</strong></span>}
-                                    {v.mauDayDeo && <span>Dây: <strong className="text-stone-300 font-normal">{v.mauDayDeo}</strong></span>}
+                                <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200 dark:border-white/[0.04] text-[10px]">
+                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-slate-600 dark:text-stone-400 min-w-0">
+                                    <span>Mặt: <strong className="text-slate-600 dark:text-stone-300 font-normal">{v.mauMatSo || 'Mặt tiêu chuẩn'}</strong></span>
+                                    {v.mauNieng && <span>Niềng: <strong className="text-[#9a741e] dark:text-[#d4af37] font-normal">{v.mauNieng}</strong></span>}
+                                    {v.mauDayDeo && <span>Dây: <strong className="text-slate-600 dark:text-stone-300 font-normal">{v.mauDayDeo}</strong></span>}
                                   </div>
                                   <div className="shrink-0 font-mono font-bold text-amber-200 text-xs whitespace-nowrap">
                                     {Number(v.price).toLocaleString('vi-VN')} ₫
                                   </div>
                                 </div>
                                 {v.images && v.images.length > 0 && (
-                                  <div className="flex items-center gap-1.5 pt-1.5 border-t border-white/[0.04]">
-                                    <span className="text-[9px] text-stone-400 flex items-center gap-1 shrink-0">
-                                      <FontAwesomeIcon icon={faImage} className="text-[#d4af37] text-[9px]" />
+                                  <div className="flex items-center gap-1.5 pt-1.5 border-t border-slate-200 dark:border-white/[0.04]">
+                                    <span className="text-[9px] text-slate-600 dark:text-stone-400 flex items-center gap-1 shrink-0">
+                                      <FontAwesomeIcon icon={faImage} className="text-[#9a741e] dark:text-[#d4af37] text-[9px]" />
                                       {v.images.length} ảnh:
                                     </span>
                                     <div className="flex items-center gap-1 overflow-x-auto py-0.5">
                                       {v.images.map((img, idx) => (
                                         <div
                                           key={img.id || idx}
-                                          className="w-6 h-6 rounded border border-white/[0.1] overflow-hidden shrink-0 bg-[#040806] shadow-sm hover:border-[#d4af37]/60 transition-colors"
+                                          className="w-6 h-6 rounded border border-slate-200 dark:border-white/[0.1] overflow-hidden shrink-0 bg-[#040806] shadow-sm hover:border-[#d4af37]/60 transition-colors"
                                           title={`Ảnh biến thể #${idx + 1}`}
                                         >
                                           <img src={img.imageUrl} alt="" className="w-full h-full object-cover" />
@@ -1226,7 +1325,7 @@ export default function ProductsPage() {
                           {canManageProducts && (
                             <button
                               onClick={() => openAddVariantModal(product)}
-                              className="w-full mt-1.5 py-1.5 px-2 rounded bg-[#d4af37]/10 hover:bg-[#d4af37]/20 text-[#d4af37] border border-[#d4af37]/30 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                              className="w-full mt-1.5 py-1.5 px-2 rounded bg-[#d4af37]/10 hover:bg-[#d4af37]/20 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/30 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <FontAwesomeIcon icon={faPlus} className="text-[10px]" />
                               Thêm Biến Thể Cho Mẫu Này
@@ -1238,16 +1337,16 @@ export default function ProductsPage() {
                   </div>
 
                   {/* Card Bottom Actions */}
-                  <div className="mt-4 pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs">
-                    <span className="text-stone-400 text-[11px]">
-                      Biến thể: <strong className="text-stone-200">{variantCount}</strong>
+                  <div className="mt-4 pt-3 border-t border-slate-200 dark:border-white/[0.05] flex items-center justify-between text-xs">
+                    <span className="text-slate-600 dark:text-stone-400 text-[11px]">
+                      Biến thể: <strong className="text-slate-900 dark:text-stone-200">{variantCount}</strong>
                     </span>
                     {canManageProducts && (
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => openEditProductModal(product)}
                           title="Sửa mẫu đồng hồ"
-                          className="px-2.5 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 hover:text-white border border-white/[0.08] text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer"
+                          className="px-2.5 py-1 rounded bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-white/[0.08] text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <FontAwesomeIcon icon={faPenToSquare} className="text-[10px]" />
                           Sửa
@@ -1255,7 +1354,7 @@ export default function ProductsPage() {
                         <button
                           onClick={() => openAddVariantModal(product)}
                           title="Thêm biến thể SKU"
-                          className="px-2.5 py-1 rounded bg-[#00844e]/15 hover:bg-[#00844e]/30 text-emerald-400 border border-emerald-500/25 text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
+                          className="px-2.5 py-1 rounded bg-[#00844e]/15 hover:bg-[#00844e]/30 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25 text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
                         >
                           <FontAwesomeIcon icon={faPlus} className="text-[10px]" />
                           + Variant
@@ -1266,23 +1365,87 @@ export default function ProductsPage() {
                 </div>
               );
             })}
-          </div>
+            </div>
+
+            {totalPages > 1 && (
+              <div className="mt-6 pt-5 border-t border-slate-200 dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4">
+                <p className="text-xs font-mono text-slate-600 dark:text-stone-400">
+                  Trang <strong className="text-slate-900 dark:text-white">{safePage}</strong> / {totalPages}
+                  <span className="mx-2 text-slate-300 dark:text-white/20">·</span>
+                  Hiển thị{' '}
+                  <strong className="text-slate-900 dark:text-white">
+                    {(safePage - 1) * itemsPerPage + 1}–{Math.min(safePage * itemsPerPage, filteredProducts.length)}
+                  </strong>{' '}
+                  / <strong className="text-[#9a741e] dark:text-[#d4af37]">{filteredProducts.length}</strong> mẫu
+                </p>
+
+                <nav aria-label="Phân trang mẫu đồng hồ" className="flex items-center gap-1.5 flex-wrap justify-center">
+                  <button
+                    type="button"
+                    onClick={() => handlePageChange(safePage - 1)}
+                    disabled={safePage === 1}
+                    aria-label="Trang trước"
+                    className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0a120e] text-xs font-mono text-slate-700 dark:text-stone-300 hover:border-[#d4af37]/60 hover:text-[#9a741e] dark:hover:text-[#d4af37] disabled:opacity-40 disabled:pointer-events-none transition-all flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <FontAwesomeIcon icon={faChevronLeft} className="w-2.5 h-2.5" />
+                    <span className="hidden sm:inline">Trước</span>
+                  </button>
+
+                  {paginationItems.map((item) =>
+                    typeof item === 'number' ? (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => handlePageChange(item)}
+                        aria-current={item === safePage ? 'page' : undefined}
+                        className={`min-w-9 h-9 px-3 rounded-lg text-xs font-mono transition-all cursor-pointer ${
+                          item === safePage
+                            ? 'bg-gradient-to-r from-[#d4af37] to-[#b38f28] text-black font-bold shadow-md border border-[#d4af37]'
+                            : 'bg-white dark:bg-[#0a120e] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:border-[#d4af37]/50'
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    ) : (
+                      <span
+                        key={item}
+                        className="w-7 h-9 flex items-center justify-center text-xs font-mono text-slate-500 dark:text-stone-500 select-none"
+                      >
+                        ...
+                      </span>
+                    )
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => handlePageChange(safePage + 1)}
+                    disabled={safePage === totalPages}
+                    aria-label="Trang sau"
+                    className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0a120e] text-xs font-mono text-slate-700 dark:text-stone-300 hover:border-[#d4af37]/60 hover:text-[#9a741e] dark:hover:text-[#d4af37] disabled:opacity-40 disabled:pointer-events-none transition-all flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span className="hidden sm:inline">Sau</span>
+                    <FontAwesomeIcon icon={faChevronRight} className="w-2.5 h-2.5" />
+                  </button>
+                </nav>
+              </div>
+            )}
+          </>
         )}
 
         {/* MODAL: Thêm / Sửa Sản Phẩm (Product) */}
         {showProductModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-            <div className="luxury-card rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto border border-[#d4af37]/30 bg-[#070e0a] shadow-2xl p-6 text-stone-200">
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+            <div className="luxury-card rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto border border-[#d4af37]/30 bg-[#F3F0E9] dark:bg-[#070e0a] shadow-2xl p-6 text-slate-900 dark:text-stone-200">
+              <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/[0.08]">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37]">
+                  <div className="w-8 h-8 rounded-lg bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37]">
                     <FontAwesomeIcon icon={editingProduct ? faPenToSquare : faClock} className="text-sm" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-white">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
                       {editingProduct ? 'Chỉnh Sửa Mẫu Đồng Hồ' : 'Nhập Mẫu Đồng Hồ Mới'}
                     </h3>
-                    <p className="text-xs text-stone-400">
+                    <p className="text-xs text-slate-600 dark:text-stone-400">
                       {editingProduct
                         ? `Cập nhật thông tin cho mẫu ID: #${editingProduct.id} • ${editingProduct.name}`
                         : 'Tạo bản ghi sản phẩm chuẩn mực vào bảng CSDL MySQL `products`'}
@@ -1295,7 +1458,7 @@ export default function ProductsPage() {
                     setEditingProduct(null);
                     setImagePreview(null);
                   }}
-                  className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+                  className="p-2 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
                 >
                   <FontAwesomeIcon icon={faXmark} className="text-sm" />
                 </button>
@@ -1305,7 +1468,7 @@ export default function ProductsPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Tên sản phẩm */}
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Tên Mẫu Đồng Hồ <span className="text-red-400">*</span>
                     </label>
                     <input
@@ -1314,13 +1477,13 @@ export default function ProductsPage() {
                       value={productForm.name}
                       onChange={handleNameChange}
                       placeholder="VD: Tissot PRX Powermatic 80 Steel"
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-white placeholder-stone-500 focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-900 dark:text-white placeholder-stone-500 focus:outline-none focus:border-[#d4af37]"
                     />
                   </div>
 
                   {/* Slug */}
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Slug Định Danh URL <span className="text-red-400">*</span>
                     </label>
                     <input
@@ -1331,13 +1494,13 @@ export default function ProductsPage() {
                         setProductForm((prev) => ({ ...prev, slug: e.target.value }))
                       }
                       placeholder="VD: tissot-prx-powermatic-80"
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37] font-mono"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37] font-mono"
                     />
                   </div>
 
                   {/* Giá niêm yết */}
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Giá Niêm Yết Gốc (VNĐ) <span className="text-red-400">*</span>
                     </label>
                     <input
@@ -1350,16 +1513,16 @@ export default function ProductsPage() {
                         setProductForm((prev) => ({ ...prev, basePrice: rawVal }));
                       }}
                       placeholder="VD: 123.456.789"
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-amber-200 focus:outline-none focus:border-[#d4af37] font-mono font-semibold"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-amber-200 focus:outline-none focus:border-[#d4af37] font-mono font-semibold"
                     />
-                    <span className="text-[10px] text-stone-500 mt-1 block">
+                    <span className="text-[10px] text-slate-500 dark:text-stone-500 mt-1 block">
                       Tự động phân tách dấu chấm (VD: 123.456.789 ₫), hỗ trợ mọi mức giá lẻ.
                     </span>
                   </div>
 
                   {/* Thương hiệu */}
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Thương Hiệu (Brand)
                     </label>
                     <select
@@ -1368,7 +1531,7 @@ export default function ProductsPage() {
                         setProductForm((prev) => ({ ...prev, brandId: e.target.value }))
                       }
                       aria-label="Chọn thương hiệu cho sản phẩm"
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37] cursor-pointer"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37] cursor-pointer"
                     >
                       <option value="">-- Chọn thương hiệu --</option>
                       {brands.map((b) => (
@@ -1381,7 +1544,7 @@ export default function ProductsPage() {
 
                   {/* Danh mục */}
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Danh Mục (Category)
                     </label>
                     <select
@@ -1390,31 +1553,31 @@ export default function ProductsPage() {
                         setProductForm((prev) => ({ ...prev, categoryId: e.target.value }))
                       }
                       aria-label="Chọn danh mục cho sản phẩm"
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37] cursor-pointer"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37] cursor-pointer"
                     >
                       <option value="">-- Chọn danh mục --</option>
                       {categories.map((c) => (
                         <React.Fragment key={c.id}>
-                          <option value={String(c.id)} className="font-semibold text-[#d4af37] bg-[#0c1610]">
+                          <option value={String(c.id)} className="font-semibold text-[#9a741e] dark:text-[#d4af37] bg-[#0c1610]">
                             📁 {c.name} (Danh mục gốc)
                           </option>
                           {c.children && c.children.length > 0 &&
                             c.children.map((child) => (
-                              <option key={child.id} value={String(child.id)} className="text-stone-300 bg-[#070e0a]">
+                              <option key={child.id} value={String(child.id)} className="text-slate-600 dark:text-stone-300 bg-[#F3F0E9] dark:bg-[#070e0a]">
                                 &nbsp;&nbsp;&nbsp;&nbsp;↳ {child.name}
                               </option>
                             ))}
                         </React.Fragment>
                       ))}
                     </select>
-                    <span className="text-[10px] text-stone-500 mt-1 block">
+                    <span className="text-[10px] text-slate-500 dark:text-stone-500 mt-1 block">
                       Hỗ trợ chọn trực tiếp danh mục gốc (📁) hoặc danh mục con phân cấp (↳).
                     </span>
                   </div>
 
                   {/* Giới tính */}
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Đối Tượng Thiết Kế
                     </label>
                     <select
@@ -1426,7 +1589,7 @@ export default function ProductsPage() {
                         }))
                       }
                       aria-label="Chọn đối tượng thiết kế giới tính"
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37] cursor-pointer"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37] cursor-pointer"
                     >
                       <option value="unisex">Unisex (Đa phong cách)</option>
                       <option value="male">Quý Ông (Gentlemen)</option>
@@ -1436,7 +1599,7 @@ export default function ProductsPage() {
 
                   {/* Bộ máy */}
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Cỗ Máy Đồng Hồ (Movement)
                     </label>
                     <select
@@ -1448,7 +1611,7 @@ export default function ProductsPage() {
                         }))
                       }
                       aria-label="Chọn cỗ máy đồng hồ"
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37] cursor-pointer"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37] cursor-pointer"
                     >
                       <option value="automatic">Automatic (Cơ tự động)</option>
                       <option value="quartz">Quartz (Pin thạch anh)</option>
@@ -1461,10 +1624,10 @@ export default function ProductsPage() {
                   {/* Chất liệu kính */}
                   <div className="sm:col-span-2 space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="block text-xs font-medium text-stone-300">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-stone-300">
                         Mặt Kính (Chat_Lieu_Kinh)
                       </label>
-                      <span className="text-[10px] text-stone-500">Chọn nhanh gợi ý hoặc tự nhập tay</span>
+                      <span className="text-[10px] text-slate-500 dark:text-stone-500">Chọn nhanh gợi ý hoặc tự nhập tay</span>
                     </div>
                     <input
                       type="text"
@@ -1473,7 +1636,7 @@ export default function ProductsPage() {
                         setProductForm((prev) => ({ ...prev, chatLieuKinh: e.target.value }))
                       }
                       placeholder="VD: Kính Sapphire nguyên khối chống phản chiếu"
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37]"
                     />
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {SUGGESTED_GLASS.map((glass) => (
@@ -1496,10 +1659,10 @@ export default function ProductsPage() {
                   {/* Niềng */}
                   <div className="sm:col-span-2 space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="block text-xs font-medium text-stone-300">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-stone-300">
                         Chất Liệu Niềng (Bezel)
                       </label>
-                      <span className="text-[10px] text-stone-500">Chọn nhanh gợi ý hoặc tự nhập tay</span>
+                      <span className="text-[10px] text-slate-500 dark:text-stone-500">Chọn nhanh gợi ý hoặc tự nhập tay</span>
                     </div>
                     <input
                       type="text"
@@ -1508,7 +1671,7 @@ export default function ProductsPage() {
                         setProductForm((prev) => ({ ...prev, chatLieuNieng: e.target.value }))
                       }
                       placeholder="VD: Thép không gỉ 316L, Ceramic chống trầy..."
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37]"
                     />
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {SUGGESTED_BEZEL_MATERIALS.map((bezel) => (
@@ -1530,7 +1693,7 @@ export default function ProductsPage() {
 
                   {/* Chất liệu Dây Đeo */}
                   <div className="sm:col-span-2 space-y-1.5">
-                    <label className="block text-xs font-medium text-stone-300">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300">
                       Chất Liệu Dây Đeo (Chat_Lieu_Day_Deo)
                     </label>
                     <input
@@ -1540,7 +1703,7 @@ export default function ProductsPage() {
                         setProductForm((prev) => ({ ...prev, chatLieuDayDeo: e.target.value }))
                       }
                       placeholder="VD: Dây Thép Không Gỉ 316L, Dây Da Cá Sấu..."
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37]"
                     />
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {SUGGESTED_STRAPS.map((strap) => (
@@ -1563,7 +1726,7 @@ export default function ProductsPage() {
                   {/* Đường kính, Bề dày & Khối lượng */}
                   <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="block text-xs font-medium text-stone-300 mb-1">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                         Đường Kính (mm)
                       </label>
                       <input
@@ -1574,11 +1737,11 @@ export default function ProductsPage() {
                           setProductForm((prev) => ({ ...prev, duongKinhMatSo: e.target.value }))
                         }
                         placeholder="40.0"
-                        className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37]"
+                        className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-stone-300 mb-1">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                         Bề Dày (mm)
                       </label>
                       <input
@@ -1589,11 +1752,11 @@ export default function ProductsPage() {
                           setProductForm((prev) => ({ ...prev, beDayMatSo: e.target.value }))
                         }
                         placeholder="10.5"
-                        className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37]"
+                        className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-stone-300 mb-1">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                         Khối Lượng (g)
                       </label>
                       <input
@@ -1604,7 +1767,7 @@ export default function ProductsPage() {
                           setProductForm((prev) => ({ ...prev, khoiLuong: e.target.value }))
                         }
                         placeholder="145.0"
-                        className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37]"
+                        className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37]"
                       />
                     </div>
                   </div>
@@ -1612,7 +1775,7 @@ export default function ProductsPage() {
                   {/* Chống nước & Bảo hành */}
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-xs font-medium text-stone-300 mb-1">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                         Chống Nước
                       </label>
                       <input
@@ -1622,11 +1785,11 @@ export default function ProductsPage() {
                           setProductForm((prev) => ({ ...prev, khaNangChongNuoc: e.target.value }))
                         }
                         placeholder="10 ATM (100m)"
-                        className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37]"
+                        className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-stone-300 mb-1">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                         Bảo Hành (Tháng)
                       </label>
                       <input
@@ -1640,20 +1803,20 @@ export default function ProductsPage() {
                           }))
                         }
                         placeholder="24"
-                        className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37]"
+                        className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37]"
                       />
                     </div>
                   </div>
 
                   {/* Tải Lên Ảnh Đại Diện Từ Máy Tính */}
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-stone-300 mb-1.5 flex items-center justify-between">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1.5 flex items-center justify-between">
                       <span className="flex items-center gap-1.5">
-                        <FontAwesomeIcon icon={faImage} className="text-[#d4af37] text-xs" />
+                        <FontAwesomeIcon icon={faImage} className="text-[#9a741e] dark:text-[#d4af37] text-xs" />
                         Ảnh Đại Diện Mẫu Đồng Hồ
                       </span>
                       {uploadingImage && (
-                        <span className="text-[10px] text-[#d4af37] flex items-center gap-1 font-mono">
+                        <span className="text-[10px] text-[#9a741e] dark:text-[#d4af37] flex items-center gap-1 font-mono">
                           <FontAwesomeIcon icon={faSpinner} className="fa-spin text-[10px]" />
                           Đang tải ảnh lên máy chủ...
                         </span>
@@ -1671,25 +1834,25 @@ export default function ProductsPage() {
 
                     {imagePreview ? (
                       <div className="p-3 rounded-xl bg-[#030604] border border-[#d4af37]/30 flex items-center gap-4 transition-all">
-                        <div className="w-20 h-20 rounded-lg bg-[#070e0a] border border-[#d4af37]/40 overflow-hidden shrink-0 flex items-center justify-center shadow-inner relative group">
+                        <div className="w-20 h-20 rounded-lg bg-[#F3F0E9] dark:bg-[#070e0a] border border-[#d4af37]/40 overflow-hidden shrink-0 flex items-center justify-center shadow-inner relative group">
                           <img
                             src={imagePreview}
                             alt="Xem trước ảnh đồng hồ"
                             className="w-full h-full object-cover"
                           />
                           {uploadingImage && (
-                            <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                              <FontAwesomeIcon icon={faSpinner} className="fa-spin text-white text-lg" />
+                            <div className="absolute inset-0 bg-white dark:bg-black/60 flex items-center justify-center">
+                              <FontAwesomeIcon icon={faSpinner} className="fa-spin text-slate-900 dark:text-white text-lg" />
                             </div>
                           )}
                         </div>
 
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-semibold text-white truncate flex items-center gap-1.5">
-                            <FontAwesomeIcon icon={faCheck} className="text-emerald-400 text-xs" />
+                          <p className="text-xs font-semibold text-slate-900 dark:text-white truncate flex items-center gap-1.5">
+                            <FontAwesomeIcon icon={faCheck} className="text-emerald-700 dark:text-emerald-400 text-xs" />
                             {productForm.imageUrl ? 'Ảnh đã tải lên máy chủ' : 'Đang xử lý ảnh...'}
                           </p>
-                          <p className="text-[10px] text-stone-400 mt-0.5 truncate font-mono">
+                          <p className="text-[10px] text-slate-600 dark:text-stone-400 mt-0.5 truncate font-mono">
                             {productForm.imageUrl || 'Tệp hình ảnh cục bộ'}
                           </p>
 
@@ -1698,7 +1861,7 @@ export default function ProductsPage() {
                               type="button"
                               disabled={uploadingImage}
                               onClick={() => fileInputRef.current?.click()}
-                              className="px-2.5 py-1 rounded bg-white/[0.05] hover:bg-[#d4af37]/20 text-stone-300 hover:text-[#d4af37] border border-white/[0.08] hover:border-[#d4af37]/40 text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                              className="px-2.5 py-1 rounded bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-[#d4af37]/20 text-slate-600 dark:text-stone-300 hover:text-[#d4af37] border border-slate-200 dark:border-white/[0.08] hover:border-[#d4af37]/40 text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                             >
                               <FontAwesomeIcon icon={faCloudArrowUp} className="text-[10px]" />
                               Đổi Ảnh Khác
@@ -1707,7 +1870,7 @@ export default function ProductsPage() {
                               type="button"
                               disabled={uploadingImage}
                               onClick={handleRemoveImage}
-                              className="px-2.5 py-1 rounded bg-white/[0.05] hover:bg-red-500/20 text-stone-300 hover:text-red-400 border border-white/[0.08] hover:border-red-500/40 text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                              className="px-2.5 py-1 rounded bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-red-500/20 text-slate-600 dark:text-stone-300 hover:text-red-400 border border-slate-200 dark:border-white/[0.08] hover:border-red-500/40 text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                             >
                               <FontAwesomeIcon icon={faTrashCan} className="text-[10px]" />
                               Xóa Ảnh
@@ -1724,16 +1887,16 @@ export default function ProductsPage() {
                           const file = e.dataTransfer.files?.[0];
                           if (file) handleImageUpload(file);
                         }}
-                        className="p-6 rounded-xl bg-[#030604] border border-dashed border-[#d4af37]/30 hover:border-[#d4af37]/70 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all duration-300 group hover:bg-[#070e0a]"
+                        className="p-6 rounded-xl bg-[#F3F0E9] dark:bg-[#030604] border border-dashed border-[#b38f28]/40 dark:border-[#d4af37]/30 hover:border-[#006039] dark:hover:border-[#d4af37]/70 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all duration-300 group hover:bg-slate-100 dark:hover:bg-[#070e0a]"
                       >
-                        <div className="w-12 h-12 rounded-xl bg-[#d4af37]/10 border border-[#d4af37]/25 flex items-center justify-center text-[#d4af37] group-hover:scale-110 transition-transform">
+                        <div className="w-12 h-12 rounded-xl bg-[#d4af37]/10 border border-[#d4af37]/25 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37] group-hover:scale-110 transition-transform">
                           <FontAwesomeIcon icon={faCloudArrowUp} className="text-xl" />
                         </div>
                         <div className="text-center">
-                          <p className="text-xs font-medium text-stone-200 group-hover:text-white transition-colors">
+                          <p className="text-xs font-medium text-slate-900 dark:text-stone-200 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
                             Bấm để chọn tệp ảnh từ máy tính hoặc kéo thả vào đây
                           </p>
-                          <p className="text-[10px] text-stone-500 mt-0.5">
+                          <p className="text-[10px] text-slate-500 dark:text-stone-500 mt-0.5">
                             Hỗ trợ JPG, PNG, WEBP, GIF (Dung lượng tối đa 5MB)
                           </p>
                         </div>
@@ -1744,7 +1907,7 @@ export default function ProductsPage() {
                   {/* Trạng thái kinh doanh */}
                   {editingProduct && (
                     <div className="sm:col-span-2">
-                      <label className="block text-xs font-medium text-stone-300 mb-1">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                         Trạng Thái Kinh Doanh
                       </label>
                       <select
@@ -1756,7 +1919,7 @@ export default function ProductsPage() {
                           }))
                         }
                         aria-label="Chọn trạng thái kinh doanh"
-                        className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37] cursor-pointer"
+                        className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37] cursor-pointer"
                       >
                         <option value="active">Đang kinh doanh (Active)</option>
                         <option value="hidden">Tạm ẩn khỏi trang khách hàng (Hidden)</option>
@@ -1766,17 +1929,17 @@ export default function ProductsPage() {
                   )}
 
                   {/* Tính Năng Kỹ Thuật Đặc Biệt (Features) */}
-                  <div className="sm:col-span-2 space-y-2 p-3.5 rounded-xl bg-[#040806] border border-white/[0.08]">
+                  <div className="sm:col-span-2 space-y-2 p-3.5 rounded-xl bg-[#040806] border border-slate-200 dark:border-white/[0.08]">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-semibold text-stone-200 flex items-center gap-2">
-                        <FontAwesomeIcon icon={faSliders} className="text-[#d4af37] text-xs" />
+                      <label className="text-xs font-semibold text-slate-900 dark:text-stone-200 flex items-center gap-2">
+                        <FontAwesomeIcon icon={faSliders} className="text-[#9a741e] dark:text-[#d4af37] text-xs" />
                         <span>Tính Năng Kỹ Thuật Đặc Biệt (Features)</span>
                       </label>
-                      <span className="text-[10px] text-stone-400">
-                        Đã chọn: <strong className="text-emerald-400 font-mono">{productForm.featureIds.length}</strong> tính năng
+                      <span className="text-[10px] text-slate-600 dark:text-stone-400">
+                        Đã chọn: <strong className="text-emerald-700 dark:text-emerald-400 font-mono">{productForm.featureIds.length}</strong> tính năng
                       </span>
                     </div>
-                    <p className="text-[11px] text-stone-400 font-light">
+                    <p className="text-[11px] text-slate-600 dark:text-stone-400 font-light">
                       Bấm vào các thẻ bên dưới để bật/tắt (Một đồng hồ có thể có 0 hoặc nhiều tính năng):
                     </p>
                     <div className="flex flex-wrap gap-2 pt-1">
@@ -1809,7 +1972,7 @@ export default function ProductsPage() {
                         );
                       })}
                       {features.length === 0 && (
-                        <span className="text-xs text-stone-500 italic">
+                        <span className="text-xs text-slate-500 dark:text-stone-500 italic">
                           Chưa có tính năng nào. Hãy vào trang &quot;Tính Năng Kỹ Thuật&quot; để thiết lập.
                         </span>
                       )}
@@ -1818,7 +1981,7 @@ export default function ProductsPage() {
 
                   {/* Mô tả */}
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Mô Tả Chế Tác
                     </label>
                     <textarea
@@ -1828,12 +1991,12 @@ export default function ProductsPage() {
                         setProductForm((prev) => ({ ...prev, description: e.target.value }))
                       }
                       placeholder="Mô tả kỹ nghệ hoàn thiện, họa tiết Clous de Paris, khả năng trữ cót..."
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37]"
                     />
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                <div className="pt-4 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => {
@@ -1841,7 +2004,7 @@ export default function ProductsPage() {
                       setEditingProduct(null);
                       setImagePreview(null);
                     }}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors"
+                    className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs transition-colors"
                   >
                     Hủy Bỏ
                   </button>
@@ -1871,18 +2034,18 @@ export default function ProductsPage() {
         {/* MODAL: Thêm / Sửa Biến Thể (Product Variant) */}
         {showVariantModal && targetProduct && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-            <div className="luxury-card rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col border border-[#d4af37]/30 bg-[#070e0a] shadow-2xl overflow-hidden text-stone-200">
+            <div className="luxury-card rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col border border-[#d4af37]/30 bg-[#F3F0E9] dark:bg-[#070e0a] shadow-2xl overflow-hidden text-slate-900 dark:text-stone-200">
               {/* Header cố định trên đỉnh */}
-              <div className="flex items-center justify-between p-4 sm:p-5 border-b border-white/[0.08] shrink-0 bg-[#070e0a]">
+              <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-200 dark:border-white/[0.08] shrink-0 bg-[#F3F0E9] dark:bg-[#070e0a]">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-emerald-400">
                     <FontAwesomeIcon icon={editingVariant ? faPenToSquare : faBoxesStacked} className="text-sm" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-white">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
                       {editingVariant ? 'Chỉnh Sửa Biến Thể SKU' : 'Thêm Biến Thể Mới (SKU)'}
                     </h3>
-                    <p className="text-xs text-stone-400">
+                    <p className="text-xs text-slate-600 dark:text-stone-400">
                       {editingVariant
                         ? `Cập nhật mã SKU: ${editingVariant.sku} • Mẫu: ${targetProduct.name}`
                         : `Thuộc mẫu: ${targetProduct.name} (ID: ${targetProduct.id})`}
@@ -1897,7 +2060,7 @@ export default function ProductsPage() {
                     setTargetProduct(null);
                     setVariantImages([]);
                   }}
-                  className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  className="p-2 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
                   <FontAwesomeIcon icon={faXmark} className="text-sm" />
                 </button>
@@ -1908,7 +2071,7 @@ export default function ProductsPage() {
                 {/* Hàng 1: SKU & Trạng thái */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Mã SKU Duy Nhất <span className="text-red-400">*</span>
                     </label>
                     <input
@@ -1919,15 +2082,15 @@ export default function ProductsPage() {
                         setVariantForm((prev) => ({ ...prev, sku: e.target.value.toUpperCase() }))
                       }
                       placeholder="VD: TIS-PRX-ICEBLUE"
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-emerald-400 font-mono font-semibold focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-emerald-700 dark:text-emerald-400 font-mono font-semibold focus:outline-none focus:border-[#d4af37]"
                     />
-                    <span className="text-[10px] text-stone-500 mt-1 block">
+                    <span className="text-[10px] text-slate-500 dark:text-stone-500 mt-1 block">
                       Mã định danh duy nhất trên toàn hệ thống MySQL.
                     </span>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Trạng Thái Biến Thể
                     </label>
                     <select
@@ -1939,12 +2102,12 @@ export default function ProductsPage() {
                         }))
                       }
                       aria-label="Chọn trạng thái biến thể"
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37] cursor-pointer"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37] cursor-pointer"
                     >
                       <option value="active">Kích hoạt mở bán (Active)</option>
                       <option value="hidden">Ẩn tạm thời (Hidden)</option>
                     </select>
-                    <span className="text-[10px] text-stone-500 mt-1 block">
+                    <span className="text-[10px] text-slate-500 dark:text-stone-500 mt-1 block">
                       Cho phép khách hàng xem và mua SKU này trên web.
                     </span>
                   </div>
@@ -1953,7 +2116,7 @@ export default function ProductsPage() {
                 {/* Hàng 2: Giá bán & Giá vốn với định dạng chấm 3 chữ số */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Giá Bán Ra (VNĐ) <span className="text-red-400">*</span>
                     </label>
                     <input
@@ -1966,15 +2129,15 @@ export default function ProductsPage() {
                         setVariantForm((prev) => ({ ...prev, price: rawVal }));
                       }}
                       placeholder="VD: 123.456.789"
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-amber-200 font-mono font-semibold focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-amber-200 font-mono font-semibold focus:outline-none focus:border-[#d4af37]"
                     />
-                    <span className="text-[10px] text-stone-500 mt-1 block">
+                    <span className="text-[10px] text-slate-500 dark:text-stone-500 mt-1 block">
                       Tự động thêm dấu . mỗi 3 chữ số (VD: 123.456.789 ₫)
                     </span>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Giá Vốn Nhập (VNĐ)
                     </label>
                     <input
@@ -1986,9 +2149,9 @@ export default function ProductsPage() {
                         setVariantForm((prev) => ({ ...prev, costPrice: rawVal }));
                       }}
                       placeholder="VD: 90.000.000"
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 font-mono focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 font-mono focus:outline-none focus:border-[#d4af37]"
                     />
-                    <span className="text-[10px] text-stone-500 mt-1 block">
+                    <span className="text-[10px] text-slate-500 dark:text-stone-500 mt-1 block">
                       Giá vốn nhập nội bộ tính toán biên lợi nhuận.
                     </span>
                   </div>
@@ -1997,10 +2160,10 @@ export default function ProductsPage() {
                 {/* Hàng 3: Màu mặt số */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-medium text-stone-300">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300">
                       Màu Sắc Mặt Số (Mau_Mat_So)
                     </label>
-                    <span className="text-[10px] text-stone-500">Nhập tay hoặc chọn nhanh bên dưới</span>
+                    <span className="text-[10px] text-slate-500 dark:text-stone-500">Nhập tay hoặc chọn nhanh bên dưới</span>
                   </div>
                   <input
                     type="text"
@@ -2009,7 +2172,7 @@ export default function ProductsPage() {
                       setVariantForm((prev) => ({ ...prev, mauMatSo: e.target.value }))
                     }
                     placeholder="VD: Xanh Ice Blue, Mặt đen Sunray, Trắng Bạc..."
-                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37]"
+                    className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37]"
                   />
                   <div className="flex flex-wrap gap-1.5 mt-2">
                     {SUGGESTED_DIAL_COLORS.map((item) => (
@@ -2024,7 +2187,7 @@ export default function ProductsPage() {
                         }`}
                       >
                         <span
-                          className="w-2 h-2 rounded-full border border-white/20 shrink-0"
+                          className="w-2 h-2 rounded-full border border-slate-200 dark:border-white/20 shrink-0"
                           style={{ backgroundColor: item.color }}
                         />
                         {item.label}
@@ -2036,7 +2199,7 @@ export default function ProductsPage() {
                 {/* Hàng 4: Màu Niềng & Màu Dây Đeo */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Màu Niềng (Mau_Nieng)
                     </label>
                     <input
@@ -2046,7 +2209,7 @@ export default function ProductsPage() {
                         setVariantForm((prev) => ({ ...prev, mauNieng: e.target.value }))
                       }
                       placeholder="VD: Bạc Silver, Vàng Gold 18K..."
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37]"
                     />
                     <div className="flex flex-wrap gap-1 mt-1.5">
                       {SUGGESTED_BEZEL_COLORS.slice(0, 5).map((item) => (
@@ -2061,7 +2224,7 @@ export default function ProductsPage() {
                           }`}
                         >
                           <span
-                            className="w-1.5 h-1.5 rounded-full border border-white/20"
+                            className="w-1.5 h-1.5 rounded-full border border-slate-200 dark:border-white/20"
                             style={{ backgroundColor: item.color }}
                           />
                           {item.label}
@@ -2071,7 +2234,7 @@ export default function ProductsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-stone-300 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1">
                       Màu Dây Đeo (Mau_Day_Deo)
                     </label>
                     <input
@@ -2081,7 +2244,7 @@ export default function ProductsPage() {
                         setVariantForm((prev) => ({ ...prev, mauDayDeo: e.target.value }))
                       }
                       placeholder="VD: Dây Thép Bạc, Da Nâu..."
-                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-white/[0.1] text-xs text-stone-300 focus:outline-none focus:border-[#d4af37]"
+                      className="w-full px-3 py-2 bg-[#030604] rounded-lg border border-slate-200 dark:border-white/[0.1] text-xs text-slate-600 dark:text-stone-300 focus:outline-none focus:border-[#d4af37]"
                     />
                     <div className="flex flex-wrap gap-1 mt-1.5">
                       {SUGGESTED_STRAP_COLORS.slice(0, 5).map((item) => (
@@ -2096,7 +2259,7 @@ export default function ProductsPage() {
                           }`}
                         >
                           <span
-                            className="w-1.5 h-1.5 rounded-full border border-white/20"
+                            className="w-1.5 h-1.5 rounded-full border border-slate-200 dark:border-white/20"
                             style={{ backgroundColor: item.color }}
                           />
                           {item.label}
@@ -2107,14 +2270,14 @@ export default function ProductsPage() {
                 </div>
 
                 {/* Hàng 5: Bộ sưu tập hình ảnh biến thể */}
-                <div className="pt-2 border-t border-white/[0.06]">
+                <div className="pt-2 border-t border-slate-200 dark:border-white/[0.06]">
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="flex items-center gap-1.5 text-xs font-medium text-stone-300">
-                      <FontAwesomeIcon icon={faImage} className="text-[#d4af37] text-xs" />
+                    <span className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-stone-300">
+                      <FontAwesomeIcon icon={faImage} className="text-[#9a741e] dark:text-[#d4af37] text-xs" />
                       Bộ Sưu Tập Hình Ảnh Biến Thể ({variantImages.length} ảnh)
                     </span>
                     {uploadingVariantImages && (
-                      <span className="text-[10px] text-[#d4af37] flex items-center gap-1 font-mono">
+                      <span className="text-[10px] text-[#9a741e] dark:text-[#d4af37] flex items-center gap-1 font-mono">
                         <FontAwesomeIcon icon={faSpinner} className="fa-spin text-[10px]" />
                         Đang tải ảnh lên...
                       </span>
@@ -2136,7 +2299,7 @@ export default function ProductsPage() {
                     {variantImages.map((imgUrl, idx) => (
                       <div
                         key={idx}
-                        className="relative group aspect-square rounded-lg bg-[#030604] border border-white/[0.1] hover:border-[#d4af37]/50 overflow-hidden shadow-inner transition-all"
+                        className="relative group aspect-square rounded-lg bg-[#030604] border border-slate-200 dark:border-white/[0.1] hover:border-[#d4af37]/50 overflow-hidden shadow-inner transition-all"
                       >
                         <img
                           src={imgUrl}
@@ -2153,7 +2316,7 @@ export default function ProductsPage() {
                           type="button"
                           onClick={() => handleRemoveVariantImage(idx)}
                           title="Xóa ảnh này khỏi biến thể"
-                          className="absolute top-1 right-1 w-4 h-4 rounded-full bg-black/75 hover:bg-red-600 text-stone-300 hover:text-white flex items-center justify-center text-[9px] opacity-0 group-hover:opacity-100 transition-all cursor-pointer shadow"
+                          className="absolute top-1 right-1 w-4 h-4 rounded-full bg-black/75 hover:bg-red-600 text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center text-[9px] opacity-0 group-hover:opacity-100 transition-all cursor-pointer shadow"
                         >
                           <FontAwesomeIcon icon={faXmark} />
                         </button>
@@ -2164,26 +2327,26 @@ export default function ProductsPage() {
                       type="button"
                       disabled={uploadingVariantImages}
                       onClick={() => variantFileInputRef.current?.click()}
-                      className="aspect-square rounded-lg bg-[#030604] border border-dashed border-[#d4af37]/35 hover:border-[#d4af37] hover:bg-[#d4af37]/10 flex flex-col items-center justify-center gap-1 text-[#d4af37] transition-all cursor-pointer group disabled:opacity-50"
+                      className="aspect-square rounded-lg bg-[#030604] border border-dashed border-[#d4af37]/35 hover:border-[#d4af37] hover:bg-[#d4af37]/10 flex flex-col items-center justify-center gap-1 text-[#9a741e] dark:text-[#d4af37] transition-all cursor-pointer group disabled:opacity-50"
                     >
                       {uploadingVariantImages ? (
                         <FontAwesomeIcon icon={faSpinner} className="fa-spin text-sm" />
                       ) : (
                         <>
                           <FontAwesomeIcon icon={faPlus} className="text-sm group-hover:scale-110 transition-transform" />
-                          <span className="text-[9px] font-medium text-stone-300">Tải ảnh</span>
+                          <span className="text-[9px] font-medium text-slate-600 dark:text-stone-300">Tải ảnh</span>
                         </>
                       )}
                     </button>
                   </div>
-                  <span className="text-[10px] text-stone-500 block">
+                  <span className="text-[10px] text-slate-500 dark:text-stone-500 block">
                     Tải nhiều ảnh cùng lúc từ máy tính. Ảnh đầu tiên làm ảnh đại diện chính.
                   </span>
                 </div>
               </form>
 
               {/* Footer cố định dưới đáy: Luôn luôn hiển thị đầy đủ các nút bấm */}
-              <div className="p-4 border-t border-white/[0.08] bg-[#040806] flex items-center justify-end gap-3 shrink-0">
+              <div className="p-4 border-t border-slate-200 dark:border-white/[0.08] bg-[#040806] flex items-center justify-end gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -2192,7 +2355,7 @@ export default function ProductsPage() {
                     setTargetProduct(null);
                     setVariantImages([]);
                   }}
-                  className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs transition-colors cursor-pointer"
                 >
                   Hủy Bỏ
                 </button>
@@ -2222,21 +2385,21 @@ export default function ProductsPage() {
         {/* MODAL: Xác nhận xóa Mẫu Đồng Hồ (Product) */}
         {deletingProduct && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-            <div className="luxury-card rounded-2xl w-full max-w-md border border-red-500/30 bg-[#070e0a] shadow-2xl p-6 text-stone-200">
-              <div className="flex items-center gap-3 pb-4 border-b border-white/[0.08]">
+            <div className="luxury-card rounded-2xl w-full max-w-md border border-red-500/30 bg-[#F3F0E9] dark:bg-[#070e0a] shadow-2xl p-6 text-slate-900 dark:text-stone-200">
+              <div className="flex items-center gap-3 pb-4 border-b border-slate-200 dark:border-white/[0.08]">
                 <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0">
                   <FontAwesomeIcon icon={faTriangleExclamation} className="text-base" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-white">Xác Nhận Xóa Mẫu Đồng Hồ</h3>
-                  <p className="text-xs text-stone-400">Hành động này sẽ xóa dữ liệu khỏi hệ thống</p>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">Xác Nhận Xóa Mẫu Đồng Hồ</h3>
+                  <p className="text-xs text-slate-600 dark:text-stone-400">Hành động này sẽ xóa dữ liệu khỏi hệ thống</p>
                 </div>
               </div>
 
               <div className="py-4 space-y-3">
-                <p className="text-xs text-stone-300 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-stone-300 leading-relaxed">
                   Bạn có chắc chắn muốn xóa mẫu đồng hồ{' '}
-                  <strong className="text-[#d4af37]">{deletingProduct.name}</strong> (ID: #{deletingProduct.id})?
+                  <strong className="text-[#9a741e] dark:text-[#d4af37]">{deletingProduct.name}</strong> (ID: #{deletingProduct.id})?
                 </p>
                 {deletingProduct.variants && deletingProduct.variants.length > 0 && (
                   <div className="p-3 rounded-lg bg-red-950/30 border border-red-500/20 text-[11px] text-red-300">
@@ -2246,11 +2409,11 @@ export default function ProductsPage() {
                 )}
               </div>
 
-              <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-3">
+              <div className="pt-4 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setDeletingProduct(null)}
-                  className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors"
+                  className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs transition-colors"
                 >
                   Hủy Bỏ
                 </button>
@@ -2280,41 +2443,41 @@ export default function ProductsPage() {
         {/* MODAL: Xác nhận xóa Biến Thể SKU (Variant) */}
         {deletingVariant && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-            <div className="luxury-card rounded-2xl w-full max-w-md border border-red-500/30 bg-[#070e0a] shadow-2xl p-6 text-stone-200">
-              <div className="flex items-center gap-3 pb-4 border-b border-white/[0.08]">
+            <div className="luxury-card rounded-2xl w-full max-w-md border border-red-500/30 bg-[#F3F0E9] dark:bg-[#070e0a] shadow-2xl p-6 text-slate-900 dark:text-stone-200">
+              <div className="flex items-center gap-3 pb-4 border-b border-slate-200 dark:border-white/[0.08]">
                 <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0">
                   <FontAwesomeIcon icon={faTriangleExclamation} className="text-base" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-white">Xác Nhận Xóa Biến Thể SKU</h3>
-                  <p className="text-xs text-stone-400">Xóa biến thể khỏi mẫu đồng hồ</p>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">Xác Nhận Xóa Biến Thể SKU</h3>
+                  <p className="text-xs text-slate-600 dark:text-stone-400">Xóa biến thể khỏi mẫu đồng hồ</p>
                 </div>
               </div>
 
               <div className="py-4 space-y-3">
-                <p className="text-xs text-stone-300 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-stone-300 leading-relaxed">
                   Bạn có chắc chắn muốn xóa biến thể mã{' '}
-                  <strong className="text-emerald-400 font-mono">{deletingVariant.variant.sku}</strong> thuộc mẫu{' '}
-                  <strong className="text-[#d4af37]">{deletingVariant.product.name}</strong>?
+                  <strong className="text-emerald-700 dark:text-emerald-400 font-mono">{deletingVariant.variant.sku}</strong> thuộc mẫu{' '}
+                  <strong className="text-[#9a741e] dark:text-[#d4af37]">{deletingVariant.product.name}</strong>?
                 </p>
-                <div className="p-3 rounded-lg bg-[#040806] border border-white/[0.06] text-[11px] text-stone-400 space-y-1">
+                <div className="p-3 rounded-lg bg-[#040806] border border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-600 dark:text-stone-400 space-y-1">
                   <div>
-                    Giá bán: <span className="font-mono text-stone-200">{Number(deletingVariant.variant.price).toLocaleString('vi-VN')} ₫</span>
+                    Giá bán: <span className="font-mono text-slate-900 dark:text-stone-200">{Number(deletingVariant.variant.price).toLocaleString('vi-VN')} ₫</span>
                   </div>
                   <div>
-                    Mặt số: <span className="text-stone-300">{deletingVariant.variant.mauMatSo || 'Tiêu chuẩn'}</span>
+                    Mặt số: <span className="text-slate-600 dark:text-stone-300">{deletingVariant.variant.mauMatSo || 'Tiêu chuẩn'}</span>
                   </div>
                   <div>
-                    Dây đeo: <span className="text-stone-300">{deletingVariant.product.chatLieuDayDeo || 'Tiêu chuẩn'}</span>
+                    Dây đeo: <span className="text-slate-600 dark:text-stone-300">{deletingVariant.product.chatLieuDayDeo || 'Tiêu chuẩn'}</span>
                   </div>
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-3">
+              <div className="pt-4 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setDeletingVariant(null)}
-                  className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors"
+                  className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs transition-colors"
                 >
                   Hủy Bỏ
                 </button>
@@ -2343,27 +2506,27 @@ export default function ProductsPage() {
         {/* MODAL: Bảng Thông Số Kỹ Thuật Đầy Đủ (Table View) */}
         {selectedProductForSpecs && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-            <div className="luxury-card rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto border border-[#d4af37]/40 bg-[#070e0a] shadow-2xl p-6 text-stone-200">
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+            <div className="luxury-card rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto border border-[#d4af37]/40 bg-[#F3F0E9] dark:bg-[#070e0a] shadow-2xl p-6 text-slate-900 dark:text-stone-200">
+              <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/[0.08]">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37]">
+                  <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#9a741e] dark:text-[#d4af37]">
                     <FontAwesomeIcon icon={faTableList} className="text-base" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <span>Bảng Thông Số Kỹ Thuật Chi Tiết</span>
-                      <span className="text-xs px-2 py-0.5 rounded bg-[#d4af37]/15 text-[#d4af37] border border-[#d4af37]/30 font-mono">
+                      <span className="text-xs px-2 py-0.5 rounded bg-[#d4af37]/15 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/30 font-mono">
                         #{selectedProductForSpecs.id}
                       </span>
                     </h3>
-                    <p className="text-xs text-stone-400">
+                    <p className="text-xs text-slate-600 dark:text-stone-400">
                       {selectedProductForSpecs.name} • {selectedProductForSpecs.brand?.name || 'Thương hiệu'}
                     </p>
                   </div>
                 </div>
                 <button
                   onClick={() => setSelectedProductForSpecs(null)}
-                  className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+                  className="p-2 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
                 >
                   <FontAwesomeIcon icon={faXmark} className="text-sm" />
                 </button>
@@ -2371,81 +2534,81 @@ export default function ProductsPage() {
 
               <div className="py-4 space-y-5">
                 {/* Bảng thông số chính */}
-                <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#030604]">
+                <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-white/[0.08] bg-[#030604]">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-white/[0.03] text-stone-400 border-b border-white/[0.06] text-[11px] uppercase tracking-wider">
+                    <thead className="bg-[#F3F0E9] dark:bg-white/[0.03] text-slate-600 dark:text-stone-400 border-b border-slate-200 dark:border-white/[0.06] text-[11px] uppercase tracking-wider">
                       <tr>
                         <th className="py-3 px-4 w-1/3">Hạng Mục Thông Số</th>
                         <th className="py-3 px-4 w-2/3">Quy Chuẩn / Giá Trị Chế Tác</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/[0.04]">
-                      <tr className="hover:bg-white/[0.02]">
-                        <td className="py-2.5 px-4 text-stone-400 font-medium">Tên Mẫu Đồng Hồ</td>
-                        <td className="py-2.5 px-4 text-white font-semibold">{selectedProductForSpecs.name}</td>
+                    <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04]">
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-stone-400 font-medium">Tên Mẫu Đồng Hồ</td>
+                        <td className="py-2.5 px-4 text-slate-900 dark:text-white font-semibold">{selectedProductForSpecs.name}</td>
                       </tr>
-                      <tr className="hover:bg-white/[0.02]">
-                        <td className="py-2.5 px-4 text-stone-400 font-medium">Định Danh Đường Dẫn (Slug)</td>
-                        <td className="py-2.5 px-4 font-mono text-emerald-400">/{selectedProductForSpecs.slug}</td>
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-stone-400 font-medium">Định Danh Đường Dẫn (Slug)</td>
+                        <td className="py-2.5 px-4 font-mono text-emerald-700 dark:text-emerald-400">/{selectedProductForSpecs.slug}</td>
                       </tr>
-                      <tr className="hover:bg-white/[0.02]">
-                        <td className="py-2.5 px-4 text-stone-400 font-medium">Thương Hiệu & Xuất Xứ</td>
-                        <td className="py-2.5 px-4 text-stone-200">
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-stone-400 font-medium">Thương Hiệu & Xuất Xứ</td>
+                        <td className="py-2.5 px-4 text-slate-900 dark:text-stone-200">
                           {selectedProductForSpecs.brand?.name || 'BRU_WATCH Exclusive'} 
                           {selectedProductForSpecs.brand?.country && ` (Xuất xứ ${selectedProductForSpecs.brand.country})`}
                         </td>
                       </tr>
-                      <tr className="hover:bg-white/[0.02]">
-                        <td className="py-2.5 px-4 text-stone-400 font-medium">Danh Mục Phân Khúc</td>
-                        <td className="py-2.5 px-4 text-stone-200">{selectedProductForSpecs.category?.name || 'Đồng hồ cao cấp'}</td>
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-stone-400 font-medium">Danh Mục Phân Khúc</td>
+                        <td className="py-2.5 px-4 text-slate-900 dark:text-stone-200">{selectedProductForSpecs.category?.name || 'Đồng hồ cao cấp'}</td>
                       </tr>
-                      <tr className="hover:bg-white/[0.02]">
-                        <td className="py-2.5 px-4 text-stone-400 font-medium">Giá Niêm Yết Tiêu Chuẩn</td>
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-stone-400 font-medium">Giá Niêm Yết Tiêu Chuẩn</td>
                         <td className="py-2.5 px-4 font-mono font-bold text-amber-200 text-sm">
                           {Number(selectedProductForSpecs.basePrice).toLocaleString('vi-VN')} ₫
                         </td>
                       </tr>
-                      <tr className="hover:bg-white/[0.02]">
-                        <td className="py-2.5 px-4 text-stone-400 font-medium">Cỗ Máy Đồng Hồ (Movement)</td>
-                        <td className="py-2.5 px-4 text-stone-200 uppercase font-semibold text-emerald-400">
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-stone-400 font-medium">Cỗ Máy Đồng Hồ (Movement)</td>
+                        <td className="py-2.5 px-4 text-slate-900 dark:text-stone-200 uppercase font-semibold text-emerald-700 dark:text-emerald-400">
                           {selectedProductForSpecs.loaiBoMay || 'Automatic (Cơ tự động)'}
                         </td>
                       </tr>
-                      <tr className="hover:bg-white/[0.02] bg-[#d4af37]/[0.02]">
-                        <td className="py-2.5 px-4 text-[#d4af37] font-medium">Chất Liệu Mặt Kính (Glass)</td>
-                        <td className="py-2.5 px-4 text-white font-medium">{selectedProductForSpecs.chatLieuKinh || 'Kính Sapphire nguyên khối chống trầy xước'}</td>
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02] bg-[#d4af37]/[0.02]">
+                        <td className="py-2.5 px-4 text-[#9a741e] dark:text-[#d4af37] font-medium">Chất Liệu Mặt Kính (Glass)</td>
+                        <td className="py-2.5 px-4 text-slate-900 dark:text-white font-medium">{selectedProductForSpecs.chatLieuKinh || 'Kính Sapphire nguyên khối chống trầy xước'}</td>
                       </tr>
-                      <tr className="hover:bg-white/[0.02] bg-[#d4af37]/[0.02]">
-                        <td className="py-2.5 px-4 text-[#d4af37] font-medium">Chất Liệu Niềng (Bezel)</td>
-                        <td className="py-2.5 px-4 text-white font-medium">{selectedProductForSpecs.chatLieuNieng || 'Thép không gỉ 316L Thụy Sĩ'}</td>
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02] bg-[#d4af37]/[0.02]">
+                        <td className="py-2.5 px-4 text-[#9a741e] dark:text-[#d4af37] font-medium">Chất Liệu Niềng (Bezel)</td>
+                        <td className="py-2.5 px-4 text-slate-900 dark:text-white font-medium">{selectedProductForSpecs.chatLieuNieng || 'Thép không gỉ 316L Thụy Sĩ'}</td>
                       </tr>
-                      <tr className="hover:bg-white/[0.02]">
-                        <td className="py-2.5 px-4 text-stone-400 font-medium">Chất Liệu Dây Đeo</td>
-                        <td className="py-2.5 px-4 text-stone-200">{selectedProductForSpecs.chatLieuDayDeo || 'Dây Thép Không Gỉ 316L'}</td>
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-stone-400 font-medium">Chất Liệu Dây Đeo</td>
+                        <td className="py-2.5 px-4 text-slate-900 dark:text-stone-200">{selectedProductForSpecs.chatLieuDayDeo || 'Dây Thép Không Gỉ 316L'}</td>
                       </tr>
-                      <tr className="hover:bg-white/[0.02]">
-                        <td className="py-2.5 px-4 text-stone-400 font-medium">Khối Lượng Thân Máy (Weight)</td>
-                        <td className="py-2.5 px-4 font-mono font-semibold text-stone-200">
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-stone-400 font-medium">Khối Lượng Thân Máy (Weight)</td>
+                        <td className="py-2.5 px-4 font-mono font-semibold text-slate-900 dark:text-stone-200">
                           {selectedProductForSpecs.khoiLuong ? `${selectedProductForSpecs.khoiLuong} gram (g)` : '145.0 gram (g)'}
                         </td>
                       </tr>
-                      <tr className="hover:bg-white/[0.02]">
-                        <td className="py-2.5 px-4 text-stone-400 font-medium">Đường Kính & Bề Dày</td>
-                        <td className="py-2.5 px-4 font-mono text-stone-200">
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-stone-400 font-medium">Đường Kính & Bề Dày</td>
+                        <td className="py-2.5 px-4 font-mono text-slate-900 dark:text-stone-200">
                           Đường kính: {selectedProductForSpecs.duongKinhMatSo || 40.0} mm | Bề dày: {selectedProductForSpecs.beDayMatSo || 10.5} mm
                         </td>
                       </tr>
-                      <tr className="hover:bg-white/[0.02]">
-                        <td className="py-2.5 px-4 text-stone-400 font-medium">Khả Năng Kháng Nước</td>
-                        <td className="py-2.5 px-4 text-stone-200">{selectedProductForSpecs.khaNangChongNuoc || '10 ATM (100m)'}</td>
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-stone-400 font-medium">Khả Năng Kháng Nước</td>
+                        <td className="py-2.5 px-4 text-slate-900 dark:text-stone-200">{selectedProductForSpecs.khaNangChongNuoc || '10 ATM (100m)'}</td>
                       </tr>
-                      <tr className="hover:bg-white/[0.02]">
-                        <td className="py-2.5 px-4 text-stone-400 font-medium">Bảo Hành Chính Hãng</td>
-                        <td className="py-2.5 px-4 text-stone-200">{selectedProductForSpecs.warrantyMonths || 24} Tháng Quốc Tế</td>
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-stone-400 font-medium">Bảo Hành Chính Hãng</td>
+                        <td className="py-2.5 px-4 text-slate-900 dark:text-stone-200">{selectedProductForSpecs.warrantyMonths || 24} Tháng Quốc Tế</td>
                       </tr>
-                      <tr className="hover:bg-white/[0.02]">
-                        <td className="py-2.5 px-4 text-stone-400 font-medium">Đối Tượng Phù Hợp</td>
-                        <td className="py-2.5 px-4 text-stone-200">
+                      <tr className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-stone-400 font-medium">Đối Tượng Phù Hợp</td>
+                        <td className="py-2.5 px-4 text-slate-900 dark:text-stone-200">
                           {selectedProductForSpecs.gender === 'male' ? 'Quý Ông (Gentlemen)' : selectedProductForSpecs.gender === 'female' ? 'Quý Cô (Ladies)' : 'Unisex (Đa phong cách)'}
                         </td>
                       </tr>
@@ -2455,13 +2618,13 @@ export default function ProductsPage() {
 
                 {/* Danh sách biến thể SKU */}
                 <div>
-                  <h4 className="text-xs font-semibold text-stone-300 uppercase tracking-wider mb-2 flex items-center gap-2">
-                    <FontAwesomeIcon icon={faBoxesStacked} className="text-[#d4af37]" />
+                  <h4 className="text-xs font-semibold text-slate-600 dark:text-stone-300 uppercase tracking-wider mb-2 flex items-center gap-2">
+                    <FontAwesomeIcon icon={faBoxesStacked} className="text-[#9a741e] dark:text-[#d4af37]" />
                     <span>Danh Sách Biến Thể SKU ({selectedProductForSpecs.variants?.length || 0})</span>
                   </h4>
-                  <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#030604]">
+                  <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-white/[0.08] bg-[#030604]">
                     <table className="w-full text-xs text-left">
-                      <thead className="bg-white/[0.03] text-stone-400 border-b border-white/[0.06] text-[10px] uppercase">
+                      <thead className="bg-[#F3F0E9] dark:bg-white/[0.03] text-slate-600 dark:text-stone-400 border-b border-slate-200 dark:border-white/[0.06] text-[10px] uppercase">
                         <tr>
                           <th className="py-2.5 px-3">Mã SKU</th>
                           <th className="py-2.5 px-3">Mặt Số</th>
@@ -2472,14 +2635,14 @@ export default function ProductsPage() {
                           <th className="py-2.5 px-3 text-center">Trạng Thái</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-white/[0.04]">
+                      <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04]">
                         {selectedProductForSpecs.variants && selectedProductForSpecs.variants.length > 0 ? (
                           selectedProductForSpecs.variants.map((v) => (
-                            <tr key={v.id} className="hover:bg-white/[0.02]">
-                              <td className="py-2 px-3 font-mono font-semibold text-emerald-400">{v.sku}</td>
-                              <td className="py-2 px-3 text-stone-300">{v.mauMatSo || 'Mặt tiêu chuẩn'}</td>
-                              <td className="py-2 px-3 text-[#d4af37]">{v.mauNieng || selectedProductForSpecs.chatLieuNieng || 'Tiêu chuẩn'}</td>
-                              <td className="py-2 px-3 text-stone-300">{v.mauDayDeo || selectedProductForSpecs.chatLieuDayDeo || 'Tiêu chuẩn'}</td>
+                            <tr key={v.id} className="hover:bg-slate-100 dark:hover:bg-white/[0.02]">
+                              <td className="py-2 px-3 font-mono font-semibold text-emerald-700 dark:text-emerald-400">{v.sku}</td>
+                              <td className="py-2 px-3 text-slate-600 dark:text-stone-300">{v.mauMatSo || 'Mặt tiêu chuẩn'}</td>
+                              <td className="py-2 px-3 text-[#9a741e] dark:text-[#d4af37]">{v.mauNieng || selectedProductForSpecs.chatLieuNieng || 'Tiêu chuẩn'}</td>
+                              <td className="py-2 px-3 text-slate-600 dark:text-stone-300">{v.mauDayDeo || selectedProductForSpecs.chatLieuDayDeo || 'Tiêu chuẩn'}</td>
                               <td className="py-2 px-3 text-right font-mono font-medium text-amber-200">
                                 {Number(v.price).toLocaleString('vi-VN')} ₫
                               </td>
@@ -2492,14 +2655,14 @@ export default function ProductsPage() {
                                         <span
                                           key={s.id}
                                           title={`Số Serial khả dụng: ${s.serialNumber}`}
-                                          className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-[9px] font-bold"
+                                          className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono text-[9px] font-bold"
                                         >
                                           {s.serialNumber}
                                         </span>
                                       ))}
                                   </div>
                                 ) : (
-                                  <span className="text-stone-500 italic text-[10px]">Chưa có seri sẵn sàng</span>
+                                  <span className="text-slate-500 dark:text-stone-500 italic text-[10px]">Chưa có seri sẵn sàng</span>
                                 )}
                               </td>
                               <td className="py-2 px-3 text-center">
@@ -2511,7 +2674,7 @@ export default function ProductsPage() {
                           ))
                         ) : (
                           <tr>
-                            <td colSpan={7} className="py-4 text-center text-stone-500 italic">
+                            <td colSpan={7} className="py-4 text-center text-slate-500 dark:text-stone-500 italic">
                               Chưa có biến thể SKU nào cho mẫu này.
                             </td>
                           </tr>
@@ -2522,11 +2685,11 @@ export default function ProductsPage() {
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end">
+              <div className="pt-4 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end">
                 <button
                   type="button"
                   onClick={() => setSelectedProductForSpecs(null)}
-                  className="px-5 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-stone-200 text-xs font-medium transition-colors cursor-pointer"
+                  className="px-5 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.06] hover:bg-white/[0.1] text-slate-900 dark:text-stone-200 text-xs font-medium transition-colors cursor-pointer"
                 >
                   Đóng Bảng Thông Số
                 </button>
@@ -2538,15 +2701,15 @@ export default function ProductsPage() {
         {/* MODAL: Nhập Danh Sách Serial Hàng Loạt Bằng Excel */}
         {showSerialImportModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-            <div className="luxury-card rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto border border-[#d4af37]/40 bg-[#070e0a] shadow-2xl p-6 text-stone-200">
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+            <div className="luxury-card rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto border border-[#d4af37]/40 bg-[#F3F0E9] dark:bg-[#070e0a] shadow-2xl p-6 text-slate-900 dark:text-stone-200">
+              <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/[0.08]">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-emerald-400">
                     <FontAwesomeIcon icon={faFileExcel} className="text-base" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-white">Nhập Serial Bằng File Excel</h3>
-                    <p className="text-xs text-stone-400">Luồng đồng bộ: Admin đẩy file -&gt; Chuyển giao kho kiểm tra</p>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">Nhập Serial Bằng File Excel</h3>
+                    <p className="text-xs text-slate-600 dark:text-stone-400">Luồng đồng bộ: Admin đẩy file -&gt; Chuyển giao kho kiểm tra</p>
                   </div>
                 </div>
                 <button
@@ -2555,28 +2718,28 @@ export default function ProductsPage() {
                     setExcelFile(null);
                     setImportResult(null);
                   }}
-                  className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+                  className="p-2 rounded-lg text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
                 >
                   <FontAwesomeIcon icon={faXmark} className="text-sm" />
                 </button>
               </div>
 
               {/* Hướng dẫn quy trình 3 bước */}
-              <div className="mt-4 p-3.5 rounded-xl bg-[#030604] border border-white/[0.06] space-y-2">
-                <span className="text-[11px] font-semibold text-[#d4af37] uppercase tracking-wider flex items-center gap-1.5">
+              <div className="mt-4 p-3.5 rounded-xl bg-[#030604] border border-slate-200 dark:border-white/[0.06] space-y-2">
+                <span className="text-[11px] font-semibold text-[#9a741e] dark:text-[#d4af37] uppercase tracking-wider flex items-center gap-1.5">
                   <FontAwesomeIcon icon={faCircleInfo} className="text-xs" />
                   Quy Trình Quản Lý Serial Hàng Mới
                 </span>
-                <div className="grid grid-cols-3 gap-2 text-[10px] text-stone-400">
-                  <div className="p-2 rounded bg-white/[0.03] border border-white/[0.04]">
-                    <strong className="text-stone-300 block mb-0.5">1. Admin tạo SKU</strong>
+                <div className="grid grid-cols-3 gap-2 text-[10px] text-slate-600 dark:text-stone-400">
+                  <div className="p-2 rounded bg-[#F3F0E9] dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.04]">
+                    <strong className="text-slate-600 dark:text-stone-300 block mb-0.5">1. Admin tạo SKU</strong>
                     Tạo mẫu và các mã biến thể SKU đồng hồ trước trên hệ thống.
                   </div>
-                  <div className="p-2 rounded bg-[#d4af37]/10 border border-[#d4af37]/25 text-[#d4af37]">
+                  <div className="p-2 rounded bg-[#d4af37]/10 border border-[#d4af37]/25 text-[#9a741e] dark:text-[#d4af37]">
                     <strong className="text-amber-200 block mb-0.5">2. Tải File Excel</strong>
                     Admin upload file ghép SKU và số Serial. Trạng thái: Chờ kiểm kho.
                   </div>
-                  <div className="p-2 rounded bg-emerald-500/10 border border-emerald-500/25 text-emerald-300">
+                  <div className="p-2 rounded bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300">
                     <strong className="text-emerald-200 block mb-0.5">3. Kho Xác Nhận</strong>
                     Nhân viên kho đối chiếu hàng thực tế & xác nhận mở bán (Available).
                   </div>
@@ -2584,17 +2747,17 @@ export default function ProductsPage() {
               </div>
 
               {/* Tải file mẫu */}
-              <div className="mt-4 p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-between">
+              <div className="mt-4 p-3.5 rounded-xl bg-[#F3F0E9] dark:bg-white/[0.02] border border-slate-200 dark:border-white/[0.06] flex items-center justify-between">
                 <div>
-                  <h4 className="text-xs font-semibold text-white">Chưa có file mẫu Excel?</h4>
-                  <p className="text-[11px] text-stone-400 mt-0.5">
+                  <h4 className="text-xs font-semibold text-slate-900 dark:text-white">Chưa có file mẫu Excel?</h4>
+                  <p className="text-[11px] text-slate-600 dark:text-stone-400 mt-0.5">
                     Tải file mẫu chuẩn đã điền sẵn danh sách SKU đang có trong hệ thống
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={handleDownloadSerialTemplate}
-                  className="px-3 py-2 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#d4af37] border border-[#d4af37]/35 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  className="px-3 py-2 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/35 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                 >
                   <FontAwesomeIcon icon={faDownload} className="text-xs" />
                   Tải File Mẫu (.xlsx)
@@ -2604,7 +2767,7 @@ export default function ProductsPage() {
               {/* Form Upload */}
               <form onSubmit={handleImportSerialsExcel} className="mt-4 space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-stone-300 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-stone-300 mb-1.5">
                     Chọn File Excel Danh Sách Serial (.xlsx, .xls, .csv) <span className="text-red-400">*</span>
                   </label>
                   <div
@@ -2632,15 +2795,15 @@ export default function ProductsPage() {
                     />
                     {excelFile ? (
                       <div>
-                        <p className="text-xs font-semibold text-emerald-300">{excelFile.name}</p>
-                        <p className="text-[10px] text-stone-400 mt-0.5">
+                        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">{excelFile.name}</p>
+                        <p className="text-[10px] text-slate-600 dark:text-stone-400 mt-0.5">
                           Kích thước: {(excelFile.size / 1024).toFixed(1)} KB • Bấm để chọn file khác
                         </p>
                       </div>
                     ) : (
                       <div>
                         <p className="text-xs font-medium">Bấm vào đây để chọn file Excel từ máy tính</p>
-                        <p className="text-[10px] text-stone-500 mt-1">Định dạng hỗ trợ: .xlsx, .xls, .csv</p>
+                        <p className="text-[10px] text-slate-500 dark:text-stone-500 mt-1">Định dạng hỗ trợ: .xlsx, .xls, .csv</p>
                       </div>
                     )}
                   </div>
@@ -2649,30 +2812,30 @@ export default function ProductsPage() {
                 {/* Kết quả sau khi upload */}
                 {importResult && (
                   <div className="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-xs space-y-2 animate-fadeIn">
-                    <div className="flex items-center gap-2 text-emerald-400 font-semibold">
+                    <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-semibold">
                       <FontAwesomeIcon icon={faCheckDouble} className="text-sm" />
                       <span>Nhập Dữ Liệu Thành Công!</span>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] pt-1">
-                      <div className="p-2 rounded bg-black/30 border border-white/[0.04]">
-                        <span className="text-stone-400 block text-[10px]">Tổng đọc được:</span>
-                        <span className="font-mono font-bold text-white text-sm">{importResult.totalRows || 0}</span>
+                      <div className="p-2 rounded bg-black/30 border border-slate-200 dark:border-white/[0.04]">
+                        <span className="text-slate-600 dark:text-stone-400 block text-[10px]">Tổng đọc được:</span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white text-sm">{importResult.totalRows || 0}</span>
                       </div>
-                      <div className="p-2 rounded bg-black/30 border border-white/[0.04]">
-                        <span className="text-stone-400 block text-[10px]">Nhập thành công:</span>
-                        <span className="font-mono font-bold text-emerald-400 text-sm">
+                      <div className="p-2 rounded bg-black/30 border border-slate-200 dark:border-white/[0.04]">
+                        <span className="text-slate-600 dark:text-stone-400 block text-[10px]">Nhập thành công:</span>
+                        <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 text-sm">
                           +{importResult.successCount ?? importResult.createdCount ?? 0}
                         </span>
                       </div>
-                      <div className="p-2 rounded bg-black/30 border border-white/[0.04]">
-                        <span className="text-stone-400 block text-[10px]">Bỏ qua/Lỗi:</span>
-                        <span className="font-mono font-bold text-amber-300 text-sm">
+                      <div className="p-2 rounded bg-black/30 border border-slate-200 dark:border-white/[0.04]">
+                        <span className="text-slate-600 dark:text-stone-400 block text-[10px]">Bỏ qua/Lỗi:</span>
+                        <span className="font-mono font-bold text-amber-700 dark:text-amber-300 text-sm">
                           {importResult.failedCount ?? importResult.errorsCount ?? 0}
                         </span>
                       </div>
                     </div>
                     {Array.isArray(importResult.errors) && importResult.errors.length > 0 && (
-                      <div className="max-h-24 overflow-y-auto rounded bg-black/40 border border-amber-500/20 p-2 text-[10px] text-amber-200 space-y-1 font-mono">
+                      <div className="max-h-24 overflow-y-auto rounded bg-slate-50 dark:bg-black/40 border border-amber-500/20 p-2 text-[10px] text-amber-200 space-y-1 font-mono">
                         {importResult.errors.slice(0, 10).map((errItem: any, idx: number) => (
                           <div key={idx}>
                             • Dòng {errItem.row || idx + 1}: {errItem.message || errItem.error || JSON.stringify(errItem)}
@@ -2680,9 +2843,9 @@ export default function ProductsPage() {
                         ))}
                       </div>
                     )}
-                    <p className="text-[11px] text-stone-300 pt-1 leading-relaxed">
+                    <p className="text-[11px] text-slate-600 dark:text-stone-300 pt-1 leading-relaxed">
                       Toàn bộ số Serial trên đã được chuyển sang trạng thái{' '}
-                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono font-semibold">
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 font-mono font-semibold">
                         pending_warehouse_check (Chờ kiểm kho)
                       </span>
                       . Vui lòng thông báo nhân viên kho tiến hành đối chiếu tại trang <strong>Kiểm Kho & Serial</strong>.
@@ -2690,7 +2853,7 @@ export default function ProductsPage() {
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-3">
+                <div className="pt-3 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => {
@@ -2698,7 +2861,7 @@ export default function ProductsPage() {
                       setExcelFile(null);
                       setImportResult(null);
                     }}
-                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-stone-300 text-xs transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.05] hover:bg-white/[0.1] text-slate-600 dark:text-stone-300 text-xs transition-colors cursor-pointer"
                   >
                     Đóng
                   </button>

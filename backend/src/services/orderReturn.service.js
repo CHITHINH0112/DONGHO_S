@@ -578,11 +578,12 @@ export const getAvailableSerialsForExchange = async (variantId, search) => {
 
   return await SerialNumber.findAll({
     where,
+    attributes: ['id', 'variantId', 'serialNumber', 'status', 'itemCondition', 'location', 'note'],
     include: [
       {
         model: ProductVariant,
         as: 'variant',
-        attributes: ['id', 'sku', 'price', 'mauMatSo', 'mauDayDeo'],
+        attributes: ['id', 'sku', 'price', 'mauMatSo', 'mauDayDeo', 'parentVariantId', 'conditionGrade'],
         include: [
           {
             model: Product,
@@ -594,6 +595,18 @@ export const getAvailableSerialsForExchange = async (variantId, search) => {
     ],
     limit: 50,
   });
+};
+
+const calculateProratedItemPaidPrice = (order, orderItemSerial, fallbackVariantPrice = 0) => {
+  const rawPrice = Number(orderItemSerial?.orderItem?.giaSanPhamTaiLucDo || fallbackVariantPrice || 0);
+  const rawTotal = Number(order?.tongTienBanDau || 0);
+  const finalTotal = Number(order?.tongTienDonHang || 0);
+  const shippingFee = Number(order?.shippingFee || 0);
+  if (rawTotal <= 0 || rawPrice <= 0) return rawPrice;
+  const voucherDiscount = Math.max(0, rawTotal + shippingFee - finalTotal);
+  if (voucherDiscount <= 0) return rawPrice;
+  const ratio = Math.max(0, Math.min(1, (rawTotal - voucherDiscount) / rawTotal));
+  return Math.round(rawPrice * ratio);
 };
 
 /**
@@ -671,18 +684,18 @@ export const createReturnRequest = async ({
     throw error;
   }
 
-  // Kiểm tra xem Serial này đã có phiếu đổi trả nào đang xử lý chưa
+  // Kiểm tra xem Serial này đã có phiếu đổi trả nào đang xử lý hoặc đã hoàn tất chưa
   const ongoingReturn = await OrderReturn.findOne({
     where: {
       oldSerialNumberId,
       status: {
-        [Op.in]: ['pending_inspection', 'pending_admin_approval', 'approved'],
+        [Op.in]: ['pending_inspection', 'pending_admin_approval', 'approved', 'completed'],
       },
     },
   });
 
   if (ongoingReturn) {
-    const error = new Error(`Serial ${oldSerial.serialNumber} đang có phiếu đổi trả #${ongoingReturn.id} chờ xử lý`);
+    const error = new Error(`Serial ${oldSerial.serialNumber} đã có phiếu đổi trả #${ongoingReturn.id} (${ongoingReturn.status})`);
     error.statusCode = 400;
     throw error;
   }
@@ -731,9 +744,9 @@ export const createReturnRequest = async ({
     }
   }
 
-  const oldPrice = Number(orderItemSerial?.orderItem?.giaSanPhamTaiLucDo || oldSerial.variant?.price || 0);
+  const oldPrice = calculateProratedItemPaidPrice(order, orderItemSerial, oldSerial.variant?.price);
 
-  // Chỉ Kỹ thuật viên / Quản lý / Admin mới được phép thẩm định trực tiếp ngay khi tạo phiếu (chống bypass tự duyệt)
+  // Tính toán khấu trừ (Kỹ thuật viên/Quản lý)
   const canDirectInspect =
     creatorRole === 'admin' ||
     ['manager', 'technician'].includes(String(creatorPosition || '').toLowerCase());
@@ -862,7 +875,7 @@ export const inspectReturnRequest = async ({
     include: [{ model: OrderItem, as: 'orderItem', where: { orderId: returnItem.orderId }, required: true }],
   });
 
-  const oldPrice = Number(orderItemSerial?.orderItem?.giaSanPhamTaiLucDo || returnItem.oldSerial?.variant?.price || 0);
+  const oldPrice = calculateProratedItemPaidPrice(returnItem.order, orderItemSerial, returnItem.oldSerial?.variant?.price);
 
   // Tính toán khấu trừ
   const pct = Math.max(0, Math.min(100, Number(phanTramKhauTru) || 0));
@@ -1023,7 +1036,7 @@ export const approveReturnRequest = async ({
       where: { serialNumberId: returnItem.oldSerialNumberId },
       include: [{ model: OrderItem, as: 'orderItem', where: { orderId: returnItem.orderId }, required: true }],
     });
-    const oldPrice = Number(orderItemSerial?.orderItem?.giaSanPhamTaiLucDo || returnItem.oldSerial?.variant?.price || 0);
+    const oldPrice = calculateProratedItemPaidPrice(returnItem.order, orderItemSerial, returnItem.oldSerial?.variant?.price);
     const khauTruAmount = Math.round((oldPrice * newPct) / 100);
     const sauTruPhi = oldPrice - khauTruAmount;
 
@@ -1176,8 +1189,13 @@ export const completeReturnProcess = async ({
         const serialDesc = returnItem.newSerial?.serialNumber || returnItem.newSerialNumberId;
         if (buThemAmount > 0) {
           if (paymentMethod === 'split') {
-            const cashPart = Number(splitCashAmount || 0);
-            const bankPart = Number(splitBankAmount || 0);
+            const cashPart = Number(splitCashAmount ?? 0);
+            const bankPart = Number(splitBankAmount ?? 0);
+            if (!Number.isFinite(cashPart) || !Number.isFinite(bankPart) || cashPart < 0 || bankPart < 0) {
+              const error = new Error('Số tiền mặt và chuyển khoản chia tiền phải là số hợp lệ >= 0');
+              error.statusCode = 400;
+              throw error;
+            }
             if (Math.abs(cashPart + bankPart - buThemAmount) > 100) {
               const error = new Error(
                 `Tổng tiền mặt (${cashPart.toLocaleString('vi-VN')}₫) và chuyển khoản (${bankPart.toLocaleString('vi-VN')}₫) phải bằng số tiền khách bù (${buThemAmount.toLocaleString('vi-VN')}₫)`
@@ -1545,14 +1563,32 @@ export const completeReturnProcess = async ({
           throw error;
         }
       }
+      const prevIdsRaw = Array.isArray(returnItem.newSerialNumberIds) && returnItem.newSerialNumberIds.length > 0
+        ? returnItem.newSerialNumberIds
+        : (returnItem.newSerialNumberId ? [returnItem.newSerialNumberId] : []);
+      const prevSorted = [...new Set(prevIdsRaw.map(Number).filter((id) => !isNaN(id) && id > 0))].sort((a, b) => a - b);
+      const nextSorted = [...new Set(targetSerialIds)].sort((a, b) => a - b);
+      const hasSerialChanged =
+        prevSorted.length > 0 &&
+        (prevSorted.length !== nextSorted.length || prevSorted.some((id, idx) => id !== nextSorted[idx]));
+
       const totalNewPrice = newSerials.reduce((sum, s) => sum + Number(s.variant?.price || 0), 0);
       const creditAmount = Number(returnItem.soTienSauTruPhi || 0);
       returnItem.newSerialNumberId = targetSerialIds[0];
       returnItem.newSerialNumberIds = targetSerialIds;
       returnItem.soTienBuThemNeuCan = totalNewPrice - creditAmount;
       returnItem.saleRequestedWarehouseAt = new Date();
+
       const serialsStr = newSerials.map((s) => s.serialNumber).join(', ');
-      returnItem.inspectionNote = `${returnItem.inspectionNote || ''}\n[SALE]: Đã chọn ${newSerials.length} cỗ máy mới [${serialsStr}] và gửi yêu cầu thủ kho đem ra quầy.`.trim();
+      let noteAppend = `[SALE]: Đã chọn ${newSerials.length} cỗ máy mới [${serialsStr}] và gửi yêu cầu thủ kho đem ra quầy.`;
+
+      if (hasSerialChanged && (returnItem.warehouseNewConfirmedAt || returnItem.saleReceivedSerialAt)) {
+        returnItem.warehouseNewConfirmedAt = null;
+        returnItem.saleReceivedSerialAt = null;
+        noteAppend += `\n[HỆ THỐNG]: Do danh sách Serial mới thay đổi, đã tự động đặt lại Bước 2 (Kho xuất máy mới) và Bước 3 (Sale nhận máy mới) để đối chiếu lại.`;
+      }
+
+      returnItem.inspectionNote = `${returnItem.inspectionNote || ''}\n${noteAppend}`.trim();
       await returnItem.save({ transaction: t });
       return;
     }
@@ -1892,8 +1928,13 @@ export const finalizePosExchange = async ({
     const serialListStr = newSerials.map((s) => s.serialNumber).join(', ');
     if (buThemAmount > 0) {
       if (paymentMethod === 'split') {
-        const cashPart = Number(splitCashAmount || 0);
-        const bankPart = Number(splitBankAmount || 0);
+        const cashPart = Number(splitCashAmount ?? 0);
+        const bankPart = Number(splitBankAmount ?? 0);
+        if (!Number.isFinite(cashPart) || !Number.isFinite(bankPart) || cashPart < 0 || bankPart < 0) {
+          const error = new Error('Số tiền mặt và chuyển khoản chia tiền phải là số hợp lệ >= 0');
+          error.statusCode = 400;
+          throw error;
+        }
         if (Math.abs(cashPart + bankPart - buThemAmount) > 100) {
           const error = new Error(
             `Tổng tiền mặt (${cashPart.toLocaleString('vi-VN')}₫) và chuyển khoản (${bankPart.toLocaleString('vi-VN')}₫) phải bằng số tiền khách bù (${buThemAmount.toLocaleString('vi-VN')}₫)`

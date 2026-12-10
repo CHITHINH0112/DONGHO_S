@@ -35,22 +35,22 @@ export default function SalesOverviewChart() {
       {/* Chart Section - 2 Columns */}
       <div className="lg:col-span-2 luxury-card rounded-xl p-6 flex flex-col justify-between">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.05]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-white/[0.05]">
           <div>
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-[#d4af37]" />
-              <h3 className="text-sm font-semibold text-white tracking-wide uppercase">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide uppercase">
                 Biểu Đồ Doanh Thu & Lưu Lượng Giao Dịch
               </h3>
             </div>
-            <p className="text-[11px] text-stone-300 mt-1 font-light">
+            <p className="text-[11px] text-slate-600 dark:text-stone-300 mt-1 font-light">
               Doanh thu bình quân giao dịch tuần này đạt{' '}
-              <span className="text-[#d4af37] font-medium font-mono">592.000.000 ₫</span>
+              <span className="text-[#9a741e] dark:text-[#d4af37] font-medium font-mono">592.000.000 ₫</span>
             </p>
           </div>
 
           {/* Timeframe Selectors */}
-          <div className="flex items-center gap-1 p-1 bg-[#070e0a] rounded-lg border border-white/[0.06]">
+          <div className="flex items-center gap-1 p-1 bg-[#F3F0E9] dark:bg-[#070e0a] rounded-lg border border-slate-200 dark:border-white/[0.06]">
             {(
               [
                 { id: '7days', label: '7 Ngày' },
@@ -83,8 +83,8 @@ export default function SalesOverviewChart() {
               >
                 {/* Tooltip on hover */}
                 <div className="absolute -top-12 z-20 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none bg-[#09110d] border border-[#d4af37]/40 px-2.5 py-1 rounded shadow-xl text-center whitespace-nowrap">
-                  <span className="text-[10px] text-stone-300 block">{item.day}</span>
-                  <span className="text-xs font-mono font-semibold text-[#d4af37]">
+                  <span className="text-[10px] text-slate-600 dark:text-stone-300 block">{item.day}</span>
+                  <span className="text-xs font-mono font-semibold text-[#9a741e] dark:text-[#d4af37]">
                     {item.amount}M ₫
                   </span>
                 </div>
@@ -115,29 +115,29 @@ export default function SalesOverviewChart() {
         </div>
 
         {/* Summary note */}
-        <div className="pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs text-stone-300">
+        <div className="pt-3 border-t border-slate-200 dark:border-white/[0.05] flex items-center justify-between text-xs text-slate-600 dark:text-stone-300">
           <div className="flex items-center gap-2">
-            <FontAwesomeIcon icon={faArrowTrendUp} className="text-emerald-400 text-xs" />
+            <FontAwesomeIcon icon={faArrowTrendUp} className="text-emerald-700 dark:text-emerald-400 text-xs" />
             <span>
               Tăng trưởng doanh thu tuần này:{' '}
-              <span className="text-emerald-400 font-medium">+24.6%</span>
+              <span className="text-emerald-700 dark:text-emerald-400 font-medium">+24.6%</span>
             </span>
           </div>
-          <span className="text-[11px] text-stone-300">Cập nhật thời gian thực</span>
+          <span className="text-[11px] text-slate-600 dark:text-stone-300">Cập nhật thời gian thực</span>
         </div>
       </div>
 
       {/* Brand Share Breakdown - 1 Column */}
       <div className="luxury-card rounded-xl p-6 flex flex-col justify-between">
         <div>
-          <div className="flex items-center justify-between pb-3 border-b border-white/[0.05]">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/[0.05]">
             <div className="flex items-center gap-2">
-              <FontAwesomeIcon icon={faCrown} className="text-[#d4af37] text-xs" />
-              <h3 className="text-sm font-semibold text-white tracking-wide uppercase">
+              <FontAwesomeIcon icon={faCrown} className="text-[#9a741e] dark:text-[#d4af37] text-xs" />
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide uppercase">
                 Tỷ Trọng Doanh Thu Hãng
               </h3>
             </div>
-            <button className="text-stone-300 hover:text-white text-xs">
+            <button className="text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white text-xs">
               <FontAwesomeIcon icon={faEllipsisVertical} />
             </button>
           </div>
@@ -146,21 +146,21 @@ export default function SalesOverviewChart() {
             {brandShares.map((item, idx) => (
               <div key={idx} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-stone-200 tracking-wider">
+                  <span className="font-medium text-slate-900 dark:text-stone-200 tracking-wider">
                     {item.brand}
                   </span>
                   <div className="flex items-center gap-2">
-                    <span className="text-stone-300 font-mono text-[11px]">
+                    <span className="text-slate-600 dark:text-stone-300 font-mono text-[11px]">
                       {item.revenue}
                     </span>
-                    <span className="font-semibold text-white font-mono">
+                    <span className="font-semibold text-slate-900 dark:text-white font-mono">
                       {item.share}%
                     </span>
                   </div>
                 </div>
 
                 {/* Hairline Progress bar */}
-                <div className="h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
+                <div className="h-1.5 w-full bg-[#F3F0E9] dark:bg-white/[0.06] rounded-full overflow-hidden">
                   <div
                     style={{ width: `${item.share}%`, backgroundColor: item.color }}
                     className="h-full rounded-full transition-all duration-500 shadow-sm"
@@ -171,10 +171,10 @@ export default function SalesOverviewChart() {
           </div>
         </div>
 
-        <div className="mt-6 p-3 rounded-lg bg-[#070e0a]/80 border border-white/[0.05] text-[11px] text-stone-300">
-          <div className="flex items-center justify-between text-stone-200 mb-1">
+        <div className="mt-6 p-3 rounded-lg bg-[#F3F0E9]/80 dark:bg-[#070e0a]/80 border border-slate-200 dark:border-white/[0.05] text-[11px] text-slate-600 dark:text-stone-300">
+          <div className="flex items-center justify-between text-slate-900 dark:text-stone-200 mb-1">
             <span className="font-medium">Chỉ số thanh khoản đồng hồ</span>
-            <span className="text-[#d4af37] font-semibold font-mono">98.2 / 100</span>
+            <span className="text-[#9a741e] dark:text-[#d4af37] font-semibold font-mono">98.2 / 100</span>
           </div>
           <span>Dòng Rolex Professional & Patek Nautilus duy trì vòng quay vốn nhanh nhất hệ thống.</span>
         </div>

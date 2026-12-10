@@ -22,7 +22,7 @@ router.get('/vnpay/ipn', vnpayIpn);
 
 // SePay VietQR Payment Automation Endpoints
 router.post('/sepay-webhook', handleSepayWebhook);
-router.get('/sepay-status/:orderCode', checkOrderPaymentStatus);
+router.get('/sepay-status/:orderCode', verifyToken, checkOrderPaymentStatus);
 router.post(
   '/sepay-reset/:orderCode',
   verifyToken,
