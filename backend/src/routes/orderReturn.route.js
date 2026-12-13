@@ -29,8 +29,8 @@ router.get('/exchange-serials', getExchangeSerials);
 // 4. Chi tiết phiếu đổi trả
 router.get('/:id', getReturnById);
 
-// 5. Bước 1: Khởi tạo phiếu đổi trả (Sale / Thu ngân)
-router.post('/', createReturn);
+// 5. Bước 1: Khởi tạo phiếu đổi trả (Sale / Thu ngân / KTV / Quản lý - Kho không có quyền)
+router.post('/', authorizePositions('manager', 'sales', 'cashier', 'technician'), createReturn);
 
 // 6. Bước 2: Thẩm định kỹ thuật & tính hao mòn (Technician / Manager)
 router.put('/:id/inspect', authorizePositions('manager', 'technician'), inspectReturn);

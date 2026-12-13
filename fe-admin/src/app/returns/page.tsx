@@ -140,6 +140,9 @@ interface ReturnItem {
   oldSerial?: SerialInfo;
   newSerial?: SerialInfo;
   newSerials?: SerialInfo[];
+  confirmedAtCounterSerials?: SerialInfo[];
+  pendingBringOutSerials?: SerialInfo[];
+  pendingReturnSerials?: SerialInfo[];
   technician?: AdminActor;
   approver?: AdminActor;
   warehouseStaff?: AdminActor;
@@ -192,6 +195,9 @@ function ReturnsManagementContent() {
   const [confirmNewSerial, setConfirmNewSerial] = useState<boolean>(true);
   const [confirmOldSerial, setConfirmOldSerial] = useState<boolean>(true);
   const [confirmCashierHandover, setConfirmCashierHandover] = useState<boolean>(true);
+  const [warehouseCheckedSerialIds, setWarehouseCheckedSerialIds] = useState<number[]>([]);
+  const [saleCheckedSerialIds, setSaleCheckedSerialIds] = useState<number[]>([]);
+  const [rejectedCheckedSerialIds, setRejectedCheckedSerialIds] = useState<number[]>([]);
   const [submittingComplete, setSubmittingComplete] = useState<boolean>(false);
 
   // Form states cho Khởi tạo phiếu mới
@@ -287,6 +293,29 @@ function ReturnsManagementContent() {
     },
     { debounceMs: 350 }
   );
+
+  // Fallback tự động đồng bộ mỗi 3 giây khi đang mở modal bàn giao (đề phòng SSE bị ngắt tạm thời)
+  useEffect(() => {
+    const activeReturnId = selectedReturn?.id;
+    if (!activeReturnId || (!isPosExchangeModalOpen && !isCompleteModalOpen)) return;
+    if (selectedReturn?.status === 'completed' || selectedReturn?.status === 'rejected') return;
+
+    const timer = setInterval(async () => {
+      try {
+        const res = await apiClient.get(`/returns/${activeReturnId}`);
+        if (res.data?.success && res.data?.data) {
+          const freshItem: ReturnItem = res.data.data;
+          setSelectedReturn((prev) =>
+            prev && prev.id === freshItem.id ? { ...prev, ...freshItem } : prev
+          );
+        }
+      } catch {
+        // silent fallback poll
+      }
+    }, 3000);
+
+    return () => clearInterval(timer);
+  }, [selectedReturn?.id, selectedReturn?.status, isPosExchangeModalOpen, isCompleteModalOpen]);
 
   useEffect(() => {
     fetchReturns();
@@ -551,6 +580,9 @@ function ReturnsManagementContent() {
     setConfirmNewSerial(true);
     setConfirmOldSerial(true);
     setConfirmCashierHandover(true);
+    setWarehouseCheckedSerialIds([]);
+    setSaleCheckedSerialIds([]);
+    setRejectedCheckedSerialIds([]);
     setIsCompleteModalOpen(true);
   };
 
@@ -588,6 +620,11 @@ function ReturnsManagementContent() {
         const updated = res.data.data;
         if (updated) {
           setSelectedReturn(updated);
+          if (step === 'sale_request_warehouse' || step === 'warehouse_receive_rejected_serials') {
+            setWarehouseCheckedSerialIds([]);
+            setSaleCheckedSerialIds([]);
+            setRejectedCheckedSerialIds([]);
+          }
           if (updated.status === 'completed') {
             setIsCompleteModalOpen(false);
             setIsPosExchangeModalOpen(false);
@@ -605,6 +642,9 @@ function ReturnsManagementContent() {
   // Mở Quầy POS Tạo Đơn Đổi Hàng (Sale)
   const handleOpenPosExchangeModal = async (item: ReturnItem) => {
     setSelectedReturn(item);
+    setWarehouseCheckedSerialIds([]);
+    setSaleCheckedSerialIds([]);
+    setRejectedCheckedSerialIds([]);
 
     let initialSerials =
       item.newSerialNumberIds && item.newSerialNumberIds.length > 0
@@ -837,7 +877,7 @@ function ReturnsManagementContent() {
       {/* Toast Feedback */}
       {feedback && (
         <div
-          className={`fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-lg shadow-2xl border text-sm transition-all duration-300 ${
+          className={`fixed top-5 right-5 z-[100] flex items-center gap-3 px-4 py-3 rounded-lg shadow-2xl border text-sm transition-all duration-300 ${
             feedback.type === 'success'
               ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200'
               : 'bg-rose-950/90 border-rose-500/40 text-rose-200'
@@ -944,17 +984,19 @@ function ReturnsManagementContent() {
             <option value="refund">Trả Hàng Hoàn Tiền</option>
           </select>
 
-          {/* Create Button */}
-          <button
-            onClick={() => {
-              setIsCreateModalOpen(true);
-              handleSearchExchangeSerials();
-            }}
-            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-[#d4af37] to-[#b8972e] text-black font-semibold text-xs uppercase tracking-wider rounded-lg shadow-md hover:brightness-110 transition"
-          >
-            <FontAwesomeIcon icon={faPlus} />
-            <span>Tạo Phiếu Đổi/Trả</span>
-          </button>
+          {/* Create Button - Kho không có quyền tạo phiếu đổi/trả */}
+          {(canCashierAction || canTechnicianAction) && (
+            <button
+              onClick={() => {
+                setIsCreateModalOpen(true);
+                handleSearchExchangeSerials();
+              }}
+              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-[#d4af37] to-[#b8972e] text-black font-semibold text-xs uppercase tracking-wider rounded-lg shadow-md hover:brightness-110 transition cursor-pointer"
+            >
+              <FontAwesomeIcon icon={faPlus} />
+              <span>Tạo Phiếu Đổi/Trả</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1455,7 +1497,16 @@ function ReturnsManagementContent() {
                 </div>
               )}
               <div className="pt-1 text-slate-400">
-                <span className="text-slate-500">Nhận xét kỹ thuật:</span> {selectedReturn.inspectionNote}
+                <span className="text-slate-500 block mb-1">Nhận xét kỹ thuật:</span>
+                <div className="space-y-1 whitespace-pre-line">
+                  {(selectedReturn.inspectionNote || '')
+                    .replace(/\s+(?=\[[A-ZÀ-Ỹ0-9\s/]+\]:)/g, '\n')
+                    .split(/\r?\n/)
+                    .filter((line) => line.trim())
+                    .map((line, idx) => (
+                      <div key={idx}>{line.trim()}</div>
+                    ))}
+                </div>
               </div>
             </div>
 
@@ -1658,6 +1709,38 @@ function ReturnsManagementContent() {
             <div className="space-y-4">
               {selectedReturn.returnType === 'exchange' ? (
                 <>
+                  {(() => {
+                    const allSelectedSerials =
+                      selectedReturn.newSerials && selectedReturn.newSerials.length > 0
+                        ? selectedReturn.newSerials
+                        : selectedReturn.newSerial
+                        ? [selectedReturn.newSerial]
+                        : [];
+                    const alreadyAtCounterSerials = selectedReturn.confirmedAtCounterSerials || [];
+                    const targetNewSerials = Array.isArray(selectedReturn.pendingBringOutSerials)
+                      ? selectedReturn.pendingBringOutSerials
+                      : allSelectedSerials;
+                    const pendingReturnSerials = selectedReturn.pendingReturnSerials || [];
+                    const toggleSerialCheck = (
+                      serialId: number,
+                      setter: React.Dispatch<React.SetStateAction<number[]>>
+                    ) => {
+                      setter((prev) =>
+                        prev.includes(serialId) ? prev.filter((id) => id !== serialId) : [...prev, serialId]
+                      );
+                    };
+                    const isWarehouseAllChecked =
+                      targetNewSerials.length === 0 ||
+                      targetNewSerials.every((s) => warehouseCheckedSerialIds.includes(Number(s.id)));
+                    const isSaleAllChecked =
+                      targetNewSerials.length === 0 ||
+                      targetNewSerials.every((s) => saleCheckedSerialIds.includes(Number(s.id)));
+                    const isRejectedAllChecked =
+                      pendingReturnSerials.length === 0 ||
+                      pendingReturnSerials.every((s) => rejectedCheckedSerialIds.includes(Number(s.id)));
+
+                    return (
+                      <>
                   {/* ==================== BƯỚC 1: SALE YÊU CẦU KHO ĐEM SERIAL MỚI RA QUẦY ==================== */}
                   <div className={`p-4 rounded-xl border transition ${
                     selectedReturn.saleRequestedWarehouseAt
@@ -1760,15 +1843,71 @@ function ReturnsManagementContent() {
                             <span>Đang chờ Bước 1: Nhân viên Sale gửi yêu cầu đem Serial mới ra quầy.</span>
                           </div>
                         ) : canWarehouseAction ? (
-                          <button
-                            type="button"
-                            disabled={submittingComplete}
-                            onClick={() => handleHandoverAction('warehouse_bring_new_serials')}
-                            className="w-full py-2 bg-gradient-to-r from-amber-600 to-amber-500 text-black font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
-                          >
-                            {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faBoxesStacked} />}
-                            <span>Kho Xác Nhận Đã Đem Đúng Serial Mới Ra Quầy</span>
-                          </button>
+                          <div className="space-y-2.5">
+                            {alreadyAtCounterSerials.length > 0 && (
+                              <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-700 dark:text-emerald-300">
+                                Đã có sẵn tại quầy từ đợt trước (không cần xuất lại):{' '}
+                                <span className="font-mono font-semibold">
+                                  {alreadyAtCounterSerials.map((s) => s.serialNumber).join(', ')}
+                                </span>
+                              </div>
+                            )}
+                            {targetNewSerials.length > 0 && (
+                              <div className="p-3 rounded-lg bg-white dark:bg-[#121824] border border-slate-200 dark:border-white/[0.06] space-y-2">
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="text-slate-600 dark:text-stone-300 font-medium">
+                                    Tích kiểm từng Serial trước khi bàn giao:
+                                  </span>
+                                  <span className={`font-mono font-semibold ${isWarehouseAllChecked ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                                    {targetNewSerials.filter((s) => warehouseCheckedSerialIds.includes(Number(s.id))).length}/{targetNewSerials.length} Serial
+                                  </span>
+                                </div>
+                                <div className="space-y-1.5">
+                                  {targetNewSerials.map((s) => {
+                                    const sid = Number(s.id);
+                                    const checked = warehouseCheckedSerialIds.includes(sid);
+                                    return (
+                                      <label
+                                        key={sid}
+                                        className={`flex items-center justify-between gap-2 p-2 rounded-lg border cursor-pointer transition ${
+                                          checked
+                                            ? 'bg-emerald-500/10 border-emerald-500/40 text-slate-900 dark:text-white'
+                                            : 'bg-slate-50 dark:bg-white/[0.02] border-slate-200 dark:border-white/[0.06] text-slate-700 dark:text-stone-300 hover:border-amber-500/40'
+                                        }`}
+                                      >
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                          <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={() => toggleSerialCheck(sid, setWarehouseCheckedSerialIds)}
+                                            className="w-4 h-4 rounded accent-amber-500 cursor-pointer shrink-0"
+                                          />
+                                          <div className="min-w-0">
+                                            <div className="font-mono font-semibold text-xs truncate">{s.serialNumber}</div>
+                                            <div className="text-[11px] text-slate-500 dark:text-stone-400 truncate">
+                                              {s.variant?.product?.name || 'Đồng hồ'}
+                                            </div>
+                                          </div>
+                                        </div>
+                                        <span className="text-[11px] font-mono text-amber-700 dark:text-amber-400 shrink-0">
+                                          {formatVND(s.variant?.price)}
+                                        </span>
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              disabled={submittingComplete || !isWarehouseAllChecked}
+                              onClick={() => handleHandoverAction('warehouse_bring_new_serials')}
+                              className="w-full py-2 bg-gradient-to-r from-amber-600 to-amber-500 text-black font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                            >
+                              {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faBoxesStacked} />}
+                              <span>Kho Xác Nhận Đã Đem Đúng Serial Mới Ra Quầy</span>
+                            </button>
+                          </div>
                         ) : (
                           <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2">
                             <FontAwesomeIcon icon={faLock} className="text-xs shrink-0" />
@@ -1814,15 +1953,71 @@ function ReturnsManagementContent() {
                             <span>Đang chờ Bước 2: Nhân viên Kho kiểm tra và đem Serial mới ra quầy.</span>
                           </div>
                         ) : canCashierAction ? (
-                          <button
-                            type="button"
-                            disabled={submittingComplete}
-                            onClick={() => handleHandoverAction('sale_receive_new_serials')}
-                            className="w-full py-2 bg-gradient-to-r from-cyan-600 via-blue-600 to-indigo-600 text-slate-900 dark:text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
-                          >
-                            {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faCheck} />}
-                            <span>Sale Xác Nhận Đã Nhận Đúng Serial Mới Từ Kho</span>
-                          </button>
+                          <div className="space-y-2.5">
+                            {alreadyAtCounterSerials.length > 0 && (
+                              <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-700 dark:text-emerald-300">
+                                Đã nhận sẵn tại quầy từ đợt trước:{' '}
+                                <span className="font-mono font-semibold">
+                                  {alreadyAtCounterSerials.map((s) => s.serialNumber).join(', ')}
+                                </span>
+                              </div>
+                            )}
+                            {targetNewSerials.length > 0 && (
+                              <div className="p-3 rounded-lg bg-white dark:bg-[#121824] border border-slate-200 dark:border-white/[0.06] space-y-2">
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="text-slate-600 dark:text-stone-300 font-medium">
+                                    Đối chiếu từng Serial đã nhận từ Kho:
+                                  </span>
+                                  <span className={`font-mono font-semibold ${isSaleAllChecked ? 'text-emerald-600 dark:text-emerald-400' : 'text-cyan-600 dark:text-cyan-400'}`}>
+                                    {targetNewSerials.filter((s) => saleCheckedSerialIds.includes(Number(s.id))).length}/{targetNewSerials.length} Serial
+                                  </span>
+                                </div>
+                                <div className="space-y-1.5">
+                                  {targetNewSerials.map((s) => {
+                                    const sid = Number(s.id);
+                                    const checked = saleCheckedSerialIds.includes(sid);
+                                    return (
+                                      <label
+                                        key={sid}
+                                        className={`flex items-center justify-between gap-2 p-2 rounded-lg border cursor-pointer transition ${
+                                          checked
+                                            ? 'bg-emerald-500/10 border-emerald-500/40 text-slate-900 dark:text-white'
+                                            : 'bg-slate-50 dark:bg-white/[0.02] border-slate-200 dark:border-white/[0.06] text-slate-700 dark:text-stone-300 hover:border-cyan-500/40'
+                                        }`}
+                                      >
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                          <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={() => toggleSerialCheck(sid, setSaleCheckedSerialIds)}
+                                            className="w-4 h-4 rounded accent-cyan-500 cursor-pointer shrink-0"
+                                          />
+                                          <div className="min-w-0">
+                                            <div className="font-mono font-semibold text-xs truncate">{s.serialNumber}</div>
+                                            <div className="text-[11px] text-slate-500 dark:text-stone-400 truncate">
+                                              {s.variant?.product?.name || 'Đồng hồ'}
+                                            </div>
+                                          </div>
+                                        </div>
+                                        <span className="text-[11px] font-mono text-cyan-700 dark:text-cyan-400 shrink-0">
+                                          {formatVND(s.variant?.price)}
+                                        </span>
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              disabled={submittingComplete || !isSaleAllChecked}
+                              onClick={() => handleHandoverAction('sale_receive_new_serials')}
+                              className="w-full py-2 bg-gradient-to-r from-cyan-600 via-blue-600 to-indigo-600 text-slate-900 dark:text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                            >
+                              {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faCheck} />}
+                              <span>Sale Xác Nhận Đã Nhận Đúng Serial Mới Từ Kho</span>
+                            </button>
+                          </div>
                         ) : (
                           <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2">
                             <FontAwesomeIcon icon={faLock} className="text-xs shrink-0" />
@@ -1915,6 +2110,78 @@ function ReturnsManagementContent() {
                       </div>
                     )}
                   </div>
+
+                  {/* ==================== THU HỒI SERIAL KHÁCH KHÔNG CHỌN VỀ KHO (NẾU CÓ ĐỔI Ý) ==================== */}
+                  {pendingReturnSerials.length > 0 && (
+                    <div className="p-4 rounded-xl border border-rose-500/35 bg-rose-950/15 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold bg-rose-600 text-white">
+                            !
+                          </span>
+                          <span className="text-xs font-semibold text-rose-700 dark:text-rose-300 uppercase tracking-wider">
+                            [Kho] Thu Hồi Serial Khách Không Chọn Về Lại Kho
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-mono font-semibold text-rose-700 dark:text-rose-400">
+                          {pendingReturnSerials.filter((s) => rejectedCheckedSerialIds.includes(Number(s.id))).length}/{pendingReturnSerials.length} Serial
+                        </span>
+                      </div>
+
+                      <div className="p-3 rounded-lg bg-white dark:bg-[#121824] border border-rose-500/20 space-y-1.5">
+                        {pendingReturnSerials.map((s) => {
+                          const sid = Number(s.id);
+                          const checked = rejectedCheckedSerialIds.includes(sid);
+                          return (
+                            <label
+                              key={sid}
+                              className={`flex items-center justify-between gap-2 p-2 rounded-lg border cursor-pointer transition ${
+                                checked
+                                  ? 'bg-emerald-500/10 border-emerald-500/40 text-slate-900 dark:text-white'
+                                  : 'bg-slate-50 dark:bg-white/[0.02] border-slate-200 dark:border-white/[0.06] text-slate-700 dark:text-stone-300 hover:border-rose-500/40'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={!canWarehouseAction}
+                                  onChange={() => toggleSerialCheck(sid, setRejectedCheckedSerialIds)}
+                                  className="w-4 h-4 rounded accent-rose-500 cursor-pointer shrink-0"
+                                />
+                                <div className="min-w-0">
+                                  <div className="font-mono font-semibold text-xs truncate">{s.serialNumber}</div>
+                                  <div className="text-[11px] text-slate-500 dark:text-stone-400 truncate">
+                                    {s.variant?.product?.name || 'Đồng hồ'}
+                                  </div>
+                                </div>
+                              </div>
+                              <span className="text-[11px] font-mono text-rose-600 dark:text-rose-400 shrink-0">
+                                Chờ cất lại kho
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+
+                      {canWarehouseAction ? (
+                        <button
+                          type="button"
+                          disabled={submittingComplete || !isRejectedAllChecked}
+                          onClick={() => handleHandoverAction('warehouse_receive_rejected_serials')}
+                          className="w-full py-2 bg-gradient-to-r from-rose-600 to-amber-600 text-white font-semibold rounded-lg text-xs hover:brightness-110 transition flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                        >
+                          {submittingComplete ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faBoxesStacked} />}
+                          <span>Kho Xác Nhận Đã Nhận Lại Serial Khách Không Chọn Vào Kho</span>
+                        </button>
+                      ) : (
+                        <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2">
+                          <FontAwesomeIcon icon={faLock} className="text-xs shrink-0" />
+                          <span>Chỉ <strong>Thủ Kho</strong> hoặc <strong>Quản Lý</strong> mới có quyền xác nhận thu hồi Serial vào kho.</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* ==================== BƯỚC 5: THU NGÂN THANH TOÁN (HỖ TRỢ TIỀN MẶT + CHUYỂN KHOẢN) ==================== */}
                   <div className={`p-4 rounded-xl border transition ${
@@ -2155,6 +2422,9 @@ function ReturnsManagementContent() {
                       </div>
                     )}
                   </div>
+                      </>
+                    );
+                  })()}
                 </>
               ) : (
                 /* ==================== QUY TRÌNH HOÀN TIỀN (REFUND) ==================== */
@@ -2984,10 +3254,40 @@ function ReturnsManagementContent() {
 
                       {/* Ghi chú thẩm định */}
                       <div className="pt-2 border-t border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-400">
-                        <span className="font-medium text-slate-300 block mb-0.5">Biên bản kiểm định máy cũ:</span>
-                        <p className="italic bg-slate-50 dark:bg-black/40 p-2 rounded border border-slate-200 dark:border-white/[0.04] text-slate-300">
-                          "{selectedReturn.inspectionNote || 'Tình trạng máy đạt chuẩn thu hồi theo quy định.'}"
-                        </p>
+                        <span className="font-medium text-slate-300 block mb-1">Biên bản kiểm định máy cũ:</span>
+                        <div className="bg-slate-50 dark:bg-black/40 p-2.5 rounded border border-slate-200 dark:border-white/[0.04] text-slate-300 space-y-1.5 max-h-52 overflow-y-auto">
+                          {(selectedReturn.inspectionNote || 'Tình trạng máy đạt chuẩn thu hồi theo quy định.')
+                            .replace(/\s+(?=\[[A-ZÀ-Ỹ0-9\s/]+\]:)/g, '\n')
+                            .split(/\r?\n/)
+                            .filter((line) => line.trim())
+                            .map((line, idx) => {
+                              const trimmed = line.trim();
+                              const tagMatch = trimmed.match(/^(\[[A-ZÀ-Ỹ0-9\s/]+\]:)\s*(.*)$/);
+                              if (!tagMatch) {
+                                return (
+                                  <div key={idx} className="italic text-slate-300">
+                                    {trimmed}
+                                  </div>
+                                );
+                              }
+                              const [, tag, rest] = tagMatch;
+                              const tagColor = tag.includes('SALE')
+                                ? 'text-sky-400'
+                                : tag.includes('THỦ KHO')
+                                ? 'text-amber-400'
+                                : tag.includes('THU NGÂN')
+                                ? 'text-emerald-400'
+                                : tag.includes('THU HỒI') || tag.includes('QUẢN LÝ')
+                                ? 'text-rose-400'
+                                : 'text-purple-400';
+                              return (
+                                <div key={idx} className="leading-relaxed">
+                                  <span className={`font-semibold ${tagColor}`}>{tag}</span>{' '}
+                                  <span className="text-slate-300">{rest}</span>
+                                </div>
+                              );
+                            })}
+                        </div>
                       </div>
 
                       <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
@@ -3576,40 +3876,115 @@ function ReturnsManagementContent() {
                       </div>
 
                       {/* Nút Sale xác nhận đã nhận máy từ Kho ngay trên POS (Bước 3) */}
-                      {selectedReturn.warehouseNewConfirmedAt && !selectedReturn.saleReceivedSerialAt && (
-                        <div className="p-3 rounded-lg bg-emerald-950/20 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-                            <FontAwesomeIcon icon={faCheckCircle} className="text-emerald-700 dark:text-emerald-400" />
-                            <span>
-                              Thủ kho đã đem đúng Serial mới ra quầy! Vui lòng đối chiếu sản phẩm và xác nhận:
-                            </span>
-                          </div>
-                          {canCashierAction ? (
-                            <button
-                              type="button"
-                              disabled={submittingComplete}
-                              onClick={async () => {
-                                await handleHandoverAction('sale_receive_new_serials', {
-                                  newSerialIds: posSelectedSerialIds.map(Number),
-                                });
-                              }}
-                              className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-slate-900 dark:text-white hover:brightness-110 transition flex items-center gap-1.5 shadow-md shadow-emerald-500/20 cursor-pointer"
-                            >
-                              {submittingComplete ? (
-                                <FontAwesomeIcon icon={faSpinner} spin />
-                              ) : (
-                                <FontAwesomeIcon icon={faCheck} />
+                      {selectedReturn.warehouseNewConfirmedAt && !selectedReturn.saleReceivedSerialAt && (() => {
+                        const posBringOutSerials = Array.isArray(selectedReturn.pendingBringOutSerials)
+                          ? selectedReturn.pendingBringOutSerials
+                          : selectedReturn.newSerials && selectedReturn.newSerials.length > 0
+                          ? selectedReturn.newSerials
+                          : selectedReturn.newSerial
+                          ? [selectedReturn.newSerial]
+                          : [];
+                        const posAlreadyAtCounter = selectedReturn.confirmedAtCounterSerials || [];
+                        const isPosSaleAllChecked =
+                          posBringOutSerials.length === 0 ||
+                          posBringOutSerials.every((s) => saleCheckedSerialIds.includes(Number(s.id)));
+
+                        return (
+                          <div className="p-3 rounded-lg bg-emerald-950/20 border border-emerald-500/30 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+                                <FontAwesomeIcon icon={faCheckCircle} className="text-emerald-700 dark:text-emerald-400" />
+                                <span>
+                                  Thủ kho đã đem đúng Serial mới ra quầy! Vui lòng tích kiểm từng Serial trước khi xác nhận:
+                                </span>
+                              </div>
+                              {posBringOutSerials.length > 0 && (
+                                <span className={`text-[11px] font-mono font-semibold ${isPosSaleAllChecked ? 'text-emerald-400' : 'text-amber-400'}`}>
+                                  {posBringOutSerials.filter((s) => saleCheckedSerialIds.includes(Number(s.id))).length}/{posBringOutSerials.length} Serial
+                                </span>
                               )}
-                              <span>Xác Nhận Đã Nhận Đúng Serial Từ Kho</span>
-                            </button>
-                          ) : (
-                            <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
-                              <FontAwesomeIcon icon={faLock} className="text-xs shrink-0" />
-                              <span>Đang chờ Nhân viên Bán hàng / Thu ngân nhận máy tại quầy</span>
                             </div>
-                          )}
-                        </div>
-                      )}
+
+                            {posAlreadyAtCounter.length > 0 && (
+                              <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-300">
+                                Đã nhận sẵn tại quầy từ đợt trước (không cần kiểm lại):{' '}
+                                <span className="font-mono font-semibold">
+                                  {posAlreadyAtCounter.map((s) => s.serialNumber).join(', ')}
+                                </span>
+                              </div>
+                            )}
+
+                            {posBringOutSerials.length > 0 && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                {posBringOutSerials.map((s) => {
+                                  const sid = Number(s.id);
+                                  const checked = saleCheckedSerialIds.includes(sid);
+                                  return (
+                                    <label
+                                      key={sid}
+                                      className={`flex items-center justify-between gap-2 p-2 rounded-lg border cursor-pointer transition ${
+                                        checked
+                                          ? 'bg-emerald-500/15 border-emerald-500/50 text-white'
+                                          : 'bg-white/5 border-white/10 text-stone-300 hover:border-emerald-500/40'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          disabled={!canCashierAction}
+                                          onChange={() =>
+                                            setSaleCheckedSerialIds((prev) =>
+                                              prev.includes(sid) ? prev.filter((id) => id !== sid) : [...prev, sid]
+                                            )
+                                          }
+                                          className="w-4 h-4 rounded accent-emerald-500 cursor-pointer shrink-0"
+                                        />
+                                        <div className="min-w-0">
+                                          <div className="font-mono font-semibold text-xs truncate">{s.serialNumber}</div>
+                                          <div className="text-[10px] text-stone-400 truncate">
+                                            {s.variant?.product?.name || 'Đồng hồ'}
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <span className="text-[11px] font-mono text-emerald-400 shrink-0">
+                                        {formatVND(s.variant?.price)}
+                                      </span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            <div className="flex justify-end">
+                              {canCashierAction ? (
+                                <button
+                                  type="button"
+                                  disabled={submittingComplete || !isPosSaleAllChecked}
+                                  onClick={async () => {
+                                    await handleHandoverAction('sale_receive_new_serials', {
+                                      newSerialIds: posSelectedSerialIds.map(Number),
+                                    });
+                                  }}
+                                  className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-slate-900 dark:text-white hover:brightness-110 transition flex items-center gap-1.5 shadow-md shadow-emerald-500/20 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                                >
+                                  {submittingComplete ? (
+                                    <FontAwesomeIcon icon={faSpinner} spin />
+                                  ) : (
+                                    <FontAwesomeIcon icon={faCheck} />
+                                  )}
+                                  <span>Xác Nhận Đã Nhận Đúng Serial Từ Kho</span>
+                                </button>
+                              ) : (
+                                <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                                  <FontAwesomeIcon icon={faLock} className="text-xs shrink-0" />
+                                  <span>Đang chờ Nhân viên Bán hàng / Thu ngân nhận máy tại quầy</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {/* Nút Kho xác nhận đã nhận máy cũ vào kho ngay trên POS (Bước 4) */}
                       {selectedReturn.saleReceivedSerialAt && !selectedReturn.warehouseOldConfirmedAt && (
@@ -3644,6 +4019,89 @@ function ReturnsManagementContent() {
                           )}
                         </div>
                       )}
+                      {/* Nút Kho xác nhận đã nhận lại Serial khách không chọn về kho ngay trên POS */}
+                      {selectedReturn.pendingReturnSerials && selectedReturn.pendingReturnSerials.length > 0 && (() => {
+                        const posPendingReturn = selectedReturn.pendingReturnSerials || [];
+                        const isPosRejectedAllChecked = posPendingReturn.every((s) =>
+                          rejectedCheckedSerialIds.includes(Number(s.id))
+                        );
+                        return (
+                          <div className="p-3 rounded-lg bg-rose-950/20 border border-rose-500/35 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-xs text-rose-300 flex items-center gap-2">
+                                <FontAwesomeIcon icon={faBoxesStacked} className="text-rose-400" />
+                                <span>
+                                  Khách đã đổi sang mẫu khác — Thủ kho cần xác nhận đã nhận lại Serial không chọn về kho:
+                                </span>
+                              </div>
+                              <span className="text-[11px] font-mono font-semibold text-rose-400">
+                                {posPendingReturn.filter((s) => rejectedCheckedSerialIds.includes(Number(s.id))).length}/{posPendingReturn.length} Serial
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                              {posPendingReturn.map((s) => {
+                                const sid = Number(s.id);
+                                const checked = rejectedCheckedSerialIds.includes(sid);
+                                return (
+                                  <label
+                                    key={sid}
+                                    className={`flex items-center justify-between gap-2 p-2 rounded-lg border cursor-pointer transition ${
+                                      checked
+                                        ? 'bg-emerald-500/15 border-emerald-500/50 text-white'
+                                        : 'bg-white/5 border-white/10 text-stone-300 hover:border-rose-500/40'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        disabled={!canWarehouseAction}
+                                        onChange={() =>
+                                          setRejectedCheckedSerialIds((prev) =>
+                                            prev.includes(sid) ? prev.filter((id) => id !== sid) : [...prev, sid]
+                                          )
+                                        }
+                                        className="w-4 h-4 rounded accent-rose-500 cursor-pointer shrink-0"
+                                      />
+                                      <div className="min-w-0">
+                                        <div className="font-mono font-semibold text-xs truncate">{s.serialNumber}</div>
+                                        <div className="text-[10px] text-stone-400 truncate">
+                                          {s.variant?.product?.name || 'Đồng hồ'}
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <span className="text-[10px] font-mono text-rose-400 shrink-0">Chờ cất kho</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                            <div className="flex justify-end">
+                              {canWarehouseAction ? (
+                                <button
+                                  type="button"
+                                  disabled={submittingComplete || !isPosRejectedAllChecked}
+                                  onClick={async () => {
+                                    await handleHandoverAction('warehouse_receive_rejected_serials');
+                                  }}
+                                  className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-rose-600 to-amber-600 text-white hover:brightness-110 transition flex items-center gap-1.5 shadow-md cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                                >
+                                  {submittingComplete ? (
+                                    <FontAwesomeIcon icon={faSpinner} spin />
+                                  ) : (
+                                    <FontAwesomeIcon icon={faCheck} />
+                                  )}
+                                  <span>Kho Xác Nhận Đã Nhận Lại Serial Khách Không Chọn Vào Kho</span>
+                                </button>
+                              ) : (
+                                <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-center gap-2">
+                                  <FontAwesomeIcon icon={faLock} className="text-xs shrink-0 text-amber-400" />
+                                  <span>Đang chờ Thủ kho thu hồi Serial khách không chọn về kho</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* THÔNG BÁO TIẾN TRÌNH RÀNG BUỘC (GUIDANCE BANNER) */}
@@ -3652,7 +4110,8 @@ function ReturnsManagementContent() {
                       const isStep2Done = !!selectedReturn.warehouseNewConfirmedAt;
                       const isStep3Done = !!selectedReturn.saleReceivedSerialAt;
                       const isStep4Done = !!selectedReturn.warehouseOldConfirmedAt;
-                      const isHandoverReady = isStep1Done && isStep2Done && isStep3Done && isStep4Done;
+                      const isRejectedReturned = !(selectedReturn.pendingReturnSerials && selectedReturn.pendingReturnSerials.length > 0);
+                      const isHandoverReady = isStep1Done && isStep2Done && isStep3Done && isStep4Done && isRejectedReturned;
 
                       return (
                         <>
@@ -3676,10 +4135,15 @@ function ReturnsManagementContent() {
                                       <strong>Chờ xác nhận Bước 3:</strong> Thủ kho đã đem máy ra, nhân viên Sale vui lòng kiểm tra thực tế và bấm{' '}
                                       <span className="text-emerald-700 dark:text-emerald-300 font-semibold">[Xác Nhận Đã Nhận Đúng Serial Từ Kho]</span>.
                                     </>
-                                  ) : (
+                                  ) : !isStep4Done ? (
                                     <>
                                       <strong>Chờ xác nhận Bước 4:</strong> Thủ kho tiếp nhận cỗ máy cũ từ khách trả về và bấm{' '}
                                       <span className="text-amber-700 dark:text-amber-300 font-semibold">[4. Thủ Kho Xác Nhận Đã Nhận Máy Cũ Vào Kho]</span>.
+                                    </>
+                                  ) : (
+                                    <>
+                                      <strong>Chờ thu hồi Serial khách không chọn:</strong> Thủ kho cần xác nhận đã nhận lại{' '}
+                                      <span className="text-rose-300 font-semibold">{selectedReturn.pendingReturnSerials?.map((s) => s.serialNumber).join(', ')}</span> về kho trước khi lên đơn.
                                     </>
                                   )}
                                 </span>

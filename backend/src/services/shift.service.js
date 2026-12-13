@@ -460,8 +460,22 @@ export const getShiftFinancialSummary = async (shiftId) => {
   const netCashChange = cashIn - cashOut;
   const expectedCashInDrawer = initialCash + netCashChange;
 
-  // Đếm đơn hàng bán lẻ và đơn dịch vụ kỹ thuật
-  const ordersCount = await Order.count({ where: { shiftId } });
+  // Lấy danh sách đơn hàng bán lẻ và phiếu dịch vụ kỹ thuật thuộc ca này
+  const orders = await Order.findAll({
+    where: { shiftId },
+    attributes: [
+      'id',
+      'orderCode',
+      'tongTienDonHang',
+      'paymentMethod',
+      'paymentStatus',
+      'orderStatus',
+      'banOnlineHoacOffline',
+      'createdAt',
+    ],
+    order: [['createdAt', 'DESC']],
+  });
+  const ordersCount = orders.length;
   const serviceTickets = await ServiceTicket.findAll({
     where: { cashierShiftId: shiftId, paymentStatus: 'paid' },
     attributes: ['id', 'ticketCode', 'customerName', 'finalAmount', 'paymentMethod', 'paidAt'],
@@ -487,6 +501,7 @@ export const getShiftFinancialSummary = async (shiftId) => {
     otherIn,
     totalRevenueInShift: cashIn + bankIn + cardIn + otherIn,
     ordersCount,
+    orders,
     serviceTicketsCount,
     serviceRevenue,
     serviceTickets,

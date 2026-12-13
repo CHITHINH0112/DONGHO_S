@@ -43,6 +43,24 @@ export const OrderReturn = sequelize.define('OrderReturn', {
     field: 'new_serial_number_ids',
     comment: 'Danh sách ID các Serial mới khách đổi sang [id1, id2, ...]',
   },
+  confirmedAtCounterSerialIds: {
+    type: DataTypes.JSON,
+    allowNull: true,
+    field: 'confirmed_at_counter_serial_ids',
+    comment: 'Danh sách ID Serial mới đã được Kho đem ra & Sale đã xác nhận đang ở quầy',
+  },
+  pendingBringOutSerialIds: {
+    type: DataTypes.JSON,
+    allowNull: true,
+    field: 'pending_bring_out_serial_ids',
+    comment: 'Danh sách ID Serial mới phát sinh thêm cần Kho đem ra quầy ở đợt hiện tại',
+  },
+  pendingReturnSerialIds: {
+    type: DataTypes.JSON,
+    allowNull: true,
+    field: 'pending_return_serial_ids',
+    comment: 'Danh sách ID Serial đã đem ra quầy nhưng khách không chọn, chờ Kho thu hồi về lại kho',
+  },
   reason: {
     type: DataTypes.TEXT,
     allowNull: false,

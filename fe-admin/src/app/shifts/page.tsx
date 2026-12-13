@@ -30,6 +30,10 @@ import {
   faCartShopping,
   faMagnifyingGlass,
   faFilter,
+  faEye,
+  faArrowUp,
+  faArrowDown,
+  faSpinner,
 } from '@fortawesome/free-solid-svg-icons';
 import apiClient from '@/lib/axios';
 import { useAdminAuth } from '@/context/AdminAuthContext';
@@ -75,6 +79,10 @@ interface FinancialSummary {
   otherIn: number;
   totalRevenueInShift: number;
   ordersCount: number;
+  orders?: any[];
+  serviceTicketsCount?: number;
+  serviceRevenue?: number;
+  serviceTickets?: any[];
   transactions: any[];
 }
 
@@ -135,6 +143,21 @@ export default function ShiftsPage() {
 
   // Detail Modal
   const [selectedShiftDetail, setSelectedShiftDetail] = useState<FinancialSummary | null>(null);
+  const [loadingShiftDetail, setLoadingShiftDetail] = useState(false);
+
+  const handleOpenShiftDetail = async (shiftId: number) => {
+    setLoadingShiftDetail(true);
+    try {
+      const res = await apiClient.get(`/shifts/${shiftId}`);
+      if (res.data?.success && res.data?.data) {
+        setSelectedShiftDetail(res.data.data);
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Không thể tải chi tiết dòng tiền của ca này');
+    } finally {
+      setLoadingShiftDetail(false);
+    }
+  };
 
   // Filter States for Shift History
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -1274,19 +1297,20 @@ export default function ShiftsPage() {
                   <th className="py-3.5 px-4 whitespace-nowrap text-center">Đếm Nhận Ca</th>
                   <th className="py-3.5 px-4 whitespace-nowrap text-right">Tiền Chốt Két</th>
                   <th className="py-3.5 px-4 whitespace-nowrap text-center">Trạng Thái</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap text-center">Chi Tiết</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-white/[0.04]">
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="text-center py-10 text-slate-600 dark:text-stone-400 whitespace-nowrap">
+                    <td colSpan={9} className="text-center py-10 text-slate-600 dark:text-stone-400 whitespace-nowrap">
                       <FontAwesomeIcon icon={faArrowsRotate} className="animate-spin text-lg text-[#9a741e] dark:text-[#d4af37] mb-2 block mx-auto" />
                       Đang tải nhật ký ca...
                     </td>
                   </tr>
                 ) : filteredShifts.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="text-center py-10 text-slate-500 dark:text-stone-500 whitespace-nowrap">
+                    <td colSpan={9} className="text-center py-10 text-slate-500 dark:text-stone-500 whitespace-nowrap">
                       {shiftHistory.length === 0
                         ? 'Chưa có ca làm việc nào được ghi nhận trong hệ thống'
                         : 'Không tìm thấy ca làm việc nào phù hợp với bộ lọc tìm kiếm'}
@@ -1407,6 +1431,17 @@ export default function ShiftsPage() {
                             Đã chốt ca
                           </span>
                         )}
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenShiftDetail(s.id)}
+                          disabled={loadingShiftDetail}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-[#d4af37]/15 text-[#9a741e] dark:text-[#d4af37] border border-[#d4af37]/30 hover:bg-[#d4af37]/25 transition cursor-pointer disabled:opacity-50"
+                        >
+                          <FontAwesomeIcon icon={loadingShiftDetail ? faSpinner : faEye} className={loadingShiftDetail ? 'animate-spin' : ''} />
+                          <span>Xem</span>
+                        </button>
                       </td>
                     </tr>
                   ))
@@ -2052,6 +2087,198 @@ export default function ShiftsPage() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            MODAL CHI TIẾT DÒNG TIỀN & ĐƠN HÀNG CỦA CA
+        ========================================================================= */}
+        {selectedShiftDetail && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+            <div className="luxury-card w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6 rounded-2xl border border-[#d4af37]/30 bg-white dark:bg-[#0d1219] space-y-5 shadow-2xl">
+              <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-white/[0.08] pb-4">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <FontAwesomeIcon icon={faCashRegister} className="text-[#d4af37]" />
+                    <span>Chi Tiết Dòng Tiền & Đơn Hàng — {getShiftDisplayName(selectedShiftDetail.shift)} (#{selectedShiftDetail.shift.id})</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-stone-400 mt-1">
+                    Thu ngân: <strong className="text-slate-900 dark:text-white">{selectedShiftDetail.shift.cashier?.name}</strong> •
+                    Mở: {new Date(selectedShiftDetail.shift.openedAt).toLocaleString('vi-VN')}
+                    {selectedShiftDetail.shift.closedAt ? ` • Chốt: ${new Date(selectedShiftDetail.shift.closedAt).toLocaleString('vi-VN')}` : ' • Đang mở'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedShiftDetail(null)}
+                  className="p-2 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/[0.06] cursor-pointer"
+                >
+                  <FontAwesomeIcon icon={faXmark} />
+                </button>
+              </div>
+
+              {/* Tổng quan thu chi két */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.06]">
+                  <div className="text-[11px] text-slate-500 dark:text-stone-400">Quỹ đầu ca</div>
+                  <div className="font-mono font-bold text-sm text-slate-900 dark:text-white mt-0.5">
+                    {formatVND(selectedShiftDetail.initialCash)}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+                  <div className="text-[11px] text-emerald-700 dark:text-emerald-300">Tiền mặt thu vào</div>
+                  <div className="font-mono font-bold text-sm text-emerald-700 dark:text-emerald-400 mt-0.5">
+                    + {formatVND(selectedShiftDetail.cashIn)}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25">
+                  <div className="text-[11px] text-rose-700 dark:text-rose-300">Tiền mặt chi ra</div>
+                  <div className="font-mono font-bold text-sm text-rose-700 dark:text-rose-400 mt-0.5">
+                    - {formatVND(selectedShiftDetail.cashOut)}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/25">
+                  <div className="text-[11px] text-sky-700 dark:text-sky-300">CK / VNPay / Thẻ</div>
+                  <div className="font-mono font-bold text-sm text-sky-700 dark:text-sky-400 mt-0.5">
+                    {formatVND((selectedShiftDetail.bankIn || 0) + (selectedShiftDetail.cardIn || 0) + (selectedShiftDetail.otherIn || 0))}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#d4af37]/10 border border-[#d4af37]/30">
+                  <div className="text-[11px] text-[#9a741e] dark:text-[#d4af37]">Két phải có / Chốt</div>
+                  <div className="font-mono font-bold text-sm text-[#9a741e] dark:text-[#d4af37] mt-0.5">
+                    {formatVND(selectedShiftDetail.expectedCashInDrawer)}
+                  </div>
+                </div>
+              </div>
+
+              {/* Bảng dòng tiền ra vào chi tiết */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-stone-300">
+                  Dòng Tiền Ra / Vào Chi Tiết ({selectedShiftDetail.transactions?.length || 0} giao dịch)
+                </h4>
+                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/[0.08]">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 dark:bg-white/[0.03] text-[10px] uppercase text-slate-500 dark:text-stone-400">
+                      <tr>
+                        <th className="py-2.5 px-3">Thời Gian</th>
+                        <th className="py-2.5 px-3">Loại</th>
+                        <th className="py-2.5 px-3">Phương Thức</th>
+                        <th className="py-2.5 px-3 text-right">Số Tiền</th>
+                        <th className="py-2.5 px-3">Nội Dung / Ghi Chú</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-white/[0.05]">
+                      {!selectedShiftDetail.transactions || selectedShiftDetail.transactions.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-6 text-center text-slate-500 dark:text-stone-500 italic">
+                            Chưa có giao dịch dòng tiền nào trong ca này.
+                          </td>
+                        </tr>
+                      ) : (
+                        selectedShiftDetail.transactions.map((tx: any) => (
+                          <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                            <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600 dark:text-stone-400 whitespace-nowrap">
+                              {new Date(tx.createdAt).toLocaleTimeString('vi-VN')}
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              {tx.transactionType === 'in' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-semibold">
+                                  <FontAwesomeIcon icon={faArrowDown} className="text-[9px]" /> Thu vào
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-400 text-[10px] font-semibold">
+                                  <FontAwesomeIcon icon={faArrowUp} className="text-[9px]" /> Chi ra
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700 dark:text-stone-300 whitespace-nowrap">
+                              {tx.paymentMethod === 'cash' ? 'Tiền mặt' : tx.paymentMethod === 'bank_transfer' ? 'Chuyển khoản' : tx.paymentMethod === 'vnpay' ? 'VNPay' : tx.paymentMethod}
+                            </td>
+                            <td className={`py-2.5 px-3 font-mono font-semibold text-right whitespace-nowrap ${tx.transactionType === 'in' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                              {tx.transactionType === 'in' ? '+' : '-'}{formatVND(tx.amount)}
+                            </td>
+                            <td className="py-2.5 px-3 text-[11px] text-slate-600 dark:text-stone-300">
+                              {tx.note || (tx.orderId ? `Đơn hàng #${tx.orderId}` : '—')}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Danh sách đơn hàng & phiếu dịch vụ trong ca */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-stone-300">
+                  Đơn Hàng & Phiếu Dịch Vụ Trong Ca ({(selectedShiftDetail.orders?.length || 0) + (selectedShiftDetail.serviceTickets?.length || 0)})
+                </h4>
+                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/[0.08]">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 dark:bg-white/[0.03] text-[10px] uppercase text-slate-500 dark:text-stone-400">
+                      <tr>
+                        <th className="py-2.5 px-3">Mã Đơn / Phiếu</th>
+                        <th className="py-2.5 px-3">Loại</th>
+                        <th className="py-2.5 px-3">Thanh Toán</th>
+                        <th className="py-2.5 px-3 text-right">Tổng Tiền</th>
+                        <th className="py-2.5 px-3">Thời Gian</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-white/[0.05]">
+                      {(!selectedShiftDetail.orders || selectedShiftDetail.orders.length === 0) &&
+                      (!selectedShiftDetail.serviceTickets || selectedShiftDetail.serviceTickets.length === 0) ? (
+                        <tr>
+                          <td colSpan={5} className="py-5 text-center text-slate-500 dark:text-stone-500 italic">
+                            Không có đơn hàng hoặc phiếu dịch vụ nào phát sinh trong ca này.
+                          </td>
+                        </tr>
+                      ) : (
+                        <>
+                          {(selectedShiftDetail.orders || []).map((ord: any) => (
+                            <tr key={`ord-${ord.id}`} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                              <td className="py-2 px-3 font-mono font-semibold text-[#9a741e] dark:text-[#d4af37]">
+                                #{ord.orderCode}
+                              </td>
+                              <td className="py-2 px-3 text-[11px] text-slate-600 dark:text-stone-300">
+                                {String(ord.orderCode || '').startsWith('ORD-EXC-') ? 'Đơn đổi hàng POS' : ord.banOnlineHoacOffline === 'offline' ? 'Đơn tại quầy POS' : 'Đơn Online'}
+                              </td>
+                              <td className="py-2 px-3 font-mono text-[11px] text-slate-600 dark:text-stone-300">
+                                {ord.paymentMethod}
+                              </td>
+                              <td className="py-2 px-3 font-mono font-semibold text-right text-slate-900 dark:text-white">
+                                {formatVND(ord.tongTienDonHang)}
+                              </td>
+                              <td className="py-2 px-3 font-mono text-[11px] text-slate-500 dark:text-stone-400">
+                                {new Date(ord.createdAt).toLocaleTimeString('vi-VN')}
+                              </td>
+                            </tr>
+                          ))}
+                          {(selectedShiftDetail.serviceTickets || []).map((st: any) => (
+                            <tr key={`st-${st.id}`} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                              <td className="py-2 px-3 font-mono font-semibold text-sky-600 dark:text-sky-400">
+                                #{st.ticketCode}
+                              </td>
+                              <td className="py-2 px-3 text-[11px] text-slate-600 dark:text-stone-300">
+                                Phiếu dịch vụ ({st.customerName})
+                              </td>
+                              <td className="py-2 px-3 font-mono text-[11px] text-slate-600 dark:text-stone-300">
+                                {st.paymentMethod}
+                              </td>
+                              <td className="py-2 px-3 font-mono font-semibold text-right text-slate-900 dark:text-white">
+                                {formatVND(st.finalAmount)}
+                              </td>
+                              <td className="py-2 px-3 font-mono text-[11px] text-slate-500 dark:text-stone-400">
+                                {st.paidAt ? new Date(st.paidAt).toLocaleTimeString('vi-VN') : '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </div>
         )}

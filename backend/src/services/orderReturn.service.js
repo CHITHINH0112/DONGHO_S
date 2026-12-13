@@ -18,6 +18,7 @@ import {
 import { recordAuditLog } from '../middlewares/audit.middleware.js';
 import { emitAdminEvent } from './realtime.service.js';
 import { requireConfirmedOpenShift } from './shift.service.js';
+import { checkAndRankUpUser } from './crm.service.js';
 
 /**
  * Helper: Kiểm tra mức khấu trừ (%) có nằm trong khung Min–Max tự duyệt của SystemSetting không
@@ -59,12 +60,18 @@ const populateNewSerials = async (returnItems) => {
   const items = isArray ? returnItems : [returnItems];
 
   const allSerialIds = new Set();
+  const addIds = (arr) => {
+    if (Array.isArray(arr)) arr.forEach((id) => allSerialIds.add(Number(id)));
+  };
   for (const item of items) {
     if (item.newSerialNumberIds && Array.isArray(item.newSerialNumberIds)) {
-      item.newSerialNumberIds.forEach((id) => allSerialIds.add(Number(id)));
+      addIds(item.newSerialNumberIds);
     } else if (item.newSerialNumberId) {
       allSerialIds.add(Number(item.newSerialNumberId));
     }
+    addIds(item.confirmedAtCounterSerialIds);
+    addIds(item.pendingBringOutSerialIds);
+    addIds(item.pendingReturnSerialIds);
   }
 
   if (allSerialIds.size > 0) {
@@ -86,21 +93,28 @@ const populateNewSerials = async (returnItems) => {
       ],
     });
     const serialMap = new Map(serials.map((s) => [s.id, s]));
+    const mapIds = (arr) => (Array.isArray(arr) ? arr.map((id) => serialMap.get(Number(id))).filter(Boolean) : []);
 
     for (const item of items) {
       if (item.newSerialNumberIds && Array.isArray(item.newSerialNumberIds) && item.newSerialNumberIds.length > 0) {
-        item.dataValues.newSerials = item.newSerialNumberIds
-          .map((id) => serialMap.get(Number(id)))
-          .filter(Boolean);
+        item.dataValues.newSerials = mapIds(item.newSerialNumberIds);
       } else if (item.newSerial) {
         item.dataValues.newSerials = [item.newSerial];
       } else {
         item.dataValues.newSerials = [];
       }
+      item.dataValues.confirmedAtCounterSerials = mapIds(item.confirmedAtCounterSerialIds);
+      item.dataValues.pendingBringOutSerials = Array.isArray(item.pendingBringOutSerialIds)
+        ? mapIds(item.pendingBringOutSerialIds)
+        : item.dataValues.newSerials;
+      item.dataValues.pendingReturnSerials = mapIds(item.pendingReturnSerialIds);
     }
   } else {
     for (const item of items) {
       item.dataValues.newSerials = item.newSerial ? [item.newSerial] : [];
+      item.dataValues.confirmedAtCounterSerials = [];
+      item.dataValues.pendingBringOutSerials = item.dataValues.newSerials;
+      item.dataValues.pendingReturnSerials = [];
     }
   }
 
@@ -599,6 +613,9 @@ export const getAvailableSerialsForExchange = async (variantId, search) => {
 
 const calculateProratedItemPaidPrice = (order, orderItemSerial, fallbackVariantPrice = 0) => {
   const rawPrice = Number(orderItemSerial?.orderItem?.giaSanPhamTaiLucDo || fallbackVariantPrice || 0);
+  if (String(order?.orderCode || '').startsWith('ORD-EXC-')) {
+    return rawPrice;
+  }
   const rawTotal = Number(order?.tongTienBanDau || 0);
   const finalTotal = Number(order?.tongTienDonHang || 0);
   const shippingFee = Number(order?.shippingFee || 0);
@@ -825,8 +842,8 @@ export const createReturnRequest = async ({
       ? `Phiếu đổi trả #${returnRecord.id} mới (chờ Quản lý duyệt)`
       : `Phiếu đổi trả #${returnRecord.id} mới (chờ KTV thẩm định)`,
     positions: directAutoDecision?.isAutoApproved
-      ? ['sales', 'warehouse', 'technician']
-      : ['technician', 'sales'],
+      ? ['sales', 'cashier', 'warehouse', 'technician']
+      : ['technician', 'sales', 'cashier'],
     actorAdminId: creatorId || null,
   });
 
@@ -942,8 +959,8 @@ export const inspectReturnRequest = async ({
       ? `Phiếu đổi trả #${returnId} tự động duyệt (${pct}% trong khung ${autoDecision.minPct}%–${autoDecision.maxPct}%)`
       : `KTV đã thẩm định phiếu đổi trả #${returnId} (chờ Manager duyệt)`,
     positions: autoDecision.isAutoApproved
-      ? ['sales', 'warehouse', 'technician']
-      : ['sales', 'technician'],
+      ? ['sales', 'cashier', 'warehouse', 'technician']
+      : ['sales', 'cashier', 'technician'],
     actorAdminId: technicianId || null,
   });
 
@@ -1004,7 +1021,7 @@ export const approveReturnRequest = async ({
       action: 'reinspect_requested',
       entityId: returnId,
       summary: `Quản lý yêu cầu KTV thẩm định lại phiếu #${returnId}`,
-      positions: ['technician', 'sales'],
+      positions: ['technician', 'sales', 'cashier'],
       actorAdminId: adminId || null,
     });
     return await getReturnDetail(returnId);
@@ -1022,7 +1039,7 @@ export const approveReturnRequest = async ({
       action: 'rejected',
       entityId: returnId,
       summary: `Phiếu đổi trả #${returnId} đã bị từ chối`,
-      positions: ['sales', 'technician'],
+      positions: ['sales', 'cashier', 'technician'],
       actorAdminId: adminId || null,
     });
     return await getReturnDetail(returnId);
@@ -1090,7 +1107,7 @@ export const approveReturnRequest = async ({
     action: 'approved',
     entityId: returnId,
     summary: `Quản lý đã duyệt phiếu đổi trả #${returnId}`,
-    positions: ['sales', 'warehouse', 'technician'],
+    positions: ['sales', 'cashier', 'warehouse', 'technician'],
     actorAdminId: adminId || null,
   });
 
@@ -1157,7 +1174,7 @@ export const completeReturnProcess = async ({
       error.statusCode = 403;
       throw error;
     }
-    if ((step === 'warehouse_bring_new_serials' || step === 'warehouse_receive_old_serial' || step === 'warehouse_confirm') && !isWarehouse) {
+    if ((step === 'warehouse_bring_new_serials' || step === 'warehouse_receive_old_serial' || step === 'warehouse_receive_rejected_serials' || step === 'warehouse_confirm') && !isWarehouse) {
       const error = new Error('Chỉ Thủ kho hoặc Quản lý mới có quyền duyệt thao tác kho này');
       error.statusCode = 403;
       throw error;
@@ -1371,16 +1388,16 @@ export const completeReturnProcess = async ({
       }
 
       for (const s of newSerials) {
-        if (s.status !== 'available' && s.status !== 'sold') {
+        if (s.status !== 'available' && s.status !== 'reserved' && s.status !== 'sold') {
           const error = new Error(`Serial ${s.serialNumber} không khả dụng (trạng thái: ${s.status})`);
           error.statusCode = 400;
           throw error;
         }
       }
 
-      // Đánh dấu các Serial mới đã bán
+      // Đánh dấu các Serial mới đã bán & giao tận tay khách hàng
       for (const s of newSerials) {
-        if (s.status === 'available') {
+        if (s.status === 'available' || s.status === 'reserved') {
           s.status = 'sold';
           s.location = 'customer';
           await s.save({ transaction: t });
@@ -1426,6 +1443,11 @@ export const completeReturnProcess = async ({
         );
 
         returnItem.exchangeOrderId = exchangeOrder.id;
+
+        // Cộng đúng giá trị sản phẩm mới vào tích lũy hạng thành viên (CRM)
+        if (returnItem.order?.userId && totalNewPrice > 0) {
+          await checkAndRankUpUser(returnItem.order.userId, totalNewPrice, t);
+        }
 
         // Tạo OrderItem & OrderItemSerial cho từng Serial mới
         for (const s of newSerials) {
@@ -1497,8 +1519,10 @@ export const completeReturnProcess = async ({
     // Helper: Kiểm tra điều kiện hoàn tất tự động
     const checkAndFinalizeOrder = async () => {
       const isExchange = returnItem.returnType === 'exchange';
+      const hasPendingReturn = Array.isArray(returnItem.pendingReturnSerialIds) && returnItem.pendingReturnSerialIds.length > 0;
+      const hasPendingBringOut = Array.isArray(returnItem.pendingBringOutSerialIds) && returnItem.pendingBringOutSerialIds.length > 0;
       const isReadyToComplete = isExchange
-        ? (returnItem.paymentSettledAt && returnItem.warehouseOldConfirmedAt && returnItem.warehouseNewConfirmedAt)
+        ? (returnItem.paymentSettledAt && returnItem.warehouseOldConfirmedAt && returnItem.warehouseNewConfirmedAt && returnItem.saleReceivedSerialAt && !hasPendingBringOut && !hasPendingReturn)
         : (returnItem.paymentSettledAt && returnItem.warehouseOldConfirmedAt);
 
       if (isReadyToComplete && returnItem.status !== 'completed') {
@@ -1556,36 +1580,95 @@ export const completeReturnProcess = async ({
         error.statusCode = 400;
         throw error;
       }
+      const prevIdsRaw = Array.isArray(returnItem.newSerialNumberIds) && returnItem.newSerialNumberIds.length > 0
+        ? returnItem.newSerialNumberIds
+        : (returnItem.newSerialNumberId ? [returnItem.newSerialNumberId] : []);
+      const prevAtCounterRaw = Array.isArray(returnItem.confirmedAtCounterSerialIds)
+        ? returnItem.confirmedAtCounterSerialIds
+        : (returnItem.saleReceivedSerialAt ? prevIdsRaw : []);
+      const prevAtCounterSet = new Set(prevAtCounterRaw.map(Number).filter((id) => !isNaN(id) && id > 0));
+      const existingPendingReturnSet = new Set(
+        (Array.isArray(returnItem.pendingReturnSerialIds) ? returnItem.pendingReturnSerialIds : [])
+          .map(Number)
+          .filter((id) => !isNaN(id) && id > 0)
+      );
+
       for (const s of newSerials) {
-        if (s.status !== 'available') {
+        const isAlreadyAtCounterForThisTicket = prevAtCounterSet.has(s.id) || existingPendingReturnSet.has(s.id);
+        if (s.status !== 'available' && !isAlreadyAtCounterForThisTicket) {
           const error = new Error(`Serial ${s.serialNumber} hiện không khả dụng trong kho`);
           error.statusCode = 400;
           throw error;
         }
       }
-      const prevIdsRaw = Array.isArray(returnItem.newSerialNumberIds) && returnItem.newSerialNumberIds.length > 0
-        ? returnItem.newSerialNumberIds
-        : (returnItem.newSerialNumberId ? [returnItem.newSerialNumberId] : []);
-      const prevSorted = [...new Set(prevIdsRaw.map(Number).filter((id) => !isNaN(id) && id > 0))].sort((a, b) => a - b);
-      const nextSorted = [...new Set(targetSerialIds)].sort((a, b) => a - b);
-      const hasSerialChanged =
-        prevSorted.length > 0 &&
-        (prevSorted.length !== nextSorted.length || prevSorted.some((id, idx) => id !== nextSorted[idx]));
+
+      const uniqueTargetIds = [...new Set(targetSerialIds)];
+      // Các máy đã có sẵn ở quầy từ đợt trước (cũng tính cả máy từng bị từ chối nhưng khách đổi ý chọn lại ngay tại quầy)
+      const keptAtCounterIds = uniqueTargetIds.filter((id) => prevAtCounterSet.has(id) || existingPendingReturnSet.has(id));
+      // Các máy hoàn toàn mới chưa từng đem ra quầy -> chỉ đưa nhóm này vào đợt yêu cầu mới
+      const toBringOutIds = uniqueTargetIds.filter((id) => !prevAtCounterSet.has(id) && !existingPendingReturnSet.has(id));
+      // Các máy đã đem ra quầy đợt trước nhưng nay khách không lấy nữa -> chờ Kho thu hồi lại
+      const newlyRejectedIds = [...prevAtCounterSet].filter((id) => !uniqueTargetIds.includes(id));
+      const nextPendingReturnIds = [
+        ...new Set([
+          ...[...existingPendingReturnSet].filter((id) => !uniqueTargetIds.includes(id)),
+          ...newlyRejectedIds,
+        ]),
+      ];
+
+      // Nếu khách đổi ý chọn lại Serial đang nằm sẵn ở quầy (từng bị từ chối ở bước trước), khôi phục trạng thái giữ chỗ tại quầy
+      const reselectedFromCounterIds = uniqueTargetIds.filter((id) => existingPendingReturnSet.has(id));
+      if (reselectedFromCounterIds.length > 0) {
+        await SerialNumber.update(
+          {
+            status: 'reserved',
+            location: 'showroom',
+            note: `[GIỮ CHỖ TẠI QUẦY ĐỔI TRẢ] Phiếu #${returnItem.id}`,
+          },
+          { where: { id: reselectedFromCounterIds }, transaction: t }
+        );
+      }
+
+      // Khóa tạm các Serial khách từ chối ở quầy sang 'returned_to_warehouse' cho đến khi Kho xác nhận cất lại vào kho
+      if (newlyRejectedIds.length > 0) {
+        await SerialNumber.update(
+          {
+            status: 'returned_to_warehouse',
+            location: 'showroom',
+            note: `[CHỜ KHO THU HỒI TỪ QUẦY ĐỔI TRẢ] Phiếu #${returnItem.id}`,
+          },
+          { where: { id: newlyRejectedIds }, transaction: t }
+        );
+      }
 
       const totalNewPrice = newSerials.reduce((sum, s) => sum + Number(s.variant?.price || 0), 0);
       const creditAmount = Number(returnItem.soTienSauTruPhi || 0);
-      returnItem.newSerialNumberId = targetSerialIds[0];
-      returnItem.newSerialNumberIds = targetSerialIds;
+      returnItem.newSerialNumberId = uniqueTargetIds[0];
+      returnItem.newSerialNumberIds = uniqueTargetIds;
+      returnItem.confirmedAtCounterSerialIds = keptAtCounterIds;
+      returnItem.pendingBringOutSerialIds = toBringOutIds;
+      returnItem.pendingReturnSerialIds = nextPendingReturnIds;
       returnItem.soTienBuThemNeuCan = totalNewPrice - creditAmount;
       returnItem.saleRequestedWarehouseAt = new Date();
 
       const serialsStr = newSerials.map((s) => s.serialNumber).join(', ');
-      let noteAppend = `[SALE]: Đã chọn ${newSerials.length} cỗ máy mới [${serialsStr}] và gửi yêu cầu thủ kho đem ra quầy.`;
+      let noteAppend = `[SALE]: Đã chốt ${newSerials.length} cỗ máy mới [${serialsStr}].`;
 
-      if (hasSerialChanged && (returnItem.warehouseNewConfirmedAt || returnItem.saleReceivedSerialAt)) {
+      if (toBringOutIds.length > 0 && (returnItem.warehouseNewConfirmedAt || returnItem.saleReceivedSerialAt || prevAtCounterSet.size > 0)) {
+        const toBringNames = newSerials.filter((s) => toBringOutIds.includes(s.id)).map((s) => s.serialNumber).join(', ');
+        const keptNames = newSerials.filter((s) => keptAtCounterIds.includes(s.id)).map((s) => s.serialNumber).join(', ');
         returnItem.warehouseNewConfirmedAt = null;
         returnItem.saleReceivedSerialAt = null;
-        noteAppend += `\n[HỆ THỐNG]: Do danh sách Serial mới thay đổi, đã tự động đặt lại Bước 2 (Kho xuất máy mới) và Bước 3 (Sale nhận máy mới) để đối chiếu lại.`;
+        noteAppend += `\n[HỆ THỐNG]: Đợt mới chỉ yêu cầu Kho xuất thêm [${toBringNames}].${keptNames ? ` (Giữ nguyên tại quầy từ đợt trước: [${keptNames}])` : ''}`;
+      }
+      if (newlyRejectedIds.length > 0) {
+        const rejectedSerialRows = await SerialNumber.findAll({
+          where: { id: newlyRejectedIds },
+          attributes: ['serialNumber'],
+          transaction: t,
+        });
+        const rejStr = rejectedSerialRows.map((s) => s.serialNumber).join(', ');
+        noteAppend += `\n[THU HỒI]: Khách không chọn [${rejStr}], yêu cầu Thủ kho xác nhận nhận lại vào kho.`;
       }
 
       returnItem.inspectionNote = `${returnItem.inspectionNote || ''}\n${noteAppend}`.trim();
@@ -1599,6 +1682,30 @@ export const completeReturnProcess = async ({
         const error = new Error('Chưa thể xuất máy ra quầy vì nhân viên Sale chưa gửi yêu cầu chọn cỗ máy mới (Bước 1)');
         error.statusCode = 400;
         throw error;
+      }
+      const bringOutIds =
+        Array.isArray(returnItem.pendingBringOutSerialIds) && returnItem.pendingBringOutSerialIds.length > 0
+          ? returnItem.pendingBringOutSerialIds.map(Number)
+          : Array.isArray(returnItem.newSerialNumberIds) && returnItem.newSerialNumberIds.length > 0
+          ? returnItem.newSerialNumberIds.map(Number)
+          : returnItem.newSerialNumberId
+          ? [Number(returnItem.newSerialNumberId)]
+          : [];
+      if (bringOutIds.length > 0) {
+        await SerialNumber.update(
+          {
+            status: 'reserved',
+            location: 'showroom',
+            note: `[KHO ĐEM RA QUẦY ĐỔI TRẢ] Phiếu #${returnItem.id} - Thủ kho #${staffId}`,
+          },
+          {
+            where: {
+              id: bringOutIds,
+              status: { [Op.in]: ['available', 'reserved'] },
+            },
+            transaction: t,
+          }
+        );
       }
       returnItem.warehouseStaffId = staffId;
       returnItem.warehouseNewConfirmedAt = new Date();
@@ -1616,7 +1723,54 @@ export const completeReturnProcess = async ({
         throw error;
       }
       returnItem.saleReceivedSerialAt = new Date();
+      const targetAll = Array.isArray(returnItem.newSerialNumberIds) && returnItem.newSerialNumberIds.length > 0
+        ? returnItem.newSerialNumberIds.map(Number)
+        : (returnItem.newSerialNumberId ? [Number(returnItem.newSerialNumberId)] : []);
+      const prevCounter = Array.isArray(returnItem.confirmedAtCounterSerialIds)
+        ? returnItem.confirmedAtCounterSerialIds.map(Number)
+        : [];
+      const pendingBring = Array.isArray(returnItem.pendingBringOutSerialIds)
+        ? returnItem.pendingBringOutSerialIds.map(Number)
+        : targetAll;
+      returnItem.confirmedAtCounterSerialIds = [...new Set([...prevCounter, ...pendingBring])].filter((id) =>
+        targetAll.includes(id)
+      );
+      returnItem.pendingBringOutSerialIds = [];
       returnItem.inspectionNote = `${returnItem.inspectionNote || ''}\n[SALE]: Đã kiểm tra đối chiếu nắp đáy và xác nhận nhận đúng Serial mới từ kho bàn giao.`.trim();
+      await checkAndFinalizeOrder();
+      await returnItem.save({ transaction: t });
+      return;
+    }
+
+    // BƯỚC D2: THỦ KHO XÁC NHẬN ĐÃ NHẬN LẠI SERIAL KHÁCH KHÔNG CHỌN (DO ĐỔI SANG MẪU KHÁC) VÀO KHO
+    if (step === 'warehouse_receive_rejected_serials') {
+      const pendingReturnIds = Array.isArray(returnItem.pendingReturnSerialIds)
+        ? returnItem.pendingReturnSerialIds.map(Number).filter((id) => !isNaN(id) && id > 0)
+        : [];
+      if (pendingReturnIds.length === 0) {
+        const error = new Error('Không có Serial nào đang chờ thu hồi về kho.');
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const rejectedRows = await SerialNumber.findAll({
+        where: { id: pendingReturnIds },
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
+
+      for (const s of rejectedRows) {
+        s.status = 'available';
+        s.location = 'warehouse';
+        s.note = `[KHO ĐÃ THU HỒI TỪ QUẦY ĐỔI TRẢ] Phiếu #${returnItem.id} - Thủ kho #${staffId}`;
+        await s.save({ transaction: t });
+      }
+
+      const rejNames = rejectedRows.map((s) => s.serialNumber).join(', ');
+      returnItem.warehouseStaffId = staffId;
+      returnItem.pendingReturnSerialIds = [];
+      returnItem.inspectionNote = `${returnItem.inspectionNote || ''}\n[THỦ KHO]: Đã đối chiếu và nhận lại Serial khách không chọn [${rejNames}] cất vào kho an toàn.`.trim();
+
       await checkAndFinalizeOrder();
       await returnItem.save({ transaction: t });
       return;
@@ -1656,6 +1810,24 @@ export const completeReturnProcess = async ({
     if (step === 'cashier_settle_payment' || step === 'cashier_payment') {
       if (returnItem.returnType === 'exchange' && !returnItem.warehouseOldConfirmedAt) {
         const error = new Error('Chưa thể thanh toán xuất đơn đổi vì Thủ kho chưa xác nhận đã thu hồi cỗ máy cũ của khách về kho (Bước 4)');
+        error.statusCode = 400;
+        throw error;
+      }
+      if (
+        returnItem.returnType === 'exchange' &&
+        ((Array.isArray(returnItem.pendingBringOutSerialIds) && returnItem.pendingBringOutSerialIds.length > 0) ||
+          !returnItem.saleReceivedSerialAt)
+      ) {
+        const error = new Error('Chưa thể thanh toán vì vẫn còn Serial mới chưa hoàn tất xuất kho & Sale xác nhận nhận máy (Bước 2 - Bước 3).');
+        error.statusCode = 400;
+        throw error;
+      }
+      if (
+        returnItem.returnType === 'exchange' &&
+        Array.isArray(returnItem.pendingReturnSerialIds) &&
+        returnItem.pendingReturnSerialIds.length > 0
+      ) {
+        const error = new Error('Chưa thể thanh toán xuất đơn vì Thủ kho chưa xác nhận đã nhận lại Serial khách không chọn về kho.');
         error.statusCode = 400;
         throw error;
       }
@@ -1753,6 +1925,7 @@ export const completeReturnProcess = async ({
       cashier_settle_payment: 'Thu ngân xác nhận chi tiền / thu tiền bù chênh lệch',
       cashier_call_warehouse_for_refund: 'Thu ngân chi tiền hoàn trả và gọi thủ kho ra quầy nhận máy',
       warehouse_receive_old_serial: 'Thủ kho xác nhận đã nhận cỗ máy cũ và cất vào kho an toàn',
+      warehouse_receive_rejected_serials: 'Thủ kho xác nhận đã nhận lại Serial khách không chọn cất vào kho',
       warehouse_bring_new_serials: 'Thủ kho xuất cỗ máy mới ra quầy bàn giao cho Sale',
       sale_receive_new_serials: 'Sale kiểm tra nắp đáy và xác nhận nhận đúng Serial mới từ kho',
       cashier_handover: 'Thu ngân trao cỗ máy mới tận tay khách hàng',
@@ -1776,21 +1949,21 @@ export const completeReturnProcess = async ({
     action: `step_${step}`,
     entityId: returnId,
     summary: `Cập nhật bước đổi trả phiếu #${returnId}`,
-    positions: ['sales', 'warehouse', 'technician'],
+    positions: ['sales', 'cashier', 'warehouse', 'technician'],
     actorAdminId: staffId || null,
   });
   emitAdminEvent({
     topic: 'inventory',
     action: 'return_synced',
     entityId: returnId,
-    positions: ['warehouse', 'sales'],
+    positions: ['warehouse', 'sales', 'cashier'],
     actorAdminId: staffId || null,
   });
   emitAdminEvent({
     topic: 'orders',
     action: 'return_synced',
     entityId: returnId,
-    positions: ['sales'],
+    positions: ['sales', 'cashier'],
     actorAdminId: staffId || null,
   });
 
@@ -1864,6 +2037,16 @@ export const finalizePosExchange = async ({
       error.statusCode = 400;
       throw error;
     }
+    if (Array.isArray(returnItem.pendingBringOutSerialIds) && returnItem.pendingBringOutSerialIds.length > 0) {
+      const error = new Error('Vẫn còn Serial mới chưa hoàn tất xuất kho & Sale xác nhận nhận máy (Bước 2 - Bước 3).');
+      error.statusCode = 400;
+      throw error;
+    }
+    if (Array.isArray(returnItem.pendingReturnSerialIds) && returnItem.pendingReturnSerialIds.length > 0) {
+      const error = new Error('Thủ kho chưa xác nhận đã thu hồi Serial khách không chọn về lại kho.');
+      error.statusCode = 400;
+      throw error;
+    }
 
     // Kiểm tra danh sách Serial mới do Sale chọn tại quầy
     let targetSerialIds = [];
@@ -1900,8 +2083,15 @@ export const finalizePosExchange = async ({
       throw error;
     }
 
+    const allowedReservedIds = new Set([
+      ...(Array.isArray(returnItem.confirmedAtCounterSerialIds) ? returnItem.confirmedAtCounterSerialIds.map(Number) : []),
+      ...(Array.isArray(returnItem.newSerialNumberIds) ? returnItem.newSerialNumberIds.map(Number) : []),
+      ...(returnItem.newSerialNumberId ? [Number(returnItem.newSerialNumberId)] : []),
+    ]);
+
     for (const s of newSerials) {
-      if (s.status !== 'available') {
+      const isReservedForThisTicket = s.status === 'reserved' && allowedReservedIds.has(Number(s.id));
+      if (s.status !== 'available' && !isReservedForThisTicket) {
         const error = new Error(`Serial ${s.serialNumber} không khả dụng hoặc đã xuất bán`);
         error.statusCode = 400;
         throw error;
@@ -2121,10 +2311,16 @@ export const finalizePosExchange = async ({
       }
     );
 
-    // 6. Cập nhật phiếu đổi trả
+    // 6. Cập nhật phiếu đổi trả & Cộng giá trị sản phẩm mới vào hạng thành viên (CRM)
+    if (returnItem.order?.userId && totalNewPrice > 0) {
+      await checkAndRankUpUser(returnItem.order.userId, totalNewPrice, t);
+    }
+
     returnItem.saleRequestedWarehouseAt = returnItem.saleRequestedWarehouseAt || new Date();
     returnItem.warehouseNewConfirmedAt = new Date();
     returnItem.saleReceivedSerialAt = new Date();
+    returnItem.pendingBringOutSerialIds = [];
+    returnItem.pendingReturnSerialIds = [];
     returnItem.cashierStaffId = staffId;
     returnItem.paymentSettledAt = new Date();
     returnItem.warehouseOldConfirmedAt = new Date();
@@ -2156,27 +2352,27 @@ export const finalizePosExchange = async ({
     action: 'pos_exchange_completed',
     entityId: returnId,
     summary: `Hoàn tất đổi trả quầy POS phiếu #${returnId}`,
-    positions: ['sales', 'warehouse', 'technician'],
+    positions: ['sales', 'cashier', 'warehouse', 'technician'],
     actorAdminId: staffId || null,
   });
   emitAdminEvent({
     topic: 'inventory',
     action: 'return_completed',
     entityId: returnId,
-    positions: ['warehouse', 'sales'],
+    positions: ['warehouse', 'sales', 'cashier'],
     actorAdminId: staffId || null,
   });
   emitAdminEvent({
     topic: 'orders',
     action: 'exchange_created',
     entityId: returnId,
-    positions: ['sales', 'warehouse'],
+    positions: ['sales', 'cashier', 'warehouse'],
     actorAdminId: staffId || null,
   });
   emitAdminEvent({
     topic: 'shifts',
     action: 'updated',
-    positions: ['sales'],
+    positions: ['sales', 'cashier'],
     actorAdminId: staffId || null,
   });
 
