@@ -32,6 +32,7 @@ import {
   faFolderOpen,
   faAnglesLeft,
   faStar,
+  faCreditCard,
 } from '@fortawesome/free-solid-svg-icons';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useRealtimeSync } from '@/context/AdminRealtimeContext';
@@ -139,6 +140,11 @@ export default function AdminSidebar({
           name: 'Quản Lý Ca Thu Ngân',
           href: '/shifts',
           icon: faCashRegister,
+        },
+        {
+          name: 'Đối Soát VNPay',
+          href: '/vnpay',
+          icon: faCreditCard,
         },
       ],
     },

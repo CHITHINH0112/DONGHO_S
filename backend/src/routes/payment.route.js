@@ -6,6 +6,8 @@ import {
   handleSepayWebhook,
   checkOrderPaymentStatus,
   resetOrderPaymentStatus,
+  getVNPayTransactions,
+  checkVNPayStatusByRef,
 } from '../controllers/payment.controller.js';
 import {
   verifyToken,
@@ -19,6 +21,14 @@ const router = express.Router();
 router.post('/vnpay/create-url', verifyToken, createVNPayUrl);
 router.get('/vnpay/callback', vnpayReturn);
 router.get('/vnpay/ipn', vnpayIpn);
+router.get('/vnpay/status-by-ref/:txnRef', verifyToken, checkVNPayStatusByRef);
+router.get(
+  '/vnpay/transactions',
+  verifyToken,
+  authorizeRoles('admin', 'staff'),
+  authorizePositions('manager', 'sales', 'cashier'),
+  getVNPayTransactions
+);
 
 // SePay VietQR Payment Automation Endpoints
 router.post('/sepay-webhook', handleSepayWebhook);

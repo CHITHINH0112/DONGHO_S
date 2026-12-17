@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import querystring from 'qs';
 import { Op } from 'sequelize';
-import { sequelize, Order, PaymentTransaction } from '../models/index.js';
+import { sequelize, Order, PaymentTransaction, ServiceTicket, OrderReturn, CashierShift } from '../models/index.js';
 import { emitAdminEvent } from './realtime.service.js';
 
 function sortObject(obj) {
@@ -22,6 +22,8 @@ function sortObject(obj) {
 
 export const createPaymentUrl = ({
   orderId,
+  targetType = 'order',
+  targetId = null,
   amount,
   orderInfo = 'Thanh toan don hang dong ho luxury',
   ipAddr = '127.0.0.1',
@@ -50,8 +52,10 @@ export const createPaymentUrl = ({
   const currCode = 'VND';
 
   // vnp_TxnRef bắt buộc phải DUY NHẤT trong ngày cho mỗi lần tạo phiên trên VNPay.
-  // Gắn thêm timestamp để mỗi lần bấm thanh toán/thanh toán lại đều không bị VNPay báo lỗi code=01 (đã quá thời gian hoặc đang xử lý).
-  const txnRef = `${orderId}_${Date.now()}`;
+  const resolvedId = targetId || orderId;
+  const prefix =
+    targetType === 'service_ticket' ? 'SRV-' : targetType === 'order_return' ? 'RET-' : '';
+  const txnRef = `${prefix}${resolvedId}_${Date.now()}`;
 
   // Chuẩn hóa orderInfo thành ASCII không dấu để tránh sai lệch ký tự đặc biệt
   const cleanOrderInfo = (orderInfo || `Thanh toan don hang ${orderId}`)
@@ -114,11 +118,97 @@ export const verifyReturnUrl = async (vnp_Params) => {
   const txnStatusOk = !vnp_Params['vnp_TransactionStatus'] || vnp_Params['vnp_TransactionStatus'] === '00';
   const isSuccess = hashMatch && tmnMatch && txnStatusOk && vnp_Params['vnp_ResponseCode'] === '00';
   const rawTxnRef = String(vnp_Params['vnp_TxnRef'] || '');
-  const orderId = rawTxnRef.includes('_') ? rawTxnRef.split('_')[0] : rawTxnRef;
+  const baseRef = rawTxnRef.includes('_') ? rawTxnRef.split('_')[0] : rawTxnRef;
+  const isServiceTicket = baseRef.startsWith('SRV-');
+  const isOrderReturn = baseRef.startsWith('RET-');
+  const orderId = isServiceTicket || isOrderReturn ? baseRef.replace(/^(SRV-|RET-)/, '') : baseRef;
   const paidAmountVND = Number(vnp_Params['vnp_Amount'] || 0) / 100;
 
   let matchedOrder = null;
-  if (isSuccess && orderId) {
+  if (isSuccess && isServiceTicket && orderId) {
+    const transaction = await sequelize.transaction();
+    try {
+      const ticket = await ServiceTicket.findByPk(Number(orderId), { transaction, lock: transaction.LOCK.UPDATE });
+      const openShift = await CashierShift.findOne({
+        where: { status: 'open' },
+        order: [['id', 'DESC']],
+        transaction,
+      });
+      const vnpTxNo = vnp_Params['vnp_TransactionNo'] || `VNP-${Date.now()}`;
+      if (ticket) {
+        await PaymentTransaction.findOrCreate({
+          where: {
+            repairTicketId: ticket.id,
+            referenceCode: vnpTxNo,
+          },
+          defaults: {
+            repairTicketId: ticket.id,
+            shiftId: ticket.cashierShiftId || openShift?.id || null,
+            transactionType: 'in',
+            paymentMethod: 'vnpay',
+            amount: paidAmountVND,
+            referenceCode: vnpTxNo,
+            note: `Thanh toán Dịch vụ #${ticket.ticketCode} qua VNPay Sandbox - Mã GD: ${vnpTxNo} [REF:${rawTxnRef}]`,
+          },
+          transaction,
+        });
+      }
+      await transaction.commit();
+      emitAdminEvent({
+        topic: 'warranties',
+        action: 'vnpay_paid',
+        entityId: Number(orderId),
+        summary: `Phiếu dịch vụ #${ticket?.ticketCode || orderId} đã thanh toán VNPay`,
+        positions: ['sales', 'cashier', 'technician'],
+        meta: { txnRef: rawTxnRef, transactionNo: vnpTxNo, amount: paidAmountVND },
+      });
+    } catch (txErr) {
+      if (transaction && !transaction.finished) await transaction.rollback().catch(() => {});
+      throw txErr;
+    }
+  } else if (isSuccess && isOrderReturn && orderId) {
+    const transaction = await sequelize.transaction();
+    try {
+      const retItem = await OrderReturn.findByPk(Number(orderId), { transaction, lock: transaction.LOCK.UPDATE });
+      const openShift = await CashierShift.findOne({
+        where: { status: 'open' },
+        order: [['id', 'DESC']],
+        transaction,
+      });
+      const vnpTxNo = vnp_Params['vnp_TransactionNo'] || `VNP-${Date.now()}`;
+      if (retItem) {
+        await PaymentTransaction.findOrCreate({
+          where: {
+            orderReturnId: retItem.id,
+            referenceCode: vnpTxNo,
+          },
+          defaults: {
+            orderId: retItem.orderId,
+            orderReturnId: retItem.id,
+            shiftId: openShift?.id || null,
+            transactionType: 'in',
+            paymentMethod: 'vnpay',
+            amount: paidAmountVND,
+            referenceCode: vnpTxNo,
+            note: `Thanh toán Đổi trả #${retItem.id} qua VNPay Sandbox - Mã GD: ${vnpTxNo} [REF:${rawTxnRef}]`,
+          },
+          transaction,
+        });
+      }
+      await transaction.commit();
+      emitAdminEvent({
+        topic: 'returns',
+        action: 'vnpay_paid',
+        entityId: Number(orderId),
+        summary: `Phiếu đổi trả #${orderId} đã thanh toán VNPay`,
+        positions: ['sales', 'cashier', 'warehouse'],
+        meta: { txnRef: rawTxnRef, transactionNo: vnpTxNo, amount: paidAmountVND },
+      });
+    } catch (txErr) {
+      if (transaction && !transaction.finished) await transaction.rollback().catch(() => {});
+      throw txErr;
+    }
+  } else if (isSuccess && orderId) {
     const transaction = await sequelize.transaction();
     try {
       matchedOrder = await Order.findOne({
@@ -136,6 +226,7 @@ export const verifyReturnUrl = async (vnp_Params) => {
 
       if (matchedOrder && matchedOrder.orderStatus !== 'cancelled' && matchedOrder.paymentStatus !== 'paid') {
         const expectedAmount = Number(matchedOrder.tongTienDonHang);
+        const vnpTxNo = vnp_Params['vnp_TransactionNo'] || `VNP-${Date.now()}`;
         // KIỂM TRA ĐỐI SOÁT SỐ TIỀN VNPAY
         if (paidAmountVND >= expectedAmount) {
           matchedOrder.paymentStatus = 'paid';
@@ -146,14 +237,15 @@ export const verifyReturnUrl = async (vnp_Params) => {
             await PaymentTransaction.findOrCreate({
               where: {
                 orderId: matchedOrder.id,
-                referenceCode: vnp_Params['vnp_TransactionNo'] || `VNP-${Date.now()}`,
+                referenceCode: vnpTxNo,
               },
               defaults: {
                 orderId: matchedOrder.id,
                 transactionType: 'in',
                 paymentMethod: 'vnpay',
                 amount: paidAmountVND,
-                note: `Thanh toán thành công qua Cổng VNPay Sandbox - Mã GD: ${vnp_Params['vnp_TransactionNo']}`,
+                referenceCode: vnpTxNo,
+                note: `Thanh toán thành công qua Cổng VNPay Sandbox - Mã GD: ${vnpTxNo}`,
               },
               transaction,
             });
@@ -163,7 +255,27 @@ export const verifyReturnUrl = async (vnp_Params) => {
         } else {
           matchedOrder.paymentStatus = 'partially_paid';
           await matchedOrder.save({ transaction });
-          console.warn(`[VNPay Warning] Đơn hàng #${matchedOrder.id} thanh toán thiếu: Nhận ${paidAmountVND}₫ / Cần ${expectedAmount}₫`);
+          try {
+            await PaymentTransaction.findOrCreate({
+              where: {
+                orderId: matchedOrder.id,
+                referenceCode: vnpTxNo,
+              },
+              defaults: {
+                orderId: matchedOrder.id,
+                shiftId: matchedOrder.shiftId || null,
+                transactionType: 'in',
+                paymentMethod: 'vnpay',
+                amount: paidAmountVND,
+                referenceCode: vnpTxNo,
+                note: `Thanh toán một phần (Hỗn hợp) qua Cổng VNPay Sandbox - Mã GD: ${vnpTxNo}`,
+              },
+              transaction,
+            });
+          } catch (txErr) {
+            console.warn('[VNPay Service] Ghi transaction hỗn hợp cảnh báo:', txErr.message);
+          }
+          console.warn(`[VNPay Warning] Đơn hàng #${matchedOrder.id} thanh toán một phần: Nhận ${paidAmountVND}₫ / Tổng ${expectedAmount}₫`);
         }
 
         await transaction.commit();

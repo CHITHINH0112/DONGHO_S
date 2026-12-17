@@ -437,8 +437,16 @@ export default function CheckoutPage() {
 
   const effectiveShippingFee = deliveryMethod === "salon" ? 0 : shippingFee;
   const finalSubtotalVND = Math.max(0, amountAfterTierVND * (1 - discountRate) - voucherDiscountVND + effectiveShippingFee);
+  const GHN_COD_LIMIT_VND = 50_000_000;
+  const isCodBlockedByGhnLimit = deliveryMethod !== "salon" && finalSubtotalVND > GHN_COD_LIMIT_VND;
   const exchangeRate = subtotalVND > 0 ? subtotalUSD / subtotalVND : 0.00004;
   const finalSubtotalUSD = Math.max(0, finalSubtotalVND * exchangeRate);
+
+  useEffect(() => {
+    if (isCodBlockedByGhnLimit && paymentMethod === "armored_cod") {
+      setPaymentMethod("vnpay");
+    }
+  }, [isCodBlockedByGhnLimit, paymentMethod]);
 
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const [hasPendingUnpaidOrder, setHasPendingUnpaidOrder] = useState<boolean>(() =>
@@ -468,6 +476,12 @@ export default function CheckoutPage() {
     }
 
     if (isSubmittingOrder) return;
+
+    if (isCodBlockedByGhnLimit && paymentMethod === "armored_cod") {
+      showToast("Đơn giao tận nơi trên 50.000.000đ vượt hạn mức thu hộ COD của GHN. Vui lòng chọn VNPay hoặc Nhận tại Boutique.");
+      setPaymentMethod("vnpay");
+      return;
+    }
 
     // Kiểm tra mọi sản phẩm có variantId hợp lệ trước khi gửi
     const invalidCartItem = cart.find((c) => !c.selectedVariant?.id);
@@ -1003,13 +1017,19 @@ export default function CheckoutPage() {
               {/* Option 2: COD */}
               <label
                 onClick={() => {
+                  if (isCodBlockedByGhnLimit) {
+                    showToast("Đơn giao tận nơi trên 50.000.000đ vượt hạn mức thu hộ COD của GHN. Vui lòng chọn VNPay hoặc Nhận tại Boutique.");
+                    return;
+                  }
                   watchAudio.tick();
                   setPaymentMethod("armored_cod");
                 }}
-                className={`p-4 sm:p-5 rounded-2xl border transition-all duration-300 cursor-pointer flex items-center justify-between gap-4 ${
-                  paymentMethod === "armored_cod"
-                    ? "bg-[#d4af37]/[0.08] border-[#d4af37]/45 shadow-sm"
-                    : "bg-secondary/30 dark:bg-white/[0.02] border-black/[0.06] dark:border-white/[0.06] hover:border-[#d4af37]/30"
+                className={`p-4 sm:p-5 rounded-2xl border transition-all duration-300 flex items-center justify-between gap-4 ${
+                  isCodBlockedByGhnLimit
+                    ? "opacity-55 cursor-not-allowed bg-secondary/20 dark:bg-white/[0.01] border-red-500/25"
+                    : paymentMethod === "armored_cod"
+                    ? "cursor-pointer bg-[#d4af37]/[0.08] border-[#d4af37]/45 shadow-sm"
+                    : "cursor-pointer bg-secondary/30 dark:bg-white/[0.02] border-black/[0.06] dark:border-white/[0.06] hover:border-[#d4af37]/30"
                 }`}
               >
                 <div className="flex items-center gap-4">
@@ -1021,18 +1041,23 @@ export default function CheckoutPage() {
                       Thanh Toán Khi Nhận Hàng (COD)
                     </h3>
                     <p className="text-xs sm:text-[13px] text-muted-foreground font-light mt-0.5">
-                      Kiểm tra đồng hồ trước khi thanh toán.
+                      Kiểm tra đồng hồ trước khi thanh toán (hạn mức GHN tối đa 50.000.000đ).
                     </p>
+                    {isCodBlockedByGhnLimit && (
+                      <p className="text-xs text-red-500 dark:text-red-400 font-medium mt-1">
+                        Đơn giao tận nơi vượt 50.000.000đ (hạn mức COD của GHN). Vui lòng chọn VNPay hoặc Nhận tại Boutique.
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div
                   className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                    paymentMethod === "armored_cod"
+                    !isCodBlockedByGhnLimit && paymentMethod === "armored_cod"
                       ? "border-[#d4af37] bg-[#d4af37] text-black text-[10px]"
                       : "border-black/20 dark:border-white/20"
                   }`}
                 >
-                  {paymentMethod === "armored_cod" && <FontAwesomeIcon icon={faCheck} />}
+                  {!isCodBlockedByGhnLimit && paymentMethod === "armored_cod" && <FontAwesomeIcon icon={faCheck} />}
                 </div>
               </label>
 

@@ -1,6 +1,7 @@
 import { Op } from 'sequelize';
 import { emitAdminEvent } from './realtime.service.js';
 import { syncSingleProductToPinecone, removeProductFromPinecone } from './aiAdvisor.service.js';
+import { recordAuditLog } from '../middlewares/audit.middleware.js';
 import {
   sequelize,
   Product,
@@ -272,10 +273,11 @@ export const createProduct = async (data) => {
   return await getProductByIdOrSlug(product.id, { isInternal: true });
 };
 
-export const updateProduct = async (id, data) => {
+export const updateProduct = async (id, data, actorId = null) => {
   const product = await Product.findByPk(id);
   if (!product) return null;
 
+  const oldBasePrice = Number(product.basePrice || 0);
   const { featureIds, ...productData } = data;
 
   if (productData.slug) {
@@ -283,6 +285,22 @@ export const updateProduct = async (id, data) => {
   }
 
   await product.update(productData);
+
+  if (
+    productData.basePrice !== undefined &&
+    Number(productData.basePrice) !== oldBasePrice
+  ) {
+    await recordAuditLog({
+      actorType: 'admin',
+      actorId,
+      action: 'update',
+      tableName: 'products',
+      recordId: product.id,
+      oldValues: { basePrice: oldBasePrice },
+      newValues: { basePrice: Number(product.basePrice) },
+      note: `Cập nhật giá niêm yết mẫu "${product.name}": ${oldBasePrice.toLocaleString('vi-VN')}₫ -> ${Number(product.basePrice).toLocaleString('vi-VN')}₫`,
+    });
+  }
 
   if (Array.isArray(featureIds)) {
     await product.setFeatures(featureIds);
@@ -349,12 +367,32 @@ export const addVariant = async (productId, data) => {
   });
 };
 
-export const updateVariant = async (variantId, data) => {
+export const updateVariant = async (variantId, data, actorId = null) => {
   const variant = await ProductVariant.findByPk(variantId);
   if (!variant) return null;
 
+  const oldPrice = Number(variant.price || 0);
+  const oldCostPrice = variant.costPrice !== null && variant.costPrice !== undefined ? Number(variant.costPrice) : null;
   const { images, ...variantData } = data;
   await variant.update(variantData);
+
+  const newPrice = Number(variant.price || 0);
+  const newCostPrice = variant.costPrice !== null && variant.costPrice !== undefined ? Number(variant.costPrice) : null;
+  if (
+    (variantData.price !== undefined && newPrice !== oldPrice) ||
+    (variantData.costPrice !== undefined && newCostPrice !== oldCostPrice)
+  ) {
+    await recordAuditLog({
+      actorType: 'admin',
+      actorId,
+      action: 'update',
+      tableName: 'product_variants',
+      recordId: variant.id,
+      oldValues: { price: oldPrice, costPrice: oldCostPrice },
+      newValues: { price: newPrice, costPrice: newCostPrice },
+      note: `Cập nhật giá biến thể ${variant.sku}: giá bán ${oldPrice.toLocaleString('vi-VN')}₫ -> ${newPrice.toLocaleString('vi-VN')}₫`,
+    });
+  }
 
   if (Array.isArray(images)) {
     await ProductVariantImage.destroy({ where: { variantId } });

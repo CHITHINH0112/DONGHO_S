@@ -586,11 +586,7 @@ export const getAvailableSerialsForExchange = async (variantId, search) => {
     where.variantId = variantId;
   }
 
-  if (search) {
-    where.serialNumber = { [Op.like]: `%${search.trim()}%` };
-  }
-
-  return await SerialNumber.findAll({
+  const rows = await SerialNumber.findAll({
     where,
     attributes: ['id', 'variantId', 'serialNumber', 'status', 'itemCondition', 'location', 'note'],
     include: [
@@ -607,7 +603,18 @@ export const getAvailableSerialsForExchange = async (variantId, search) => {
         ],
       },
     ],
-    limit: 50,
+    order: [['id', 'DESC']],
+  });
+
+  const kw = String(search || '').trim().toLowerCase();
+  if (!kw) return rows;
+
+  return rows.filter((s) => {
+    const serialNum = String(s.serialNumber || '').toLowerCase();
+    const sku = String(s.variant?.sku || '').toLowerCase();
+    const prodName = String(s.variant?.product?.name || '').toLowerCase();
+    const grade = String(s.variant?.conditionGrade || '').toLowerCase();
+    return serialNum.includes(kw) || sku.includes(kw) || prodName.includes(kw) || grade.includes(kw);
   });
 };
 
@@ -1983,6 +1990,7 @@ export const finalizePosExchange = async ({
   splitBankAmount = 0,
   shiftId = null,
   note = '',
+  vnpayTxnRef = '',
 }) => {
   await sequelize.transaction(async (t) => {
     const returnItem = await OrderReturn.findByPk(returnId, {
@@ -2149,6 +2157,56 @@ export const finalizePosExchange = async ({
           );
         }
         if (bankPart > 0) {
+          const existingVnpayTx = vnpayTxnRef
+            ? await PaymentTransaction.findOne({
+                where: {
+                  orderReturnId: returnItem.id,
+                  paymentMethod: 'vnpay',
+                  note: { [Op.like]: `%[REF:${vnpayTxnRef}]%` },
+                },
+                transaction: t,
+              })
+            : null;
+          if (existingVnpayTx) {
+            existingVnpayTx.shiftId = targetShiftId;
+            existingVnpayTx.processedByAdminId = staffId;
+            await existingVnpayTx.save({ transaction: t });
+          } else {
+            await PaymentTransaction.create(
+              {
+                orderId: returnItem.orderId,
+                orderReturnId: returnItem.id,
+                shiftId: targetShiftId,
+                processedByAdminId: staffId,
+                transactionType: 'in',
+                paymentMethod: 'bank_transfer',
+                amount: bankPart,
+                note: note?.trim() || `[POS Thanh toán kết hợp] Khách chuyển khoản ngân hàng khi đổi sang [${serialListStr}] (Phiếu #${returnItem.id})`,
+                createdAt: new Date(),
+              },
+              { transaction: t }
+            );
+          }
+        }
+        returnItem.splitCashAmount = cashPart;
+        returnItem.splitBankAmount = bankPart;
+        returnItem.paymentMethodUsed = 'split';
+      } else {
+        const existingVnpayTx = vnpayTxnRef
+          ? await PaymentTransaction.findOne({
+              where: {
+                orderReturnId: returnItem.id,
+                paymentMethod: 'vnpay',
+                note: { [Op.like]: `%[REF:${vnpayTxnRef}]%` },
+              },
+              transaction: t,
+            })
+          : null;
+        if (existingVnpayTx) {
+          existingVnpayTx.shiftId = targetShiftId;
+          existingVnpayTx.processedByAdminId = staffId;
+          await existingVnpayTx.save({ transaction: t });
+        } else {
           await PaymentTransaction.create(
             {
               orderId: returnItem.orderId,
@@ -2156,32 +2214,14 @@ export const finalizePosExchange = async ({
               shiftId: targetShiftId,
               processedByAdminId: staffId,
               transactionType: 'in',
-              paymentMethod: 'bank_transfer',
-              amount: bankPart,
-              note: note?.trim() || `[POS Thanh toán kết hợp] Khách chuyển khoản ngân hàng khi đổi sang [${serialListStr}] (Phiếu #${returnItem.id})`,
+              paymentMethod,
+              amount: buThemAmount,
+              note: note?.trim() || `[POS Bù Tiền Đổi Hàng]: Khách bù tiền đổi sang ${newSerials.length} máy mới [${serialListStr}] (Phiếu #${returnItem.id})`,
               createdAt: new Date(),
             },
             { transaction: t }
           );
         }
-        returnItem.splitCashAmount = cashPart;
-        returnItem.splitBankAmount = bankPart;
-        returnItem.paymentMethodUsed = 'split';
-      } else {
-        await PaymentTransaction.create(
-          {
-            orderId: returnItem.orderId,
-            orderReturnId: returnItem.id,
-            shiftId: targetShiftId,
-            processedByAdminId: staffId,
-            transactionType: 'in',
-            paymentMethod,
-            amount: buThemAmount,
-            note: note?.trim() || `[POS Bù Tiền Đổi Hàng]: Khách bù tiền đổi sang ${newSerials.length} máy mới [${serialListStr}] (Phiếu #${returnItem.id})`,
-            createdAt: new Date(),
-          },
-          { transaction: t }
-        );
         returnItem.paymentMethodUsed = paymentMethod;
       }
     } else if (buThemAmount < 0) {

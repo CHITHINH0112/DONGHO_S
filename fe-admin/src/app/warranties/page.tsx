@@ -6,6 +6,7 @@ import AdminShell from '@/components/layout/AdminShell';
 import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 import { useActiveShiftGuard } from '@/hooks/useActiveShiftGuard';
 import ShiftGuardBanner from '@/components/common/ShiftGuardBanner';
+import PosVnpayModal from '@/components/pos/PosVnpayModal';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faShieldHalved,
@@ -930,6 +931,50 @@ export default function WarrantiesPage() {
   };
 
   // Submit Pay Ticket
+  const [vnpayModalData, setVnpayModalData] = useState<{
+    isOpen: boolean;
+    amount: number;
+    paymentUrl: string;
+    txnRef: string;
+    title: string;
+    subtitle?: string;
+    cashNum: number;
+    bankNum: number;
+  } | null>(null);
+
+  const executePayTicket = async (vnpayTxnRef?: string) => {
+    if (!payingTicket) return;
+    const cashNum = Number(paySplitCash || 0);
+    const bankNum = Number(paySplitBank || 0);
+    setSubmittingPay(true);
+    try {
+      const res = await apiClient.post(`/service-tickets/${payingTicket.id}/pay`, {
+        paymentMethod: payMethod,
+        ...(payMethod === 'split' ? { splitCashAmount: cashNum, splitBankAmount: bankNum } : {}),
+        note: payNote,
+        completeAndDeliver: payCompleteAndDeliver,
+        ...(vnpayTxnRef ? { vnpayTxnRef } : {}),
+      });
+
+      if (res.data?.success) {
+        showToast(
+          'success',
+          payCompleteAndDeliver
+            ? 'Quyết toán & bàn giao máy thành công! Dòng tiền đã được ghi nhận vào ca trực thu ngân.'
+            : 'Đã thu tiền thành công! Dòng tiền đã ghi nhận vào ca trực thu ngân (tiến trình kỹ thuật được giữ nguyên để thợ tiếp tục xử lý).'
+        );
+        setPayingTicket(null);
+        setPayNote('');
+        setVnpayModalData(null);
+        await fetchData();
+      }
+    } catch (err: any) {
+      showToast('error', err.response?.data?.message || 'Không thể thanh toán phiếu dịch vụ.');
+    } finally {
+      setSubmittingPay(false);
+    }
+  };
+
   const handlePayTicket = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!payingTicket) return;
@@ -944,44 +989,62 @@ export default function WarrantiesPage() {
       return;
     }
 
-    try {
-      const finalAmt = Number(payingTicket.finalAmount || 0);
-      const cashNum = Number(paySplitCash || 0);
-      const bankNum = Number(paySplitBank || 0);
-      if (finalAmt > 0 && payMethod === 'split') {
-        if (!Number.isFinite(cashNum) || !Number.isFinite(bankNum) || cashNum < 0 || bankNum < 0) {
-          showToast('error', 'Số tiền mặt và chuyển khoản phải là số >= 0.');
-          return;
-        }
-        if (Math.abs(cashNum + bankNum - finalAmt) > 100) {
-          showToast('error', `Tổng tiền mặt + chuyển khoản phải bằng đúng ${formatVND(finalAmt)}.`);
-          return;
-        }
+    const finalAmt = Number(payingTicket.finalAmount || 0);
+    const cashNum = Number(paySplitCash || 0);
+    const bankNum = Number(paySplitBank || 0);
+    if (finalAmt > 0 && payMethod === 'split') {
+      if (!Number.isFinite(cashNum) || !Number.isFinite(bankNum) || cashNum < 0 || bankNum < 0) {
+        showToast('error', 'Số tiền mặt và chuyển khoản phải là số >= 0.');
+        return;
       }
-      setSubmittingPay(true);
-      const res = await apiClient.post(`/service-tickets/${payingTicket.id}/pay`, {
-        paymentMethod: payMethod,
-        ...(payMethod === 'split' ? { splitCashAmount: cashNum, splitBankAmount: bankNum } : {}),
-        note: payNote,
-        completeAndDeliver: payCompleteAndDeliver,
-      });
-
-      if (res.data?.success) {
-        showToast(
-          'success',
-          payCompleteAndDeliver
-            ? 'Quyết toán & bàn giao máy thành công! Dòng tiền đã được ghi nhận vào ca trực thu ngân.'
-            : 'Đã thu tiền thành công! Dòng tiền đã ghi nhận vào ca trực thu ngân (tiến trình kỹ thuật được giữ nguyên để thợ tiếp tục xử lý).'
-        );
-        setPayingTicket(null);
-        setPayNote('');
-        await fetchData();
+      if (Math.abs(cashNum + bankNum - finalAmt) > 100) {
+        showToast('error', `Tổng tiền mặt + chuyển khoản phải bằng đúng ${formatVND(finalAmt)}.`);
+        return;
       }
-    } catch (err: any) {
-      showToast('error', err.response?.data?.message || 'Không thể thanh toán phiếu dịch vụ.');
-    } finally {
-      setSubmittingPay(false);
     }
+
+    const vnpAmount =
+      finalAmt > 0
+        ? payMethod === 'bank'
+          ? finalAmt
+          : payMethod === 'split' && bankNum > 0
+          ? bankNum
+          : 0
+        : 0;
+
+    if (vnpAmount > 0) {
+      try {
+        setSubmittingPay(true);
+        const vnpRes = await apiClient.post('/payment/vnpay/create-url', {
+          targetType: 'service_ticket',
+          targetId: payingTicket.id,
+          amount: vnpAmount,
+          orderInfo: `Thanh toan dich vu ${payingTicket.ticketCode || payingTicket.id}`,
+        });
+        const paymentUrl = vnpRes.data?.data?.paymentUrl || '';
+        const txnRef = vnpRes.data?.data?.txnRef || '';
+        setVnpayModalData({
+          isOpen: true,
+          amount: vnpAmount,
+          paymentUrl,
+          txnRef,
+          title: `Thanh Toán VNPay — Phiếu Dịch Vụ #${payingTicket.ticketCode}`,
+          subtitle:
+            payMethod === 'split'
+              ? `Hỗn hợp: Tiền mặt ${formatVND(cashNum)} + VNPay ${formatVND(vnpAmount)}`
+              : `Khách hàng: ${payingTicket.customerName}`,
+          cashNum,
+          bankNum,
+        });
+      } catch (err: any) {
+        showToast('error', err.response?.data?.message || 'Không thể khởi tạo cổng thanh toán VNPay.');
+      } finally {
+        setSubmittingPay(false);
+      }
+      return;
+    }
+
+    await executePayTicket();
   };
 
   // Submit Status Update
@@ -3087,6 +3150,19 @@ export default function WarrantiesPage() {
           </div>
         )}
       </div>
+
+      {vnpayModalData && (
+        <PosVnpayModal
+          isOpen={vnpayModalData.isOpen}
+          title={vnpayModalData.title}
+          subtitle={vnpayModalData.subtitle}
+          amount={vnpayModalData.amount}
+          paymentUrl={vnpayModalData.paymentUrl}
+          txnRef={vnpayModalData.txnRef}
+          onSuccess={(txnRef) => executePayTicket(txnRef)}
+          onClose={() => setVnpayModalData(null)}
+        />
+      )}
     </AdminShell>
   );
 }

@@ -318,6 +318,7 @@ export const finalizePosExchange = async (req, res) => {
       splitBankAmount,
       shiftId,
       note,
+      vnpayTxnRef,
     } = req.body;
     const staffId = req.user?.id;
     const userRole = req.user?.role;
@@ -343,6 +344,7 @@ export const finalizePosExchange = async (req, res) => {
       splitBankAmount,
       shiftId,
       note,
+      vnpayTxnRef,
     });
 
     return res.status(200).json({

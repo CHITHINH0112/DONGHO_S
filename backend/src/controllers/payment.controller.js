@@ -5,7 +5,43 @@ import sepayService from '../services/sepay.service.js';
 import { Order } from '../models/index.js';
 
 export const createVNPayUrl = asyncHandler(async (req, res) => {
-  const { orderId, bankCode, orderInfo } = req.body;
+  const { orderId, targetType = 'order', targetId = null, amount: customAmount, bankCode, orderInfo } = req.body;
+
+  const ipAddr =
+    req.headers['x-forwarded-for'] ||
+    req.connection.remoteAddress ||
+    req.socket.remoteAddress ||
+    '127.0.0.1';
+  const cleanIp = typeof ipAddr === 'string' ? ipAddr.split(',')[0].trim() : '127.0.0.1';
+
+  // Hỗ trợ thanh toán VNPay cho Phiếu Dịch Vụ (service_ticket) & Phiếu Đổi Trả (order_return) tại quầy
+  if (targetType === 'service_ticket' || targetType === 'order_return') {
+    const resolvedTargetId = Number(targetId || orderId);
+    const payAmount = Number(customAmount || 0);
+    if (!resolvedTargetId || !payAmount || payAmount <= 0) {
+      return errorResponse(res, {
+        statusCode: 400,
+        message: 'Thiếu mã phiếu hoặc số tiền thanh toán VNPay không hợp lệ',
+      });
+    }
+    const paymentUrl = vnpayService.createPaymentUrl({
+      targetType,
+      targetId: resolvedTargetId,
+      amount: payAmount,
+      bankCode: bankCode || '',
+      orderInfo:
+        orderInfo ||
+        (targetType === 'service_ticket'
+          ? `Thanh toan dich vu #${resolvedTargetId} tai BRU_WATCH`
+          : `Thanh toan doi tra #${resolvedTargetId} tai BRU_WATCH`),
+      ipAddr: cleanIp,
+    });
+    const txnRef = new URL(paymentUrl).searchParams.get('vnp_TxnRef') || '';
+    return successResponse(res, {
+      message: 'Tạo URL thanh toán VNPay thành công',
+      data: { paymentUrl, txnRef },
+    });
+  }
 
   if (!orderId) {
     return errorResponse(res, {
@@ -70,24 +106,33 @@ export const createVNPayUrl = asyncHandler(async (req, res) => {
     });
   }
 
-  const ipAddr =
-    req.headers['x-forwarded-for'] ||
-    req.connection.remoteAddress ||
-    req.socket.remoteAddress ||
-    '127.0.0.1';
+  // Chỉ nhân viên/quản lý tại quầy mới được truyền customAmount (thanh toán hỗn hợp) và không vượt quá tổng đơn
+  const payAmount =
+    isStaffOrAdmin && Number(customAmount) > 0
+      ? Math.min(Number(customAmount), finalAmount)
+      : finalAmount;
+
+  if (payAmount < 5000 || payAmount >= 1000000000) {
+    return errorResponse(res, {
+      statusCode: 400,
+      message: 'Số tiền thanh toán qua cổng VNPay phải từ 5.000 VNĐ đến dưới 1.000.000.000 VNĐ',
+    });
+  }
 
   const paymentUrl = vnpayService.createPaymentUrl({
     orderId: order.id,
-    amount: finalAmount,
+    amount: payAmount,
     bankCode: bankCode || '',
     orderInfo: orderInfo || `Thanh toan don hang #${order.orderCode || order.id} tai BRU_WATCH`,
-    ipAddr: typeof ipAddr === 'string' ? ipAddr.split(',')[0].trim() : '127.0.0.1',
+    ipAddr: cleanIp,
   });
+  const txnRef = new URL(paymentUrl).searchParams.get('vnp_TxnRef') || '';
 
   return successResponse(res, {
     message: 'Tạo URL thanh toán VNPay thành công',
     data: {
       paymentUrl,
+      txnRef,
     },
   });
 });
@@ -176,6 +221,180 @@ export const resetOrderPaymentStatus = asyncHandler(async (req, res) => {
   });
 });
 
+/**
+ * Danh sách & đối soát giao dịch thanh toán qua cổng VNPay (Admin / Manager / Sales / Cashier)
+ */
+export const getVNPayTransactions = asyncHandler(async (req, res) => {
+  const {
+    search = '',
+    fromDate = '',
+    toDate = '',
+    channel = 'all',
+    orderStatus = 'all',
+    amountRange = 'all',
+    sortBy = 'newest',
+    page = 1,
+    limit = 15,
+  } = req.query;
+  const { PaymentTransaction, User, Admin } = await import('../models/index.js');
+  const { Op } = await import('sequelize');
+
+  const where = {
+    paymentMethod: 'vnpay',
+  };
+
+  if (fromDate || toDate) {
+    where.createdAt = {};
+    if (fromDate) {
+      where.createdAt[Op.gte] = new Date(`${fromDate}T00:00:00`);
+    }
+    if (toDate) {
+      where.createdAt[Op.lte] = new Date(`${toDate}T23:59:59.999`);
+    }
+  }
+
+  const allRows = await PaymentTransaction.findAll({
+    where,
+    include: [
+      {
+        model: Order,
+        as: 'order',
+        attributes: [
+          'id',
+          'orderCode',
+          'tongTienDonHang',
+          'paymentStatus',
+          'orderStatus',
+          'banOnlineHoacOffline',
+          'shippingAddressSnapshot',
+          'createdAt',
+        ],
+        include: [
+          {
+            model: User,
+            as: 'user',
+            attributes: ['id', 'name', 'phone', 'email'],
+          },
+        ],
+      },
+      {
+        model: Admin,
+        as: 'processor',
+        attributes: ['id', 'name', 'staffCode'],
+      },
+    ],
+    order: [['id', 'DESC']],
+  });
+
+  const q = String(search || '').trim().toLowerCase().replace(/^#/, '');
+  const filtered = allRows.filter((tx) => {
+    if (q) {
+      const ref = String(tx.referenceCode || '').toLowerCase();
+      const ordCode = String(tx.order?.orderCode || '').toLowerCase();
+      const userName = String(tx.order?.user?.name || tx.order?.shippingAddressSnapshot?.fullName || '').toLowerCase();
+      const userPhone = String(tx.order?.user?.phone || tx.order?.shippingAddressSnapshot?.phone || '').toLowerCase();
+      const note = String(tx.note || '').toLowerCase();
+      if (!ref.includes(q) && !ordCode.includes(q) && !userName.includes(q) && !userPhone.includes(q) && !note.includes(q)) {
+        return false;
+      }
+    }
+
+    if (channel && channel !== 'all') {
+      if (tx.order?.banOnlineHoacOffline !== channel) return false;
+    }
+
+    if (orderStatus && orderStatus !== 'all') {
+      if (tx.order?.orderStatus !== orderStatus) return false;
+    }
+
+    if (amountRange && amountRange !== 'all') {
+      const amt = Number(tx.amount || 0);
+      if (amountRange === 'under-10m' && amt >= 10_000_000) return false;
+      if (amountRange === '10m-30m' && (amt < 10_000_000 || amt > 30_000_000)) return false;
+      if (amountRange === 'above-30m' && amt <= 30_000_000) return false;
+    }
+
+    return true;
+  });
+
+  if (sortBy === 'amount-desc') {
+    filtered.sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0));
+  } else if (sortBy === 'amount-asc') {
+    filtered.sort((a, b) => Number(a.amount || 0) - Number(b.amount || 0));
+  }
+
+  let totalInAmount = 0;
+  let totalOutAmount = 0;
+  let completedOrderAmount = 0;
+  let cancelledOrderAmount = 0;
+
+  for (const tx of filtered) {
+    const amt = Number(tx.amount || 0);
+    if (tx.transactionType === 'in') {
+      totalInAmount += amt;
+      if (tx.order?.orderStatus === 'cancelled') {
+        cancelledOrderAmount += amt;
+      } else {
+        completedOrderAmount += amt;
+      }
+    } else {
+      totalOutAmount += amt;
+    }
+  }
+
+  const pageNum = Math.max(1, Number(page) || 1);
+  const limitNum = Math.max(1, Math.min(100, Number(limit) || 15));
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / limitNum));
+  const paginated = filtered.slice((pageNum - 1) * limitNum, pageNum * limitNum);
+
+  return successResponse(res, {
+    message: 'Lấy danh sách giao dịch VNPay thành công',
+    data: paginated,
+    meta: {
+      pagination: {
+        total,
+        page: pageNum,
+        limit: limitNum,
+        totalPages,
+      },
+      summary: {
+        totalInAmount,
+        totalOutAmount,
+        netAmount: totalInAmount - totalOutAmount,
+        totalCount: total,
+        completedOrderAmount,
+        cancelledOrderAmount,
+      },
+    },
+  });
+});
+
+/**
+ * Kiểm tra trạng thái giao dịch VNPay theo txnRef (phục vụ polling tại quầy Dịch vụ & Đổi trả)
+ */
+export const checkVNPayStatusByRef = asyncHandler(async (req, res) => {
+  const { txnRef } = req.params;
+  const { PaymentTransaction } = await import('../models/index.js');
+  const { Op } = await import('sequelize');
+
+  const tx = await PaymentTransaction.findOne({
+    where: {
+      paymentMethod: 'vnpay',
+      note: { [Op.like]: `%[REF:${txnRef}]%` },
+    },
+    order: [['id', 'DESC']],
+  });
+
+  return successResponse(res, {
+    message: 'Kiểm tra trạng thái VNPay thành công',
+    data: {
+      paid: Boolean(tx),
+      transaction: tx || null,
+    },
+  });
+});
+
 export default {
   createVNPayUrl,
   vnpayReturn,
@@ -183,5 +402,7 @@ export default {
   handleSepayWebhook,
   checkOrderPaymentStatus,
   resetOrderPaymentStatus,
+  getVNPayTransactions,
+  checkVNPayStatusByRef,
 };
 

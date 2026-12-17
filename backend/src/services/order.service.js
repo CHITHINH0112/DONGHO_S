@@ -418,6 +418,15 @@ export const createOrder = async ({
       }
     }
 
+    // Ràng buộc hạn mức thu hộ COD tối đa 50.000.000 VNĐ của GHN Express cho đơn giao tận nơi
+    const snapshotAddrLower = String(shippingSnapshot?.address || '').toLowerCase();
+    const isBoutiquePickup = snapshotAddrLower.includes('boutique') || snapshotAddrLower.includes('119 cao xuân dục');
+    if (banOnlineHoacOffline === 'online' && finalPaymentMethod === 'cod' && !isBoutiquePickup && tongTienDonHang > 50000000) {
+      const error = new Error('Đơn hàng giao tận nơi trên 50.000.000 VNĐ vượt hạn mức thu hộ COD của GHN. Vui lòng chọn thanh toán VNPay hoặc nhận hàng tại Boutique.');
+      error.statusCode = 400;
+      throw error;
+    }
+
     const order = await Order.create(
       {
         orderCode: finalOrderCode,
@@ -488,7 +497,7 @@ export const createOrder = async ({
               const prod = serial.variant?.product;
               const warrantyMonths = prod?.warrantyMonths || 60;
               const startDate = new Date();
-              const endDate = new Date(startDate.getTime() + warrantyMonths * 30 * 24 * 60 * 60 * 1000);
+              const endDate = new Date(startDate); endDate.setMonth(endDate.getMonth() + Number(warrantyMonths));
               const cardCode = `WRT-${serial.serialNumber}-${Math.floor(1000 + Math.random() * 9000)}`;
 
               await Warranty.create(
@@ -1442,6 +1451,13 @@ export const retryOrderPayment = async (orderId, { paymentMethod, ipAddr = '127.
     error.statusCode = 400;
     throw error;
   }
+  const orderAddrLower = String(order.shippingAddressSnapshot?.address || '').toLowerCase();
+  const isBoutiquePickup = orderAddrLower.includes('boutique') || orderAddrLower.includes('119 cao xuân dục');
+  if (order.banOnlineHoacOffline === 'online' && chosenMethod === 'cod' && !isBoutiquePickup && Number(order.tongTienDonHang || 0) > 50000000) {
+    const error = new Error('Đơn hàng giao tận nơi trên 50.000.000 VNĐ vượt hạn mức thu hộ COD của GHN. Vui lòng chọn thanh toán qua VNPay.');
+    error.statusCode = 400;
+    throw error;
+  }
   if (chosenMethod !== order.paymentMethod) {
     order.paymentMethod = chosenMethod;
     await order.save();
@@ -1609,7 +1625,7 @@ export const autoActivateOrderWarranties = async (orderId) => {
     const prod = item.variant?.product;
     const warrantyMonths = prod?.warrantyMonths || 60; // 5 năm bảo hành chính hãng BRU_WATCH
     const startDate = new Date();
-    const endDate = new Date(startDate.getTime() + warrantyMonths * 30 * 24 * 60 * 60 * 1000);
+    const endDate = new Date(startDate); endDate.setMonth(endDate.getMonth() + Number(warrantyMonths));
 
     for (const serial of item.serials || []) {
       let warranty = await Warranty.findOne({
@@ -1771,7 +1787,7 @@ export const warehousePackOrder = async (orderId, { itemSerials }, warehouseStaf
         const prod = orderItem.variant?.product;
         const warrantyMonths = prod?.warrantyMonths || 60;
         const startDate = new Date();
-        const endDate = new Date(startDate.getTime() + warrantyMonths * 30 * 24 * 60 * 60 * 1000);
+        const endDate = new Date(startDate); endDate.setMonth(endDate.getMonth() + Number(warrantyMonths));
         const cardCode = `WRT-${serial.serialNumber}-${Math.floor(1000 + Math.random() * 9000)}`;
 
         await Warranty.findOrCreate({
@@ -1917,7 +1933,7 @@ export const confirmSingleSerial = async (orderId, { orderItemId, serialId, oldS
     const prod = orderItem.variant?.product;
     const warrantyMonths = prod?.warrantyMonths || 60;
     const startDate = new Date();
-    const endDate = new Date(startDate.getTime() + warrantyMonths * 30 * 24 * 60 * 60 * 1000);
+    const endDate = new Date(startDate); endDate.setMonth(endDate.getMonth() + Number(warrantyMonths));
     const cardCode = `WRT-${serial.serialNumber}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     await Warranty.findOrCreate({

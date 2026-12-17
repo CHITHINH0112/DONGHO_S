@@ -523,7 +523,7 @@ export const updateTicketStatus = async (id, { status, assignedTechnicianId, app
  */
 export const payServiceTicket = async (
   id,
-  { paymentMethod, splitCashAmount = 0, splitBankAmount = 0, cashierAdminId, note, completeAndDeliver },
+  { paymentMethod, splitCashAmount = 0, splitBankAmount = 0, cashierAdminId, note, completeAndDeliver, vnpayTxnRef = '' },
   reqUser = null
 ) => {
   const ticket = await ServiceTicket.findByPk(id, {
@@ -656,26 +656,60 @@ export const payServiceTicket = async (
         });
       }
       if (bankPart > 0) {
+        const existingVnpayTx = vnpayTxnRef
+          ? await PaymentTransaction.findOne({
+              where: {
+                repairTicketId: ticket.id,
+                paymentMethod: 'vnpay',
+                note: { [Op.like]: `%[REF:${vnpayTxnRef}]%` },
+              },
+            })
+          : null;
+        if (existingVnpayTx) {
+          if (activeShift && !existingVnpayTx.shiftId) {
+            existingVnpayTx.shiftId = activeShift.id;
+          }
+          existingVnpayTx.processedByAdminId = cashierAdminId || existingVnpayTx.processedByAdminId;
+          await existingVnpayTx.save();
+        } else {
+          await PaymentTransaction.create({
+            repairTicketId: ticket.id,
+            shiftId: activeShift ? activeShift.id : null,
+            processedByAdminId: cashierAdminId || (activeShift ? activeShift.cashierId : null),
+            transactionType: 'in',
+            paymentMethod: 'bank_transfer',
+            amount: bankPart,
+            note: `[Thanh toán kết hợp] Thu chuyển khoản dịch vụ kỹ thuật #${ticket.ticketCode} (${ticket.customerName})`,
+          });
+        }
+      }
+    } else {
+      const existingVnpayTx = vnpayTxnRef
+        ? await PaymentTransaction.findOne({
+            where: {
+              repairTicketId: ticket.id,
+              paymentMethod: 'vnpay',
+              note: { [Op.like]: `%[REF:${vnpayTxnRef}]%` },
+            },
+          })
+        : null;
+      if (existingVnpayTx) {
+        if (activeShift && !existingVnpayTx.shiftId) {
+          existingVnpayTx.shiftId = activeShift.id;
+        }
+        existingVnpayTx.processedByAdminId = cashierAdminId || existingVnpayTx.processedByAdminId;
+        await existingVnpayTx.save();
+      } else {
         await PaymentTransaction.create({
           repairTicketId: ticket.id,
           shiftId: activeShift ? activeShift.id : null,
           processedByAdminId: cashierAdminId || (activeShift ? activeShift.cashierId : null),
           transactionType: 'in',
-          paymentMethod: 'bank_transfer',
-          amount: bankPart,
-          note: `[Thanh toán kết hợp] Thu chuyển khoản dịch vụ kỹ thuật #${ticket.ticketCode} (${ticket.customerName})`,
+          paymentMethod: normalizedTxMethod,
+          amount: ticket.finalAmount,
+          note: `Thu tiền dịch vụ kỹ thuật #${ticket.ticketCode} (${ticket.customerName})`,
         });
       }
-    } else {
-      await PaymentTransaction.create({
-        repairTicketId: ticket.id,
-        shiftId: activeShift ? activeShift.id : null,
-        processedByAdminId: cashierAdminId || (activeShift ? activeShift.cashierId : null),
-        transactionType: 'in',
-        paymentMethod: normalizedTxMethod,
-        amount: ticket.finalAmount,
-        note: `Thu tiền dịch vụ kỹ thuật #${ticket.ticketCode} (${ticket.customerName})`,
-      });
     }
   }
 

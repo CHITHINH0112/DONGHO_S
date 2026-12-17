@@ -45,7 +45,7 @@ export const createProduct = asyncHandler(async (req, res) => {
 
 export const updateProduct = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const updatedProduct = await productService.updateProduct(id, req.body);
+  const updatedProduct = await productService.updateProduct(id, req.body, req.user?.id || null);
 
   if (!updatedProduct) {
     return errorResponse(res, {
@@ -89,7 +89,7 @@ export const addProductVariant = asyncHandler(async (req, res) => {
 
 export const updateProductVariant = asyncHandler(async (req, res) => {
   const variantId = req.params.variantId || req.params.id;
-  const updatedVariant = await productService.updateVariant(variantId, req.body);
+  const updatedVariant = await productService.updateVariant(variantId, req.body, req.user?.id || null);
 
   if (!updatedVariant) {
     return errorResponse(res, {

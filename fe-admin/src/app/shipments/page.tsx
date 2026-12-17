@@ -331,12 +331,12 @@ export default function ShipmentsManagementPage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-white/[0.08] bg-black/40 text-[11px] font-mono uppercase text-slate-600 dark:text-stone-400 tracking-wider">
-                  <th className="py-4 px-5">Vận Đơn GHN</th>
-                  <th className="py-4 px-5">Mã Đơn Hàng</th>
+                  <th className="py-4 px-5 whitespace-nowrap">Vận Đơn GHN</th>
+                  <th className="py-4 px-5 whitespace-nowrap">Mã Đơn Hàng</th>
                   <th className="py-4 px-5">Người Nhận & Địa Chỉ</th>
-                  <th className="py-4 px-5 text-right">Cước GHN</th>
-                  <th className="py-4 px-5 text-center">Trạng Thái</th>
-                  <th className="py-4 px-5 text-right">Thao Tác</th>
+                  <th className="py-4 px-5 text-right whitespace-nowrap">Cước GHN</th>
+                  <th className="py-4 px-5 text-center whitespace-nowrap">Trạng Thái</th>
+                  <th className="py-4 px-5 text-right whitespace-nowrap">Thao Tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-white/[0.05] text-xs font-mono">
@@ -395,7 +395,7 @@ export default function ShipmentsManagementPage() {
                       </td>
 
                       {/* Cước GHN */}
-                      <td className="py-4 px-5 text-right font-serif text-slate-900 dark:text-stone-200">
+                      <td className="py-4 px-5 text-right font-serif text-slate-900 dark:text-stone-200 whitespace-nowrap">
                         {Number(s.shippingFee || 0) === 0
                           ? '0 đ (VIP)'
                           : `${Number(s.shippingFee).toLocaleString('vi-VN')} đ`}

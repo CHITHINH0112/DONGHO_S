@@ -157,6 +157,100 @@ body {
 }
 
 /* ==========================================================================
+   LIGHT MODE HIGH-CONTRAST OVERRIDES (CHO THUYẾT TRÌNH SLIDE & MÁY CHIẾU)
+   ========================================================================== */
+html:not(.dark) .luxury-card {
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.1),
+              0 2px 6px -2px rgba(15, 23, 42, 0.06);
+}
+
+html:not(.dark) .gold-gradient-text {
+  background: linear-gradient(135deg, #855e0d 0%, #6b4906 50%, #4d3303 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Chữ xám nhạt -> đậm rõ ràng trên nền sáng / máy chiếu */
+html:not(.dark) .text-slate-300,
+html:not(.dark) .text-stone-300 {
+  color: #1e293b !important;
+}
+
+html:not(.dark) .text-slate-400,
+html:not(.dark) .text-stone-400,
+html:not(.dark) .text-slate-500,
+html:not(.dark) .text-stone-500 {
+  color: #475569 !important;
+}
+
+/* Ô nhập liệu & select bị gắn text-white trên nền trắng ở Light Mode */
+html:not(.dark) input.text-white,
+html:not(.dark) select.text-white,
+html:not(.dark) textarea.text-white {
+  color: #111827 !important;
+}
+
+/* Viền mờ trắng -> viền xám mảnh rõ khối */
+html:not(.dark) [class*="border-white/"] {
+  border-color: rgba(15, 23, 42, 0.13) !important;
+}
+
+html:not(.dark) [class*="divide-white/"] > :not(:last-child) {
+  border-color: rgba(15, 23, 42, 0.09) !important;
+}
+
+/* Các khối nền tối cứng bên trong trang (trừ lớp phủ modal fixed inset-0) -> nền sáng hài hòa */
+html:not(.dark) :is(
+  [class*="bg-[#0b0f17]"],
+  [class*="bg-[#121824]"],
+  [class*="bg-[#08100c]"],
+  [class*="bg-[#070e0a]"],
+  [class*="bg-[#09110d]"],
+  [class*="bg-[#0d1219]"],
+  [class*="bg-[#120a0a]"],
+  [class*="bg-black/30"],
+  [class*="bg-black/40"],
+  [class*="bg-black/60"],
+  [class*="bg-slate-800/60"]
+):not(.fixed):not(.inset-0) {
+  background-color: #f6f3ec !important;
+  color: #111827 !important;
+}
+
+html:not(.dark) [class*="bg-[#040806]"]:not(.fixed):not(.inset-0) {
+  background-color: #ebe6da !important;
+  color: #1e293b !important;
+}
+
+html:not(.dark) [class*="bg-white/[0.02]"]:not(.fixed),
+html:not(.dark) [class*="bg-white/[0.03]"]:not(.fixed),
+html:not(.dark) [class*="bg-white/[0.04]"]:not(.fixed),
+html:not(.dark) [class*="bg-white/[0.05]"]:not(.fixed),
+html:not(.dark) [class*="bg-white/[0.06]"]:not(.fixed),
+html:not(.dark) [class*="bg-white/5"]:not(.fixed) {
+  background-color: #f7f4ec !important;
+}
+
+/* Các khối trạng thái màu tối (emerald-950, amber-950, rose-950, sky-950) -> tông pastel sáng rõ chữ */
+html:not(.dark) [class*="bg-emerald-950"] {
+  background-color: rgba(16, 185, 129, 0.12) !important;
+  color: #065f46 !important;
+}
+html:not(.dark) [class*="bg-amber-950"] {
+  background-color: rgba(245, 158, 11, 0.13) !important;
+  color: #92400e !important;
+}
+html:not(.dark) [class*="bg-rose-950"] {
+  background-color: rgba(244, 63, 94, 0.12) !important;
+  color: #9f1239 !important;
+}
+html:not(.dark) [class*="bg-sky-950"] {
+  background-color: rgba(14, 165, 233, 0.12) !important;
+  color: #075985 !important;
+}
+
+/* ==========================================================================
    PRINT INVOICE STYLES (BRU_WATCH BOUTIQUE RECEIPT PRINTER)
    ========================================================================== */
 @media print {

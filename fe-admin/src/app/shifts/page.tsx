@@ -2145,10 +2145,25 @@ export default function ShiftsPage() {
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-[#d4af37]/10 border border-[#d4af37]/30">
-                  <div className="text-[11px] text-[#9a741e] dark:text-[#d4af37]">Két phải có / Chốt</div>
+                  <div className="text-[11px] text-[#9a741e] dark:text-[#d4af37]">Két phải có / Thực đếm</div>
                   <div className="font-mono font-bold text-sm text-[#9a741e] dark:text-[#d4af37] mt-0.5">
                     {formatVND(selectedShiftDetail.expectedCashInDrawer)}
                   </div>
+                  {selectedShiftDetail.shift.status === 'closed' &&
+                    selectedShiftDetail.shift.tienMatDemDuocKhiChotCa !== null &&
+                    selectedShiftDetail.shift.tienMatDemDuocKhiChotCa !== undefined && (() => {
+                      const expected = Number(selectedShiftDetail.expectedCashInDrawer || 0);
+                      const counted = Number(selectedShiftDetail.shift.tienMatDemDuocKhiChotCa || 0);
+                      const diff = counted - expected;
+                      return (
+                        <div className="mt-1 text-[10px] font-mono">
+                          <span className="text-slate-600 dark:text-stone-300">Thực đếm: {formatVND(counted)}</span>
+                          <span className={`block font-semibold ${diff === 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                            {diff === 0 ? '✓ Khớp 100%' : `Lệch: ${diff > 0 ? '+' : ''}${formatVND(diff)}`}
+                          </span>
+                        </div>
+                      );
+                    })()}
                 </div>
               </div>
 
@@ -2219,6 +2234,7 @@ export default function ShiftsPage() {
                     <thead className="bg-slate-50 dark:bg-white/[0.03] text-[10px] uppercase text-slate-500 dark:text-stone-400">
                       <tr>
                         <th className="py-2.5 px-3">Mã Đơn / Phiếu</th>
+                        <th className="py-2.5 px-3">Khách Hàng</th>
                         <th className="py-2.5 px-3">Loại</th>
                         <th className="py-2.5 px-3">Thanh Toán</th>
                         <th className="py-2.5 px-3 text-right">Tổng Tiền</th>
@@ -2229,50 +2245,77 @@ export default function ShiftsPage() {
                       {(!selectedShiftDetail.orders || selectedShiftDetail.orders.length === 0) &&
                       (!selectedShiftDetail.serviceTickets || selectedShiftDetail.serviceTickets.length === 0) ? (
                         <tr>
-                          <td colSpan={5} className="py-5 text-center text-slate-500 dark:text-stone-500 italic">
+                          <td colSpan={6} className="py-5 text-center text-slate-500 dark:text-stone-500 italic">
                             Không có đơn hàng hoặc phiếu dịch vụ nào phát sinh trong ca này.
                           </td>
                         </tr>
                       ) : (
                         <>
-                          {(selectedShiftDetail.orders || []).map((ord: any) => (
-                            <tr key={`ord-${ord.id}`} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
-                              <td className="py-2 px-3 font-mono font-semibold text-[#9a741e] dark:text-[#d4af37]">
-                                #{ord.orderCode}
-                              </td>
-                              <td className="py-2 px-3 text-[11px] text-slate-600 dark:text-stone-300">
-                                {String(ord.orderCode || '').startsWith('ORD-EXC-') ? 'Đơn đổi hàng POS' : ord.banOnlineHoacOffline === 'offline' ? 'Đơn tại quầy POS' : 'Đơn Online'}
-                              </td>
-                              <td className="py-2 px-3 font-mono text-[11px] text-slate-600 dark:text-stone-300">
-                                {ord.paymentMethod}
-                              </td>
-                              <td className="py-2 px-3 font-mono font-semibold text-right text-slate-900 dark:text-white">
-                                {formatVND(ord.tongTienDonHang)}
-                              </td>
-                              <td className="py-2 px-3 font-mono text-[11px] text-slate-500 dark:text-stone-400">
-                                {new Date(ord.createdAt).toLocaleTimeString('vi-VN')}
-                              </td>
-                            </tr>
-                          ))}
-                          {(selectedShiftDetail.serviceTickets || []).map((st: any) => (
-                            <tr key={`st-${st.id}`} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
-                              <td className="py-2 px-3 font-mono font-semibold text-sky-600 dark:text-sky-400">
-                                #{st.ticketCode}
-                              </td>
-                              <td className="py-2 px-3 text-[11px] text-slate-600 dark:text-stone-300">
-                                Phiếu dịch vụ ({st.customerName})
-                              </td>
-                              <td className="py-2 px-3 font-mono text-[11px] text-slate-600 dark:text-stone-300">
-                                {st.paymentMethod}
-                              </td>
-                              <td className="py-2 px-3 font-mono font-semibold text-right text-slate-900 dark:text-white">
-                                {formatVND(st.finalAmount)}
-                              </td>
-                              <td className="py-2 px-3 font-mono text-[11px] text-slate-500 dark:text-stone-400">
-                                {st.paidAt ? new Date(st.paidAt).toLocaleTimeString('vi-VN') : '—'}
-                              </td>
-                            </tr>
-                          ))}
+                          {(selectedShiftDetail.orders || []).map((ord: any) => {
+                            const pmMap: Record<string, string> = {
+                              cash: 'Tiền mặt',
+                              bank_transfer: 'Chuyển khoản',
+                              vnpay: 'VNPay',
+                              card: 'Thẻ',
+                              split: 'Hỗn hợp (TM + CK)',
+                              mixed: 'Hỗn hợp (TM + CK)',
+                              cod: 'COD',
+                            };
+                            const customerName =
+                              ord.user?.name || ord.shippingAddressSnapshot?.fullName || 'Khách lẻ tại quầy';
+                            return (
+                              <tr key={`ord-${ord.id}`} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                                <td className="py-2 px-3 font-mono font-semibold text-[#9a741e] dark:text-[#d4af37] whitespace-nowrap">
+                                  #{ord.orderCode}
+                                </td>
+                                <td className="py-2 px-3 text-[11px] text-slate-700 dark:text-stone-200">
+                                  {customerName}
+                                </td>
+                                <td className="py-2 px-3 text-[11px] text-slate-600 dark:text-stone-300 whitespace-nowrap">
+                                  {String(ord.orderCode || '').startsWith('ORD-EXC-') ? 'Đơn đổi hàng POS' : ord.banOnlineHoacOffline === 'offline' ? 'Đơn tại quầy POS' : 'Đơn Online'}
+                                </td>
+                                <td className="py-2 px-3 font-mono text-[11px] text-slate-600 dark:text-stone-300 whitespace-nowrap">
+                                  {pmMap[ord.paymentMethod] || ord.paymentMethod}
+                                </td>
+                                <td className="py-2 px-3 font-mono font-semibold text-right text-slate-900 dark:text-white whitespace-nowrap">
+                                  {formatVND(ord.tongTienDonHang)}
+                                </td>
+                                <td className="py-2 px-3 font-mono text-[11px] text-slate-500 dark:text-stone-400 whitespace-nowrap">
+                                  {new Date(ord.createdAt).toLocaleTimeString('vi-VN')}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                          {(selectedShiftDetail.serviceTickets || []).map((st: any) => {
+                            const pmMap: Record<string, string> = {
+                              cash: 'Tiền mặt',
+                              bank: 'Chuyển khoản',
+                              bank_transfer: 'Chuyển khoản',
+                              card: 'Thẻ',
+                            };
+                            return (
+                              <tr key={`st-${st.id}`} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                                <td className="py-2 px-3 font-mono font-semibold text-sky-600 dark:text-sky-400 whitespace-nowrap">
+                                  #{st.ticketCode}
+                                </td>
+                                <td className="py-2 px-3 text-[11px] text-slate-700 dark:text-stone-200">
+                                  {st.customerName || 'Khách dịch vụ'}
+                                </td>
+                                <td className="py-2 px-3 text-[11px] text-slate-600 dark:text-stone-300 whitespace-nowrap">
+                                  Phiếu dịch vụ
+                                </td>
+                                <td className="py-2 px-3 font-mono text-[11px] text-slate-600 dark:text-stone-300 whitespace-nowrap">
+                                  {pmMap[st.paymentMethod] || st.paymentMethod}
+                                </td>
+                                <td className="py-2 px-3 font-mono font-semibold text-right text-slate-900 dark:text-white whitespace-nowrap">
+                                  {formatVND(st.finalAmount)}
+                                </td>
+                                <td className="py-2 px-3 font-mono text-[11px] text-slate-500 dark:text-stone-400 whitespace-nowrap">
+                                  {st.paidAt ? new Date(st.paidAt).toLocaleTimeString('vi-VN') : '—'}
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </>
                       )}
                     </tbody>

@@ -119,6 +119,7 @@ const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
   '/returns': 'RETURNS_VIEW',
   '/shipments': 'SHIPMENTS_MANAGE',
   '/shifts': 'SHIFTS_VIEW',
+  '/vnpay': 'SHIFTS_VIEW',
   '/warranties': 'WARRANTIES_VIEW',
   '/services': 'WARRANTIES_VIEW',
   '/approvals': 'APPROVALS_VIEW',

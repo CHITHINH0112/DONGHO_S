@@ -1251,8 +1251,16 @@ export default function OrdersPage() {
         try {
           const res = await apiClient.get(`/orders/${posPendingOrder.id}`);
           const ord = res.data?.data;
-          if (ord && ord.paymentStatus === 'paid') {
-            const tx = (ord.paymentTransactions && ord.paymentTransactions[0]) || {
+          if (
+            ord &&
+            (ord.paymentStatus === 'paid' ||
+              (ord.paymentStatus === 'partially_paid' &&
+                Array.isArray(ord.paymentTransactions) &&
+                ord.paymentTransactions.some((t: any) => t.paymentMethod === 'vnpay')))
+          ) {
+            const tx =
+              (ord.paymentTransactions && ord.paymentTransactions.find((t: any) => t.paymentMethod === 'vnpay')) ||
+              (ord.paymentTransactions && ord.paymentTransactions[0]) || {
               referenceCode: `VNP_${Date.now()}`,
               amount: ord.tongTienDonHang,
               paymentMethod: 'vnpay',
@@ -1365,8 +1373,16 @@ export default function OrdersPage() {
         serialIds: item.serialId ? [item.serialId] : [],
       }));
 
-      const isVnpayOnline = false;
-      const vnpAmount = 0;
+      const isVnpayOnline =
+        finalTotal > 0 &&
+        (paymentMethod === 'bank_transfer' ||
+          (paymentMethod === 'split' && Number(splitBankAmount || 0) > 0));
+      const vnpAmount =
+        paymentMethod === 'bank_transfer'
+          ? finalTotal
+          : paymentMethod === 'split'
+          ? Number(splitBankAmount || 0)
+          : 0;
 
       let paymentsPayload = undefined;
       if (paymentMethod === 'split') {
@@ -1432,6 +1448,7 @@ export default function OrdersPage() {
           paymentUrl = vnpRes.data?.data?.paymentUrl || '';
         } catch (vnpErr: any) {
           console.warn('[POS VNPay URL Error]', vnpErr?.message);
+          alert(vnpErr?.response?.data?.message || 'Không thể tạo liên kết VNPay Sandbox. Vui lòng kiểm tra server Backend.');
         }
 
         setPosPendingOrder(createdOrder);
@@ -2250,11 +2267,18 @@ export default function OrdersPage() {
                         <option value="">-- Chọn Phiên Bản --</option>
                         {availableProducts
                           .find((p) => String(p.id) === String(selectedProductId))
-                          ?.variants?.map((v) => (
-                            <option key={v.id} value={v.id}>
-                              {v.color || v.sku || 'Bản Tiêu Chuẩn'} - {formatVND(v.price)}
-                            </option>
-                          ))}
+                          ?.variants?.map((v: any) => {
+                            const condTag = v.conditionGrade
+                              ? ` [Hàng Cũ ${v.conditionGrade}]`
+                              : v.parentVariantId
+                              ? ' [Hàng Đổi Trả]'
+                              : '';
+                            return (
+                              <option key={v.id} value={v.id}>
+                                {v.color || v.sku || 'Bản Tiêu Chuẩn'}{condTag} - {formatVND(v.price)}
+                              </option>
+                            );
+                          })}
                       </select>
                     </div>
 
@@ -2277,11 +2301,22 @@ export default function OrdersPage() {
                             ? '-- Hết hàng (Không có Serial) --'
                             : '-- Chọn Mã Số Seri Thủ Công --'}
                         </option>
-                        {availableSerialsForVariant.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.serialNumber} ({s.location === 'showroom' ? 'Showroom' : 'Kho Vault'})
-                          </option>
-                        ))}
+                        {availableSerialsForVariant.map((s) => {
+                          const selectedProd = availableProducts.find((p) => String(p.id) === String(selectedProductId));
+                          const selectedVar: any = selectedProd?.variants?.find((v: any) => String(v.id) === String(selectedVariantId));
+                          const condText = selectedVar?.conditionGrade
+                            ? `Hàng Cũ ${selectedVar.conditionGrade}`
+                            : s.itemCondition === 'like_new'
+                            ? 'Like New 99%'
+                            : s.itemCondition === 'pre_owned' || selectedVar?.parentVariantId
+                            ? 'Hàng Đổi Trả'
+                            : 'Mới 100%';
+                          return (
+                            <option key={s.id} value={s.id}>
+                              {s.serialNumber} • {condText} ({s.location === 'showroom' ? 'Showroom' : 'Kho Vault'})
+                            </option>
+                          );
+                        })}
                       </select>
                     </div>
 
@@ -3897,7 +3932,7 @@ export default function OrdersPage() {
             MODAL 7: CỔNG THANH TOÁN VNPAY TẠI QUẦY POS (SHOWROOM VNPAY GATEWAY)
         ========================================================================= */}
         {posVnpayModalOpen && posPendingOrder && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-fadeIn">
+          <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-fadeIn">
             <div className={`luxury-card w-full max-w-lg p-6 rounded-3xl border transition-all duration-300 ${
               posVnpayPaidInfo
                 ? 'border-emerald-500/60 bg-gradient-to-b from-[#0a1811] via-[#07100b] to-black shadow-2xl shadow-emerald-950/50'

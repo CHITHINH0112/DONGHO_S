@@ -117,8 +117,8 @@ export default function AdminHeader({
   const readStorageKey = admin?.id
     ? `bru_admin_read_notifs_${admin.id}`
     : admin?.position
-    ? `bru_admin_read_notifs_${admin.position}`
-    : null;
+      ? `bru_admin_read_notifs_${admin.position}`
+      : null;
 
   useEffect(() => {
     if (!readStorageKey || typeof window === 'undefined') {
@@ -242,10 +242,10 @@ export default function AdminHeader({
   const notifCount = isWarehouse
     ? pendingChecks.length + posPendingHandovers.length + posPendingReturns.length
     : isAdmin
-    ? alerts.length + (shiftDiscrepancy ? 1 : 0) + unpaidServiceTickets.length
-    : isSales
-    ? posShowroomChecks.length + unpaidServiceTickets.length
-    : 0;
+      ? alerts.length + (shiftDiscrepancy ? 1 : 0) + unpaidServiceTickets.length
+      : isSales
+        ? posShowroomChecks.length + unpaidServiceTickets.length
+        : 0;
 
   const currentNotifKeys = useMemo(() => {
     if (isWarehouse) {
@@ -319,27 +319,26 @@ export default function AdminHeader({
             realtimeStatus === 'connected'
               ? 'Đã kết nối đồng bộ Realtime giữa các bộ phận'
               : realtimeStatus === 'reconnecting' || realtimeStatus === 'connecting'
-              ? 'Đang kết nối lại kênh Realtime...'
-              : 'Mất kết nối Realtime'
+                ? 'Đang kết nối lại kênh Realtime...'
+                : 'Mất kết nối Realtime'
           }
           className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F3F0E9] dark:bg-[#0c1611]/70 border border-slate-200 dark:border-white/[0.06] text-[10px] font-mono"
         >
           <span
-            className={`w-1.5 h-1.5 rounded-full ${
-              realtimeStatus === 'connected'
-                ? 'bg-emerald-500 dark:bg-emerald-400 animate-pulse'
-                : realtimeStatus === 'reconnecting' || realtimeStatus === 'connecting'
+            className={`w-1.5 h-1.5 rounded-full ${realtimeStatus === 'connected'
+              ? 'bg-emerald-500 dark:bg-emerald-400 animate-pulse'
+              : realtimeStatus === 'reconnecting' || realtimeStatus === 'connecting'
                 ? 'bg-amber-500 dark:bg-amber-400 animate-pulse'
                 : 'bg-rose-500 dark:bg-rose-400'
-            }`}
+              }`}
           />
           <span
             className={
               realtimeStatus === 'connected'
                 ? 'text-emerald-700 dark:text-emerald-300'
                 : realtimeStatus === 'reconnecting' || realtimeStatus === 'connecting'
-                ? 'text-amber-700 dark:text-amber-300'
-                : 'text-rose-700 dark:text-rose-300'
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-rose-700 dark:text-rose-300'
             }
           >
             {realtimeStatus === 'connected' ? 'LIVE' : realtimeStatus === 'disconnected' ? 'OFFLINE' : 'SYNC...'}
@@ -348,9 +347,7 @@ export default function AdminHeader({
 
         {/* Live Clock & Boutique Location */}
         <div className="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#F3F0E9] dark:bg-[#0c1611]/70 border border-slate-200 dark:border-white/[0.06] text-xs text-slate-700 dark:text-stone-300">
-          <FontAwesomeIcon icon={faBuildingColumns} className="text-[#9a741e] dark:text-[#d4af37] text-[11px]" />
-          <span>Showroom Sài Gòn</span>
-          <span className="text-slate-400 dark:text-stone-400">•</span>
+
           <FontAwesomeIcon icon={faClock} className="text-[#006039] dark:text-emerald-400 text-[11px]" />
           <span className="font-mono text-slate-900 dark:text-stone-200 font-medium">
             {currentTime || '15:30:00'}
@@ -368,17 +365,7 @@ export default function AdminHeader({
           <FontAwesomeIcon icon={theme === 'dark' ? faSun : faMoon} className="text-sm w-4 h-4" />
         </button>
 
-        {/* Quick Refresh */}
-        <button
-          onClick={fetchNotifications}
-          title="Làm mới thông báo & dữ liệu"
-          className="p-2 rounded-lg text-slate-600 dark:text-stone-300 hover:text-[#9a741e] dark:hover:text-[#d4af37] hover:bg-slate-100 dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
-        >
-          <FontAwesomeIcon
-            icon={faRotate}
-            className={`text-sm ${loadingNotif ? 'animate-spin text-[#d4af37]' : ''}`}
-          />
-        </button>
+
 
         {/* Notifications: Tách biệt hoàn toàn theo vai trò */}
         <div className="relative" ref={notifRef}>
@@ -388,40 +375,37 @@ export default function AdminHeader({
               unreadNotifCount > 0
                 ? `${unreadNotifCount} thông báo chưa đọc`
                 : notifCount > 0
-                ? `Đã đọc tất cả (${notifCount} thông báo)`
-                : 'Không có thông báo mới'
+                  ? `Đã đọc tất cả (${notifCount} thông báo)`
+                  : 'Không có thông báo mới'
             }
-            className={`relative p-2 rounded-lg transition-all cursor-pointer ${
-              unreadNotifCount > 0
-                ? isWarehouse
-                  ? 'text-amber-300 bg-amber-500/15 border border-amber-500/40 hover:bg-amber-500/25 shadow-[0_0_15px_rgba(245,158,11,0.3)]'
-                  : isSales
+            className={`relative p-2 rounded-lg transition-all cursor-pointer ${unreadNotifCount > 0
+              ? isWarehouse
+                ? 'text-amber-300 bg-amber-500/15 border border-amber-500/40 hover:bg-amber-500/25 shadow-[0_0_15px_rgba(245,158,11,0.3)]'
+                : isSales
                   ? 'text-emerald-300 bg-emerald-500/15 border border-emerald-500/40 hover:bg-emerald-500/25 shadow-[0_0_15px_rgba(16,185,129,0.3)]'
                   : 'text-rose-400 bg-rose-500/15 border border-rose-500/40 hover:bg-rose-500/25 shadow-[0_0_15px_rgba(244,63,94,0.3)]'
-                : 'text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.05]'
-            }`}
+              : 'text-slate-600 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.05]'
+              }`}
           >
             <FontAwesomeIcon
               icon={faBell}
-              className={`text-sm ${
-                unreadNotifCount > 0
-                  ? isWarehouse
-                    ? 'text-amber-300'
-                    : isSales
+              className={`text-sm ${unreadNotifCount > 0
+                ? isWarehouse
+                  ? 'text-amber-300'
+                  : isSales
                     ? 'text-emerald-300'
                     : 'text-rose-400'
-                  : ''
-              }`}
+                : ''
+                }`}
             />
             {unreadNotifCount > 0 && (
               <span
-                className={`absolute -top-1 -right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full text-[9px] font-bold shadow-md ${
-                  isWarehouse
-                    ? 'bg-amber-500 text-stone-900'
-                    : isSales
+                className={`absolute -top-1 -right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full text-[9px] font-bold shadow-md ${isWarehouse
+                  ? 'bg-amber-500 text-stone-900'
+                  : isSales
                     ? 'bg-emerald-500 text-stone-900'
                     : 'bg-rose-600 text-white'
-                }`}
+                  }`}
               >
                 {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
               </span>
@@ -431,41 +415,38 @@ export default function AdminHeader({
           {/* Dropdown Popover */}
           {isNotifOpen && (
             <div
-              className={`absolute right-0 mt-3 w-80 sm:w-96 bg-white dark:bg-[#0c1611] rounded-xl shadow-2xl dark:shadow-[0_20px_45px_rgba(0,0,0,0.85)] z-50 overflow-hidden backdrop-blur-xl animate-in fade-in slide-in-from-top-2 duration-200 border ${
-                isWarehouse
-                  ? 'border-amber-500/35'
-                  : isSales
+              className={`absolute right-0 mt-3 w-80 sm:w-96 bg-white dark:bg-[#0c1611] rounded-xl shadow-2xl dark:shadow-[0_20px_45px_rgba(0,0,0,0.85)] z-50 overflow-hidden backdrop-blur-xl animate-in fade-in slide-in-from-top-2 duration-200 border ${isWarehouse
+                ? 'border-amber-500/35'
+                : isSales
                   ? 'border-emerald-500/35'
                   : 'border-rose-500/30'
-              }`}
+                }`}
             >
               {/* Header */}
               <div
-                className={`p-3.5 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between ${
-                  isWarehouse
-                    ? 'bg-amber-50 dark:bg-gradient-to-r dark:from-amber-950/40 dark:via-[#0c1611] dark:to-[#070e0a]'
-                    : isSales
+                className={`p-3.5 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between ${isWarehouse
+                  ? 'bg-amber-50 dark:bg-gradient-to-r dark:from-amber-950/40 dark:via-[#0c1611] dark:to-[#070e0a]'
+                  : isSales
                     ? 'bg-emerald-50 dark:bg-gradient-to-r dark:from-emerald-950/40 dark:via-[#0c1611] dark:to-[#070e0a]'
                     : 'bg-rose-50 dark:bg-gradient-to-r dark:from-rose-950/40 dark:via-[#0c1611] dark:to-[#070e0a]'
-                }`}
+                  }`}
               >
                 <div className="flex items-center gap-2">
                   <div
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs border ${
-                      isWarehouse
-                        ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
-                        : isSales
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs border ${isWarehouse
+                      ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
+                      : isSales
                         ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
                         : 'bg-rose-500/20 border-rose-500/40 text-rose-400'
-                    }`}
+                      }`}
                   >
                     <FontAwesomeIcon
                       icon={
                         isWarehouse
                           ? faBoxesStacked
                           : isSales
-                          ? faBarcode
-                          : faTriangleExclamation
+                            ? faBarcode
+                            : faTriangleExclamation
                       }
                     />
                   </div>
@@ -474,15 +455,15 @@ export default function AdminHeader({
                       {isWarehouse
                         ? 'Nhiệm Vụ Kho & Xuất Quầy POS'
                         : isSales
-                        ? 'Nhiệm Vụ Thu Ngân Quầy POS'
-                        : 'Trung Tâm Cảnh Báo Quản Trị'}
+                          ? 'Nhiệm Vụ Thu Ngân Quầy POS'
+                          : 'Trung Tâm Cảnh Báo Quản Trị'}
                     </h3>
                     <p className="text-[10px] text-slate-600 dark:text-stone-300">
                       {isWarehouse
                         ? 'Lô hàng chờ kiểm & yêu cầu đem ra quầy'
                         : isSales
-                        ? 'Đồng hồ kho đã giao ra quầy chờ đối soát'
-                        : 'Cảnh báo lệch quỹ ca & sự cố hàng lỗi'}
+                          ? 'Đồng hồ kho đã giao ra quầy chờ đối soát'
+                          : 'Cảnh báo lệch quỹ ca & sự cố hàng lỗi'}
                     </p>
                   </div>
                 </div>
@@ -499,15 +480,14 @@ export default function AdminHeader({
                     </button>
                   )}
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                      unreadNotifCount === 0
-                        ? 'bg-slate-200/70 dark:bg-white/[0.06] text-slate-600 dark:text-stone-400 border-slate-300/70 dark:border-white/[0.1]'
-                        : isWarehouse
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${unreadNotifCount === 0
+                      ? 'bg-slate-200/70 dark:bg-white/[0.06] text-slate-600 dark:text-stone-400 border-slate-300/70 dark:border-white/[0.1]'
+                      : isWarehouse
                         ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40'
                         : isSales
-                        ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
-                        : 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40'
-                    }`}
+                          ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
+                          : 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40'
+                      }`}
                   >
                     {unreadNotifCount > 0 ? `${unreadNotifCount} chưa đọc` : `${notifCount} đã đọc`}
                   </span>
@@ -518,17 +498,15 @@ export default function AdminHeader({
                   >
                     <FontAwesomeIcon
                       icon={faRotate}
-                      className={`text-xs ${
-                        loadingNotif
-                          ? `animate-spin ${
-                              isWarehouse
-                                ? 'text-amber-700 dark:text-amber-400'
-                                : isSales
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : 'text-rose-700 dark:text-rose-400'
-                            }`
-                          : ''
-                      }`}
+                      className={`text-xs ${loadingNotif
+                        ? `animate-spin ${isWarehouse
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : isSales
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-rose-700 dark:text-rose-400'
+                        }`
+                        : ''
+                        }`}
                     />
                   </button>
                 </div>
@@ -791,9 +769,8 @@ export default function AdminHeader({
                         return (
                           <div key={alert.id} className="p-3 hover:bg-slate-100 dark:hover:bg-white/[0.03] transition-colors flex flex-col gap-1.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border ${
-                                isDefective ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                              }`}>
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border ${isDefective ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                                }`}>
                                 <FontAwesomeIcon icon={isDefective ? faTriangleExclamation : faBan} className="text-[9px]" />
                                 {isDefective ? 'Hàng Lỗi Kỹ Thuật' : 'Thiếu Khi Nhập Hàng'}
                               </span>
@@ -825,26 +802,25 @@ export default function AdminHeader({
                 <Link
                   href={isWarehouse ? '/inventory' : isSales ? '/orders' : isTechnician ? '/warranties?tab=tickets' : shiftDiscrepancy ? '/shifts' : '/inventory'}
                   onClick={() => setIsNotifOpen(false)}
-                  className={`inline-flex items-center justify-center gap-1.5 w-full py-1.5 px-3 rounded-lg text-xs font-medium transition-all border ${
-                    isWarehouse
-                      ? 'text-amber-300 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/30'
-                      : isSales
+                  className={`inline-flex items-center justify-center gap-1.5 w-full py-1.5 px-3 rounded-lg text-xs font-medium transition-all border ${isWarehouse
+                    ? 'text-amber-300 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/30'
+                    : isSales
                       ? 'text-emerald-300 hover:text-emerald-200 bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30'
                       : isTechnician
-                      ? 'text-sky-300 hover:text-sky-200 bg-sky-500/10 hover:bg-sky-500/20 border-sky-500/30'
-                      : 'text-amber-300 hover:text-amber-200 bg-[#d4af37]/10 hover:bg-[#d4af37]/20 border-[#d4af37]/30'
-                  }`}
+                        ? 'text-sky-300 hover:text-sky-200 bg-sky-500/10 hover:bg-sky-500/20 border-sky-500/30'
+                        : 'text-amber-300 hover:text-amber-200 bg-[#d4af37]/10 hover:bg-[#d4af37]/20 border-[#d4af37]/30'
+                    }`}
                 >
                   <span>
                     {isWarehouse
                       ? 'Mở Bảng Kiểm Kho & Xác Nhận'
                       : isSales
-                      ? 'Mở Quầy Bán Hàng & Đơn Hàng (POS)'
-                      : isTechnician
-                      ? 'Mở Bảng Phiếu Kỹ Thuật & Bảo Hành'
-                      : shiftDiscrepancy
-                      ? 'Mở Quản Lý Ca Thu Ngân & Xử Lý Quỹ'
-                      : 'Mở Bảng Quản Trị'}
+                        ? 'Mở Quầy Bán Hàng & Đơn Hàng (POS)'
+                        : isTechnician
+                          ? 'Mở Bảng Phiếu Kỹ Thuật & Bảo Hành'
+                          : shiftDiscrepancy
+                            ? 'Mở Quản Lý Ca Thu Ngân & Xử Lý Quỹ'
+                            : 'Mở Bảng Quản Trị'}
                   </span>
                   <FontAwesomeIcon icon={faArrowRight} className="text-[10px]" />
                 </Link>

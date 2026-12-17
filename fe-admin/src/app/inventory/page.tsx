@@ -337,7 +337,7 @@ export default function InventoryWarehousePage() {
   };
 
   useEffect(() => {
-    fetchData();
+    fetchData(1);
   }, [statusFilter]);
 
   // Xử lý chọn/bỏ chọn tất cả ở tab Pending
@@ -701,6 +701,67 @@ export default function InventoryWarehousePage() {
           </span>
         );
     }
+  };
+
+  const renderSerialPagination = (prefix: string) => {
+    if (pagination.totalPages <= 1) return null;
+    const total = pagination.totalPages;
+    const curr = pagination.currentPage;
+    const pages: (number | string)[] = [];
+    for (let i = 1; i <= total; i++) {
+      if (i === 1 || i === total || (i >= curr - 2 && i <= curr + 2)) {
+        pages.push(i);
+      } else if (pages[pages.length - 1] !== '...') {
+        pages.push('...');
+      }
+    }
+
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-slate-600 dark:text-stone-400">
+        <span>
+          Trang <strong className="text-slate-900 dark:text-white">{curr}</strong> / {total} ({pagination.totalItems} Serial)
+        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={curr <= 1 || loading}
+            onClick={() => fetchData(curr - 1)}
+            className="px-3 py-1.5 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-stone-300 disabled:opacity-40 cursor-pointer"
+          >
+            Trang trước
+          </button>
+          {pages.map((p, idx) =>
+            p === '...' ? (
+              <span key={`dots-${prefix}-${idx}`} className="px-2 py-1 text-slate-400">
+                ...
+              </span>
+            ) : (
+              <button
+                key={`page-${prefix}-${p}`}
+                type="button"
+                disabled={loading}
+                onClick={() => fetchData(Number(p))}
+                className={`min-w-[32px] h-8 px-2 rounded-lg font-mono text-xs transition cursor-pointer ${
+                  curr === p
+                    ? 'bg-[#d4af37] text-black font-bold shadow-sm'
+                    : 'bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-stone-300'
+                }`}
+              >
+                {p}
+              </button>
+            )
+          )}
+          <button
+            type="button"
+            disabled={curr >= total || loading}
+            onClick={() => fetchData(curr + 1)}
+            className="px-3 py-1.5 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-stone-300 disabled:opacity-40 cursor-pointer"
+          >
+            Trang sau
+          </button>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -1278,6 +1339,7 @@ export default function InventoryWarehousePage() {
                 </tbody>
               </table>
             </div>
+            {renderSerialPagination('avail')}
           </div>
         )}
 
@@ -1388,31 +1450,7 @@ export default function InventoryWarehousePage() {
               </table>
             </div>
 
-            {pagination.totalPages > 1 && (
-              <div className="flex items-center justify-between pt-2 text-xs text-slate-600 dark:text-stone-400">
-                <span>
-                  Trang <strong className="text-slate-900 dark:text-white">{pagination.currentPage}</strong> / {pagination.totalPages} ({pagination.totalItems} Serial)
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={pagination.currentPage <= 1 || loading}
-                    onClick={() => fetchData(pagination.currentPage - 1)}
-                    className="px-3 py-1.5 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-stone-300 disabled:opacity-40 cursor-pointer"
-                  >
-                    Trang trước
-                  </button>
-                  <button
-                    type="button"
-                    disabled={pagination.currentPage >= pagination.totalPages || loading}
-                    onClick={() => fetchData(pagination.currentPage + 1)}
-                    className="px-3 py-1.5 rounded-lg bg-[#F3F0E9] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-stone-300 disabled:opacity-40 cursor-pointer"
-                  >
-                    Trang sau
-                  </button>
-                </div>
-              </div>
-            )}
+            {renderSerialPagination('all')}
           </div>
         )}
 

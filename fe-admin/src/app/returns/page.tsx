@@ -8,6 +8,7 @@ import { useAdminAuth } from '@/context/AdminAuthContext';
 import { useRealtimeSync } from '@/context/AdminRealtimeContext';
 import { useActiveShiftGuard } from '@/hooks/useActiveShiftGuard';
 import ShiftGuardBanner from '@/components/common/ShiftGuardBanner';
+import PosVnpayModal from '@/components/pos/PosVnpayModal';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faRotateLeft,
@@ -733,13 +734,17 @@ function ReturnsManagementContent() {
   };
 
   // Hoàn tất Đơn Đổi Hàng tại Quầy POS
-  const handleFinalizePosExchange = async () => {
-    if (!selectedReturn) return;
-    if (posSelectedSerialIds.length === 0) {
-      showToast('error', 'Vui lòng chọn ít nhất 1 cỗ máy mới trên quầy POS để đổi cho khách');
-      return;
-    }
+  const [returnVnpayModal, setReturnVnpayModal] = useState<{
+    isOpen: boolean;
+    amount: number;
+    paymentUrl: string;
+    txnRef: string;
+    title: string;
+    subtitle?: string;
+  } | null>(null);
 
+  const executeFinalizePosExchange = async (vnpayTxnRef?: string) => {
+    if (!selectedReturn) return;
     setSubmittingPosExchange(true);
     try {
       const res = await apiClient.post(`/returns/${selectedReturn.id}/pos-exchange`, {
@@ -748,6 +753,7 @@ function ReturnsManagementContent() {
         splitCashAmount: posPaymentMethod === 'split' ? Number(posSplitCash || 0) : 0,
         splitBankAmount: posPaymentMethod === 'split' ? Number(posSplitBank || 0) : 0,
         note: posNote.trim(),
+        ...(vnpayTxnRef ? { vnpayTxnRef } : {}),
       });
       if (res.data?.success) {
         showToast('success', '✓ Đã tạo đơn đổi sản phẩm mới tại quầy POS và bàn giao thành công!');
@@ -757,6 +763,7 @@ function ReturnsManagementContent() {
             sessionStorage.removeItem('pos_active_return_id');
           }
         } catch (e) {}
+        setReturnVnpayModal(null);
         setIsPosExchangeModalOpen(false);
         fetchReturns();
       }
@@ -765,6 +772,60 @@ function ReturnsManagementContent() {
     } finally {
       setSubmittingPosExchange(false);
     }
+  };
+
+  const handleFinalizePosExchange = async () => {
+    if (!selectedReturn) return;
+    if (posSelectedSerialIds.length === 0) {
+      showToast('error', 'Vui lòng chọn ít nhất 1 cỗ máy mới trên quầy POS để đổi cho khách');
+      return;
+    }
+
+    const selectedSerials = posExchangeSerials.filter((s: any) => posSelectedSerialIds.includes(String(s.id)));
+    const totalNewPrice = selectedSerials.reduce((sum: number, s: any) => sum + Number(s.variant?.price || 0), 0);
+    const creditAmount = Number(selectedReturn.soTienSauTruPhi || 0);
+    const buThem = totalNewPrice - creditAmount;
+
+    const vnpAmount =
+      buThem > 0
+        ? posPaymentMethod === 'bank_transfer' || posPaymentMethod === 'vnpay'
+          ? buThem
+          : posPaymentMethod === 'split' && Number(posSplitBank || 0) > 0
+          ? Number(posSplitBank || 0)
+          : 0
+        : 0;
+
+    if (vnpAmount > 0) {
+      try {
+        setSubmittingPosExchange(true);
+        const vnpRes = await apiClient.post('/payment/vnpay/create-url', {
+          targetType: 'order_return',
+          targetId: selectedReturn.id,
+          amount: vnpAmount,
+          orderInfo: `Thanh toan bu doi tra phieu ${selectedReturn.id}`,
+        });
+        const paymentUrl = vnpRes.data?.data?.paymentUrl || '';
+        const txnRef = vnpRes.data?.data?.txnRef || '';
+        setReturnVnpayModal({
+          isOpen: true,
+          amount: vnpAmount,
+          paymentUrl,
+          txnRef,
+          title: `Thanh Toán VNPay — Phiếu Đổi Trả #${selectedReturn.id}`,
+          subtitle:
+            posPaymentMethod === 'split'
+              ? `Hỗn hợp: Tiền mặt ${formatVND(Number(posSplitCash || 0))} + VNPay ${formatVND(vnpAmount)}`
+              : `Khách bù thêm tiền đổi sản phẩm mới`,
+        });
+      } catch (err: any) {
+        showToast('error', err.response?.data?.message || 'Không thể khởi tạo cổng VNPay cho phiếu đổi trả.');
+      } finally {
+        setSubmittingPosExchange(false);
+      }
+      return;
+    }
+
+    await executeFinalizePosExchange();
   };
 
   // Xử lý tải Serials của đơn hàng khi tạo phiếu mới (Hỗ trợ Mã đơn, Số Serial hoặc SĐT)
@@ -3208,7 +3269,20 @@ function ReturnsManagementContent() {
                 const serialNum = (s.serialNumber || '').toLowerCase();
                 const prodName = (s.variant?.product?.name || '').toLowerCase();
                 const sku = (s.variant?.sku || '').toLowerCase();
-                return serialNum.includes(kw) || prodName.includes(kw) || sku.includes(kw);
+                const grade = (s.variant?.conditionGrade || '').toLowerCase();
+                const condLabel =
+                  s.itemCondition === 'like_new'
+                    ? 'like new 99% cũ'
+                    : s.itemCondition === 'pre_owned' || s.variant?.parentVariantId
+                    ? 'hàng cũ đổi trả pre-owned'
+                    : 'mới 100%';
+                return (
+                  serialNum.includes(kw) ||
+                  prodName.includes(kw) ||
+                  sku.includes(kw) ||
+                  grade.includes(kw) ||
+                  condLabel.includes(kw)
+                );
               });
 
               return (
@@ -3335,7 +3409,7 @@ function ReturnsManagementContent() {
                           type="text"
                           value={posSearchKeyword}
                           onChange={(e) => setPosSearchKeyword(e.target.value)}
-                          placeholder="Tìm nhanh theo Số Serial, tên mẫu đồng hồ, mã SKU..."
+                          placeholder="Tìm nhanh theo Tên đồng hồ, Mã SKU, Số Serial hoặc 99% / 98%..."
                           className="w-full bg-white dark:bg-[#121824] border border-slate-200 dark:border-white/[0.08] rounded-lg pl-8 pr-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-[#d4af37]/60"
                         />
                       </div>
@@ -4266,6 +4340,18 @@ function ReturnsManagementContent() {
             })()}
           </div>
         </div>
+      )}
+      {returnVnpayModal && (
+        <PosVnpayModal
+          isOpen={returnVnpayModal.isOpen}
+          title={returnVnpayModal.title}
+          subtitle={returnVnpayModal.subtitle}
+          amount={returnVnpayModal.amount}
+          paymentUrl={returnVnpayModal.paymentUrl}
+          txnRef={returnVnpayModal.txnRef}
+          onSuccess={(txnRef) => executeFinalizePosExchange(txnRef)}
+          onClose={() => setReturnVnpayModal(null)}
+        />
       )}
     </AdminShell>
   );

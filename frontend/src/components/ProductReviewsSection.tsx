@@ -276,22 +276,20 @@ export default function ProductReviewsSection({
               <button
                 type="button"
                 onClick={() => setFilterRating("all")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-mono border transition-colors cursor-pointer ${
-                  filterRating === "all"
+                className={`px-3 py-1.5 rounded-xl text-xs font-mono border transition-colors cursor-pointer ${filterRating === "all"
                     ? "bg-[#d4af37]/15 text-[#9a761c] dark:text-[#d4af37] border-[#d4af37]/40"
                     : "bg-black/[0.04] dark:bg-white/[0.03] text-muted-foreground border-border/60 hover:text-foreground"
-                }`}
+                  }`}
               >
                 Tất Cả ({summary.totalReviews})
               </button>
               <button
                 type="button"
                 onClick={() => setFilterHasImages((prev) => !prev)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  filterHasImages
+                className={`px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-colors cursor-pointer ${filterHasImages
                     ? "bg-[#d4af37]/15 text-[#9a761c] dark:text-[#d4af37] border-[#d4af37]/40"
                     : "bg-black/[0.04] dark:bg-white/[0.03] text-muted-foreground border-border/60 hover:text-foreground"
-                }`}
+                  }`}
               >
                 <FontAwesomeIcon icon={faCamera} className="text-[10px]" />
                 <span>Có Hình Ảnh</span>
@@ -303,11 +301,10 @@ export default function ProductReviewsSection({
                   onClick={() =>
                     setFilterRating((prev) => (prev === s ? "all" : s))
                   }
-                  className={`px-3 py-1.5 rounded-xl text-xs font-mono border transition-colors cursor-pointer ${
-                    filterRating === s
+                  className={`px-3 py-1.5 rounded-xl text-xs font-mono border transition-colors cursor-pointer ${filterRating === s
                       ? "bg-[#d4af37]/15 text-[#9a761c] dark:text-[#d4af37] border-[#d4af37]/40"
                       : "bg-black/[0.04] dark:bg-white/[0.03] text-muted-foreground border-border/60 hover:text-foreground"
-                  }`}
+                    }`}
                 >
                   {s} Sao ({summary.breakdown[s] || 0})
                 </button>
@@ -502,7 +499,7 @@ export default function ProductReviewsSection({
                   <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#9a761c] dark:text-[#d4af37]">
                     <span className="flex items-center gap-1.5 font-semibold">
                       <FontAwesomeIcon icon={faReply} className="text-[10px]" />
-                      <span>Phản Hồi Từ Luxury Watch Concierge</span>
+                      <span>Phản Hồi Từ cửa hàng</span>
                     </span>
                     {rev.adminRepliedAt && (
                       <span className="text-[#5a665e] dark:text-stone-500">

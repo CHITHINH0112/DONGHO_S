@@ -3,6 +3,7 @@ import {
   sequelize,
   CashierShift,
   Admin,
+  User,
   Order,
   PaymentTransaction,
   ServiceTicket,
@@ -471,7 +472,15 @@ export const getShiftFinancialSummary = async (shiftId) => {
       'paymentStatus',
       'orderStatus',
       'banOnlineHoacOffline',
+      'shippingAddressSnapshot',
       'createdAt',
+    ],
+    include: [
+      {
+        model: User,
+        as: 'user',
+        attributes: ['id', 'name', 'phone'],
+      },
     ],
     order: [['createdAt', 'DESC']],
   });
